@@ -732,9 +732,8 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 ### 📦 Distribution
 
 - [ ] **DIST-001**: Configure PyInstaller for single executable
-- [ ] **DIST-002**: Test executable on Linux, macOS, Windows
-- [ ] **DIST-003**: Create GitHub releases workflow
-- [ ] **DIST-004**: Publish to PyPI
+- [ ] **DIST-002**: Create GitHub releases workflow
+- [ ] **DIST-003**: Publish to PyPI
 
 ### 📚 Documentation
 
