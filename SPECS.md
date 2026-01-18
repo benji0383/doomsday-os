@@ -33,6 +33,7 @@
 | **Dual-Mode** | Live (immutable) or Installable (persistent) operation |
 | **Portable** | Boots from USB on any x86_64 hardware |
 | **Resource-Aware** | Adapts to hardware constraints (4GB–64GB+ RAM) |
+| **Tiered Capability** | Full AI (8GB+), Kiwix-only (4GB+) modes |
 | **Reproducible** | Deterministic builds from configuration |
 | **Multi-Interface** | TUI and Web UI with seamless switching |
 
@@ -51,9 +52,9 @@
 │           ▼                              ▼                      │
 │  ┌──────────────────────┐      ┌──────────────────────────────┐ │
 │  │ • TUI Interface      │      │ • Immutable/Persistent OS    │ │
-│  │ • Hardware Profiler  │      │ • Container Orchestration    │ │
+│  │ • Hardware Profiler  │      │ • Native systemd Services    │ │
 │  │ • Content Selector   │      │ • LLM Inference Engine       │ │
-│  │ • Download Manager   │      │ • RAG Service                │ │
+│  │ • Download Manager   │      │ • RAG Service + Kiwix Tools  │ │
 │  │ • Ingestion Engine   │      │ • TUI Client (Textual)       │ │
 │  │ • Image Generator    │      │ • Web UI (SvelteKit)         │ │
 │  └──────────────────────┘      └──────────────────────────────┘ │
@@ -80,8 +81,9 @@ The builder runs on the user's current machine pre-event. It provides:
 The runtime boots from USB or installed disk and provides:
 
 1. **Base System** — Minimal Linux distribution (immutable live or persistent install)
-2. **Service Layer** — Containerized applications via Podman
+2. **Service Layer** — Native systemd services (no container overhead)
 3. **Dual Interface** — TUI (Textual) or Web UI, selectable at boot
+4. **Tiered Modes** — Full AI mode (8GB+) or Kiwix-only mode (<8GB)
 
 ### 2.3 Boot Modes
 
@@ -93,22 +95,23 @@ The runtime boots from USB or installed disk and provides:
 
 Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 
-### 2.4 Container Architecture
+### 2.4 Service Architecture
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│                    CONTAINER TOPOLOGY                      │
+│                    SERVICE TOPOLOGY                        │
+│               (Native systemd Services)                    │
 ├────────────────────────────────────────────────────────────┤
 │                                                            │
 │   ┌─────────────┐    ┌─────────────┐    ┌─────────────┐    │
 │   │   WEBUI     │    │    RAG      │    │   KIWIX     │    │
-│   │  :8080      │◄──►│  :8000      │    │  :8081      │    │
-│   │ (SvelteKit) │    │  (FastAPI)  │    │  (Browser)  │    │
-│   └─────────────┘    └──────┬──────┘    └─────────────┘    │
-│                             │                              │
-│          ┌──────────────────┼──────────────────┐           │
-│          │                  │                  │           │
-│          ▼                  ▼                  ▼           │
+│   │  :8080      │◄──►│  :8000      │◄──►│  :8081      │    │
+│   │ (SvelteKit) │    │  (FastAPI)  │    │ (kiwix-     │    │
+│   └─────────────┘    └──────┬──────┘    │   serve)    │    │
+│                             │           └──────┬──────┘    │
+│          ┌──────────────────┼──────────────────┘           │
+│          │                  │                              │
+│          ▼                  ▼                              │
 │   ┌─────────────┐    ┌─────────────┐    ┌───────────────┐  │
 │   │  TUI CLIENT │    │   OLLAMA    │    │   LANCEDB     │  │
 │   │  (Textual)  │    │   :11434    │    │  (Embedded)   │  │
@@ -116,12 +119,24 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 │   └─────────────┘    └─────────────┘    └───────────────┘  │
 │                             │                              │
 │   ┌─────────────────────────▼─────────────────────────┐    │
-│   │              SHARED DATA VOLUMES                  │    │
+│   │              SHARED DATA PATHS                    │    │
 │   │  /data/models  /data/vectors  /data/zim           │    │
 │   └───────────────────────────────────────────────────┘    │
 │                                                            │
 └────────────────────────────────────────────────────────────┘
 ```
+
+### 2.5 Operational Modes
+
+The system supports three operational modes based on available RAM:
+
+| Mode | RAM | AI Capability | Services |
+|------|-----|---------------|----------|
+| **Kiwix Only** | 4-7 GB | None (browse only) | Kiwix-serve |
+| **AI Standard** | 8-15 GB | RAG + LLM | Kiwix + Ollama + RAG |
+| **AI Enhanced** | 16+ GB | RAG + LLM + Tools | All services + Kiwix Tools |
+
+> **Note:** Users select operational mode during build. Systems with <8GB RAM cannot run LLM inference reliably and are limited to Kiwix browsing.
 
 ---
 
@@ -137,7 +152,8 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 | **HTTP Client** | `httpx` | Async downloads with resume support |
 | **Hashing** | `blake3` | Fast integrity verification |
 | **ZIM Processing** | `libzim` | Official OpenZIM bindings, production-proven |
-| **Embeddings** | `fastembed` | Fast ONNX-based embeddings, local inference |
+| **Embeddings** | `fastembed` | Fast ONNX-based embeddings, GPU-accelerated when available |
+| **GPU Acceleration** | CUDA / MPS | Auto-detected for ingestion phase |
 | **Vector Database** | `lancedb` | Embedded, file-based, no server required |
 | **Configuration** | `Pydantic` + `TOML` | Type-safe config with validation |
 | **Distribution** | `PyInstaller` / `Nuitka` | Single executable distribution |
@@ -147,9 +163,9 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| **Base OS** | Fedora IoT / Silverblue | Immutable by design, OSTree-based, excellent hardware support |
+| **Base OS** | Fedora IoT / Universal Blue | Immutable by design, OSTree-based, excellent hardware support |
 | **Init System** | systemd | Standard, reliable service management |
-| **Container Runtime** | Podman | Daemonless, rootless, systemd integration |
+| **Memory Compression** | zram-generator | Effectively extends RAM via compression |
 | **Desktop (GUI mode)** | labwc + Waybar | Lightweight Wayland compositor |
 | **Terminal** | foot | Fast, minimal Wayland terminal |
 | **Browser** | Firefox ESR | Reliable, offline-capable |
@@ -162,8 +178,10 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 | **LLM Server** | Ollama | Simple API, model management, CPU/GPU support |
 | **Vector Database** | LanceDB | Embedded, file-based, fast, no server required |
 | **Embedding Model** | `nomic-embed-text-v1.5` (ONNX) | High quality, runs on CPU, Apache 2.0 license |
-| **LLM Models** | Mistral 7B / Llama 3.2 3B / Phi-3 (GGUF) | Tiered options based on hardware |
+| **Re-ranker** | Cross-Encoder (ONNX) | Improves retrieval quality on small models |
+| **LLM Models** | Mistral 7B / Llama 3.2 3B (GGUF) | Tiered options based on hardware |
 | **RAG Framework** | Custom FastAPI + LanceDB | Lightweight, purpose-built |
+| **Kiwix Tools** | LLM Tool Calling | Allows LLM to search Kiwix autonomously |
 
 ### 3.4 Knowledge Stack
 
@@ -205,15 +223,19 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 #### REQ-BUILD-003: Hardware Profiler
 - **SHALL** accept hardware specifications via CLI flags or interactive prompts
 - **SHALL** detect host system specifications automatically (optional)
+- **SHALL** detect host GPU (NVIDIA/AMD/Intel) for accelerated ingestion
 - **SHALL** recommend appropriate model quantization based on target RAM
+- **SHALL** recommend operational mode (Kiwix-only for <8GB, AI for 8GB+)
 - **SHALL** recommend embedding model based on target hardware
 
 #### REQ-BUILD-004: Content Selection
 - **SHALL** present a catalog of available knowledge modules in TUI
 - **SHALL** allow selection of modules for ZIM browsing (Kiwix)
-- **SHALL** allow selection of modules for RAG ingestion
+- **SHALL** allow selection of modules for RAG ingestion (optional, requires 8GB+ target)
+- **SHALL** allow "Kiwix-only" mode (no LLM, no RAG, no ingestion)
 - **SHALL** calculate total storage requirements before download
 - **SHALL** show visual breakdown of space usage
+- **SHALL** warn about ingestion time for large knowledge bases
 
 #### REQ-BUILD-005: Download Manager
 - **SHALL** support resumable downloads (HTTP Range requests)
@@ -223,13 +245,16 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 - **SHALL** retry failed downloads with exponential backoff
 
 #### REQ-BUILD-006: Ingestion Engine
+- **SHALL** be optional (skip for Kiwix-only builds)
 - **SHALL** extract text from ZIM files using `libzim`
 - **SHALL** stream articles without full extraction to disk
 - **SHALL** chunk text with configurable size and overlap
 - **SHALL** compute embeddings using `fastembed` (ONNX models)
+- **SHALL** utilize host GPU (CUDA/MPS) when available for faster ingestion
 - **SHALL** store embeddings in LanceDB format
 - **SHALL** support incremental ingestion (skip already processed)
-- **SHALL** display progress during ingestion in TUI
+- **SHALL** display progress during ingestion in TUI with time estimates
+- **MAY** support downloading pre-computed vector indices for common ZIM files
 
 #### REQ-BUILD-007: Image Generator
 - **SHALL** assemble bootable ISO/IMG from components
@@ -248,13 +273,20 @@ Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
 ram_gb = 16
 gpu = "nvidia-rtx-3060"  # or "none", "amd-rx-6700", "intel-arc"
 storage_gb = 128
+mode = "ai-standard"     # "kiwix-only", "ai-standard", "ai-enhanced"
+
+[builder]
+# Host GPU for accelerated ingestion (auto-detected if not set)
+host_gpu = "auto"        # "auto", "cuda", "mps", "none"
 
 [models]
+# Only required for ai-standard and ai-enhanced modes
 llm = "mistral-7b-instruct-v0.3-Q4_K_M"  # GGUF format
 embedder = "nomic-embed-text-v1.5"        # ONNX format
+reranker = "ms-marco-MiniLM-L-6-v2"       # ONNX cross-encoder
 
 [knowledge]
-# Modules for AI ingestion (RAG)
+# Modules for AI ingestion (RAG) - only for ai-* modes
 rag = [
     "wikipedia-medicine",
     "wikipedia-survival",
@@ -262,7 +294,7 @@ rag = [
     "wikihow-first-aid",
 ]
 
-# Modules for direct browsing only
+# Modules for direct browsing only (all modes)
 browse = [
     "wikipedia-en-all",
     "gutenberg-en",
@@ -271,7 +303,7 @@ browse = [
 
 [build]
 output = "./doomsday-os.iso"
-mode = "live"              # "live" or "installable"
+image_mode = "live"        # "live" or "installable"
 default_interface = "tui"  # "tui" or "gui"
 compression = "zstd"
 locale = "en_US.UTF-8"
@@ -356,11 +388,12 @@ EXAMPLES:
 - **SHALL** render markdown responses with syntax highlighting
 - **SHALL** provide hotkey to switch to GUI mode (`F12` or `:gui`)
 
-#### REQ-RUNTIME-003: Container Services
+#### REQ-RUNTIME-003: Native Services
 - **SHALL** start all services via systemd units
-- **SHALL** use Podman for container orchestration
-- **SHALL** share data volumes between containers
-- **SHALL** restart failed containers automatically
+- **SHALL** run services natively (no container overhead for live USB performance)
+- **SHALL** share data paths between services (/data)
+- **SHALL** restart failed services automatically
+- **SHALL** conditionally start services based on operational mode
 
 #### REQ-RUNTIME-004: Offline Operation
 - **SHALL** function with zero network connectivity
@@ -390,21 +423,21 @@ EXAMPLES:
 │                      │                                      │
 │  4. systemd initializes                                     │
 │         │                                                   │
+│         ├─► Enable zram (memory compression)                │
+│         │                                                   │
 │         ├─► Mount data partition (/data)                    │
 │         │                                                   │
-│         ├─► Start Podman socket                             │
-│         │                                                   │
-│         ├─► Start containers (parallel)                     │
-│         │      ├─► ollama.service                           │
-│         │      ├─► rag.service                              │
-│         │      ├─► kiwix.service                            │
+│         ├─► Start services (conditional on op-mode)         │
+│         │      ├─► kiwix.service (always)                   │
+│         │      ├─► ollama.service (if AI mode)              │
+│         │      ├─► rag.service (if AI mode)                 │
 │         │      └─► webui.service (if GUI mode)              │
 │         │                                                   │
 │         └─► Start interface                                 │
 │              ├─► TUI mode: doomsday-tui.service             │
 │              └─► GUI mode: labwc + Firefox                  │
 │                                                             │
-│  [ SYSTEM READY - ~45 seconds on SSD ]                      │
+│  [ SYSTEM READY - ~30 seconds on SSD (no container I/O) ]   │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -415,6 +448,11 @@ EXAMPLES:
 /
 ├── boot/                    # Bootloader, kernel, initramfs
 ├── usr/                     # System binaries (SquashFS in live mode)
+│   └── bin/
+│       ├── ollama           # LLM server binary
+│       ├── kiwix-serve      # ZIM server binary
+│       ├── doomsday-rag     # RAG service binary
+│       └── doomsday-tui     # TUI client binary
 ├── etc/                     # System configuration
 ├── var/                     # Runtime state
 ├── tmp/                     # Temporary files (tmpfs)
@@ -424,15 +462,15 @@ EXAMPLES:
     ├── models/
     │   ├── llm/
     │   │   └── mistral-7b-instruct-v0.3-Q4_K_M.gguf
-    │   └── embedder/
-    │       └── nomic-embed-text-v1.5/  # ONNX model directory
+    │   ├── embedder/
+    │   │   └── nomic-embed-text-v1.5/  # ONNX model directory
+    │   └── reranker/
+    │       └── ms-marco-MiniLM-L-6-v2/ # ONNX cross-encoder
     ├── vectors/
     │   └── knowledge.lance/
     ├── zim/
     │   ├── wikipedia-medicine.zim
     │   └── wikipedia-survival.zim
-    ├── containers/
-    │   └── images/          # Pre-pulled container images
     └── user/                # User data (installed mode only)
         ├── history/         # Chat history
         └── bookmarks/       # Saved articles
@@ -440,21 +478,20 @@ EXAMPLES:
 
 ### 5.4 Service Definitions
 
+All services run natively via systemd (no containers) for minimal boot time and RAM overhead.
+
 #### Ollama Service
 ```ini
 # /etc/systemd/system/ollama.service
 [Unit]
 Description=Ollama LLM Server
 After=data.mount
+ConditionPathExists=/data/models/llm
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/podman run --rm \
-    --name ollama \
-    -v /data/models/llm:/models:ro \
-    -e OLLAMA_MODELS=/models \
-    -p 11434:11434 \
-    ollama/ollama:latest serve
+Environment=OLLAMA_MODELS=/data/models/llm
+ExecStart=/usr/bin/ollama serve
 Restart=always
 RestartSec=5
 
@@ -466,20 +503,18 @@ WantedBy=multi-user.target
 ```ini
 # /etc/systemd/system/rag.service
 [Unit]
-Description=RAG Service (FastAPI + LanceDB)
-After=ollama.service
-Requires=ollama.service
+Description=RAG Service (FastAPI + LanceDB + Kiwix Tools)
+After=ollama.service kiwix.service
+Wants=ollama.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/podman run --rm \
-    --name rag \
-    -v /data/vectors:/vectors:ro \
-    -v /data/models/embedder:/embedder:ro \
-    -e OLLAMA_HOST=http://host.containers.internal:11434 \
-    -e LANCEDB_PATH=/vectors/knowledge.lance \
-    -p 8000:8000 \
-    doomsday/rag:latest
+Environment=OLLAMA_HOST=http://localhost:11434
+Environment=LANCEDB_PATH=/data/vectors/knowledge.lance
+Environment=EMBEDDER_PATH=/data/models/embedder
+Environment=RERANKER_PATH=/data/models/reranker
+Environment=KIWIX_HOST=http://localhost:8081
+ExecStart=/usr/bin/doomsday-rag --host 0.0.0.0 --port 8000
 Restart=always
 RestartSec=5
 
@@ -576,20 +611,28 @@ From GUI, user can return to TUI:
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
 │  │  2. VECTOR SEARCH (LanceDB)                                 │ │
-│  │     Top-K similar chunks (k=5, threshold=0.7)               │ │
+│  │     Top-K candidates (k=20, broad retrieval)                │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  3. CONTEXT ASSEMBLY                                        │ │
+│  │  3. RE-RANKING (Cross-Encoder / ONNX)                       │ │
+│  │     Score each chunk against query, keep top 3-5            │ │
+│  │     Dramatically improves quality on small models           │ │
+│  └─────────────────────────────────────────────────────────────┘ │
+│                           │                                      │
+│                           ▼                                      │
+│  ┌─────────────────────────────────────────────────────────────┐ │
+│  │  4. CONTEXT ASSEMBLY                                        │ │
 │  │     [chunk1] + [chunk2] + [chunk3] → Context Window         │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  4. LLM GENERATION (Ollama)                                 │ │
+│  │  5. LLM GENERATION (Ollama) + TOOL CALLING                  │ │
 │  │     System: "You are a survival expert..."                  │ │
 │  │     Context: [retrieved chunks]                             │ │
+│  │     Tools: [kiwix_search, kiwix_article]                    │ │
 │  │     Query: "How do I purify water..."                       │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
@@ -600,19 +643,36 @@ From GUI, user can return to TUI:
 └──────────────────────────────────────────────────────────────────┘
 ```
 
+### 6.4 Kiwix Tools (LLM Tool Calling)
+
+The LLM can autonomously search and retrieve information from Kiwix when:
+- RAG retrieval doesn't find relevant results
+- User asks for something outside the vector store
+- LLM needs additional context during generation
+
+| Tool | Description | Parameters |
+|------|-------------|------------|
+| `kiwix_search` | Full-text search across ZIM files | `query: str`, `limit: int` |
+| `kiwix_article` | Retrieve full article by path | `zim: str`, `path: str` |
+| `kiwix_suggest` | Get article suggestions | `prefix: str`, `limit: int` |
+
+This provides a fallback for builds without RAG ingestion (Kiwix-only mode with AI).
+
 ---
 
 ## 7. Hardware Profiles
 
 ### 7.1 Profile Definitions
 
-| Profile | RAM | GPU | LLM | Context | Use Case |
-|---------|-----|-----|-----|---------|----------|
-| **Minimal** | 4-6 GB | None | Phi-3 Mini 3.8B Q4_K_M | 2048 | Old laptops, Raspberry Pi 5 |
-| **Standard** | 8-12 GB | None | Llama 3.2 3B Q5_K_M | 4096 | Average laptop |
-| **Enhanced** | 16-24 GB | None | Mistral 7B Q4_K_M | 8192 | Modern laptop/desktop |
-| **Performance** | 16+ GB | NVIDIA 6GB+ | Mistral 7B Q5_K_M | 16384 | Gaming laptop/desktop |
-| **Maximum** | 32+ GB | NVIDIA 12GB+ | Mistral 7B Q8_0 | 32768 | Workstation |
+| Profile | RAM | GPU | Mode | LLM | Context | Use Case |
+|---------|-----|-----|------|-----|---------|----------|
+| **Kiwix Only** | 4-7 GB | None | kiwix-only | None | N/A | Old laptops, Raspberry Pi 5 |
+| **AI Standard** | 8-12 GB | None | ai-standard | Llama 3.2 3B Q5_K_M | 4096 | Average laptop |
+| **AI Enhanced** | 16-24 GB | None | ai-enhanced | Mistral 7B Q4_K_M | 8192 | Modern laptop/desktop |
+| **AI Performance** | 16+ GB | NVIDIA 6GB+ | ai-enhanced | Mistral 7B Q5_K_M | 16384 | Gaming laptop/desktop |
+| **AI Maximum** | 32+ GB | NVIDIA 12GB+ | ai-enhanced | Mistral 7B Q8_0 | 32768 | Workstation |
+
+> **Important:** Systems with <8GB RAM are limited to **Kiwix Only** mode. LLM inference requires minimum 8GB RAM for reliable operation.
 
 ### 7.2 Model Specifications
 
@@ -620,11 +680,12 @@ From GUI, user can return to TUI:
 
 | Model | Parameters | Quantization | Size | Min RAM | Quality |
 |-------|------------|--------------|------|---------|---------|
-| Phi-3 Mini | 3.8B | Q4_K_M | 2.2 GB | 4 GB | Good |
-| Llama 3.2 | 3B | Q5_K_M | 2.4 GB | 6 GB | Better |
-| Mistral 7B v0.3 | 7B | Q4_K_M | 4.1 GB | 8 GB | Excellent |
-| Mistral 7B v0.3 | 7B | Q5_K_M | 4.8 GB | 12 GB | Excellent+ |
-| Mistral 7B v0.3 | 7B | Q8_0 | 7.2 GB | 16 GB | Best |
+| Llama 3.2 | 3B | Q5_K_M | 2.4 GB | 8 GB | Good |
+| Mistral 7B v0.3 | 7B | Q4_K_M | 4.1 GB | 12 GB | Excellent |
+| Mistral 7B v0.3 | 7B | Q5_K_M | 4.8 GB | 16 GB | Excellent+ |
+| Mistral 7B v0.3 | 7B | Q8_0 | 7.2 GB | 24 GB | Best |
+
+> **Note:** Phi-3 removed from recommendations. While it fits in 4GB, system overhead makes reliable operation infeasible on live USB.
 
 #### Embedding Models (ONNX Format)
 
@@ -635,17 +696,26 @@ From GUI, user can return to TUI:
 | BGE-small-en-v1.5 | 384 | 130 MB | Fast | Good |
 | BGE-m3 | 1024 | 1.2 GB | Slow | Best |
 
+#### Re-ranker Models (ONNX Cross-Encoders)
+
+| Model | Size | Speed | Purpose |
+|-------|------|-------|---------|
+| ms-marco-MiniLM-L-6-v2 | 80 MB | Fast | Re-rank retrieved chunks |
+| ms-marco-TinyBERT-L-2 | 17 MB | Very Fast | Lightweight alternative |
+
+> **Re-ranking:** Retrieve 20 chunks via vector search, score each with cross-encoder, feed top 3-5 to LLM. Dramatically improves quality on small models.
+
 ### 7.3 Storage Requirements
 
-| Component | Minimal | Standard | Full |
-|-----------|---------|----------|------|
+| Component | Kiwix Only | AI Standard | AI Full |
+|-----------|------------|-------------|---------|
 | Base OS | 2 GB | 2 GB | 2 GB |
-| Containers | 3 GB | 3 GB | 3 GB |
-| LLM Model | 2.5 GB | 4.5 GB | 8 GB |
-| Embedder | 0.1 GB | 0.3 GB | 0.3 GB |
-| Vector Store | 1 GB | 5 GB | 20 GB |
+| Services (native binaries) | 0.5 GB | 1 GB | 1 GB |
+| LLM Model | - | 2.5 GB | 8 GB |
+| Embedder + Re-ranker | - | 0.4 GB | 0.4 GB |
+| Vector Store | - | 5 GB | 20 GB |
 | ZIM Files | 5 GB | 20 GB | 100 GB |
-| **Total** | **~14 GB** | **~35 GB** | **~135 GB** |
+| **Total** | **~8 GB** | **~31 GB** | **~132 GB** |
 
 ---
 
@@ -692,11 +762,11 @@ doomsday-os.iso
 │   └── initramfs.img        # Initial ramdisk
 ├── LiveOS/
 │   └── rootfs.img           # SquashFS root filesystem
+│                            # Contains /usr with native binaries
 └── data/
-    ├── models/              # LLM and embedding models
-    ├── vectors/             # LanceDB vector store
-    ├── zim/                 # Knowledge ZIM files
-    └── containers/          # Podman image tarballs
+    ├── models/              # LLM, embedding, and re-ranker models
+    ├── vectors/             # LanceDB vector store (if AI mode)
+    └── zim/                 # Knowledge ZIM files
 ```
 
 ### 9.3 Integrity Verification

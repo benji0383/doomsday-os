@@ -63,7 +63,8 @@ doomsday-os/
 │       │   ├── __init__.py
 │       │   ├── zim.py            # libzim wrapper
 │       │   ├── chunker.py        # Text chunking
-│       │   ├── embedder.py       # fastembed wrapper
+│       │   ├── embedder.py       # fastembed wrapper (GPU-aware)
+│       │   ├── reranker.py       # Cross-encoder wrapper
 │       │   └── vectordb.py       # LanceDB wrapper
 │       ├── image/                # Image generation
 │       │   ├── __init__.py
@@ -80,7 +81,7 @@ doomsday-os/
 │   │   │   ├── mkosi.conf
 │   │   │   ├── mkosi.skeleton/
 │   │   │   └── mkosi.extra/
-│   │   ├── systemd/              # System services
+│   │   ├── systemd/              # System services (native, no containers)
 │   │   │   ├── ollama.service
 │   │   │   ├── rag.service
 │   │   │   ├── kiwix.service
@@ -89,21 +90,22 @@ doomsday-os/
 │   │   │   └── doomsday-init.service
 │   │   ├── calamares/            # Installer config
 │   │   │   └── settings.conf
-│   │   └── sysusers.d/
+│   │   ├── sysusers.d/
+│   │   └── zram-generator.conf   # Memory compression config
 │   │
-│   ├── containers/               # Container definitions
-│   │   ├── rag/                  # RAG service
-│   │   │   ├── Containerfile
+│   ├── services/                 # Native service implementations
+│   │   ├── rag/                  # RAG service (compiled to binary)
 │   │   │   ├── pyproject.toml
 │   │   │   └── src/
 │   │   │       ├── main.py
 │   │   │       ├── embedder.py
+│   │   │       ├── reranker.py   # Cross-encoder re-ranking
 │   │   │       ├── retriever.py
 │   │   │       ├── llm.py
+│   │   │       ├── tools.py      # Kiwix tool definitions
 │   │   │       └── api.py
 │   │   │
 │   │   ├── tui/                  # Runtime TUI client
-│   │   │   ├── Containerfile
 │   │   │   ├── pyproject.toml
 │   │   │   └── src/
 │   │   │       ├── app.py
@@ -112,7 +114,6 @@ doomsday-os/
 │   │   │       └── styles/
 │   │   │
 │   │   └── webui/                # Web interface
-│   │       ├── Containerfile
 │   │       ├── package.json
 │   │       └── src/
 │   │           ├── routes/
@@ -129,13 +130,18 @@ doomsday-os/
 │       └── firefox/
 │           └── policies.json
 │
+├── prototype/                    # Vertical slice prototype
+│   ├── ingest_test.py            # ZIM → embeddings test
+│   ├── query_test.py             # RAG query test
+│   └── requirements.txt
+│
 ├── data/                         # Data definitions
 │   ├── catalog.toml              # Knowledge module catalog
 │   ├── models.toml               # Model definitions
 │   └── checksums/                # BLAKE3 checksums
 │
 ├── scripts/                      # Utility scripts
-│   ├── build-containers.sh
+│   ├── build-services.sh         # Build native service binaries
 │   ├── create-iso.sh
 │   └── verify-image.sh
 │
@@ -169,6 +175,7 @@ doomsday-os/
 
 | Category | Description | Priority |
 |----------|-------------|----------|
+| 🧪 **Vertical Slice** | Prove the data pipeline first | P0 (IMMEDIATE) |
 | 🏗️ **Infrastructure** | Project setup, CI/CD, tooling | P0 |
 | 🔧 **Builder Core** | Python CLI/TUI foundation | P0 |
 | 🖥️ **Builder TUI** | Textual interface for builder | P0 |
@@ -176,13 +183,44 @@ doomsday-os/
 | 🧠 **Builder Ingest** | ZIM + embedding pipeline | P1 |
 | 💿 **Builder Image** | ISO/IMG generation | P2 |
 | 🐧 **Runtime OS** | Base OS configuration | P1 |
-| 🐳 **Runtime Containers** | Service containers | P1 |
-| 🤖 **RAG Service** | FastAPI RAG service | P1 |
+| 🔧 **Runtime Services** | Native systemd services | P1 |
+| 🤖 **RAG Service** | FastAPI RAG service with Kiwix Tools | P1 |
 | 🖥️ **Runtime TUI** | Textual client for runtime | P1 |
 | 🌐 **Web UI** | SvelteKit frontend | P2 |
 | 🖥️ **Desktop** | Wayland compositor setup | P2 |
 | 📚 **Documentation** | User & developer docs | P3 |
 | ✅ **Testing** | Unit, integration, E2E tests | P2 |
+
+---
+
+## Phase 0: Vertical Slice Prototype (Week 0-1) ⚡ IMMEDIATE
+
+> **Goal:** Validate the core AI loop before building any OS infrastructure. If this fails, the entire project fails.
+
+### 🧪 Vertical Slice — Data Pipeline Validation
+
+This is a standalone prototype to prove the concept works:
+
+- [ ] **VS-001**: Download `wikipedia-survival.zim` (or similar small ZIM)
+- [ ] **VS-002**: Write script to extract text from ZIM using `libzim`
+- [ ] **VS-003**: Implement text chunking (512 tokens, 64 overlap)
+- [ ] **VS-004**: Generate embeddings using `fastembed` (with GPU if available)
+- [ ] **VS-005**: Store embeddings in LanceDB
+- [ ] **VS-006**: Write simple RAG query script:
+  - Embed query
+  - Vector search (k=20)
+  - Re-rank with cross-encoder (keep top 3)
+  - Feed to Ollama
+- [ ] **VS-007**: Test query quality with sample survival questions
+- [ ] **VS-008**: Measure ingestion time, note if GPU helps
+- [ ] **VS-009**: Test Kiwix-serve API for tool calling feasibility
+
+**Success Criteria:**
+- Ingestion completes in reasonable time (<1 hour for test ZIM)
+- Query responses are relevant and grounded in source material
+- Re-ranking measurably improves response quality
+
+**If this fails:** Re-evaluate the entire project architecture before proceeding.
 
 ---
 
@@ -252,12 +290,16 @@ doomsday-os/
 ### 🔧 Hardware Profiler
 
 - [ ] **PROF-001**: Implement RAM detection (psutil)
-- [ ] **PROF-002**: Implement GPU detection (NVIDIA, AMD, Intel)
+- [ ] **PROF-002**: Implement GPU detection (NVIDIA, AMD, Intel) for host
 - [ ] **PROF-003**: Implement storage detection
 - [ ] **PROF-004**: Create hardware profile Pydantic model
 - [ ] **PROF-005**: Implement `doomsday profile` command
 - [ ] **PROF-006**: Add manual hardware specification via CLI flags
-- [ ] **PROF-007**: Implement model recommendation engine
+- [ ] **PROF-007**: Implement operational mode recommendation:
+  - <8GB target RAM → recommend "kiwix-only"
+  - 8-15GB → recommend "ai-standard"
+  - 16GB+ → recommend "ai-enhanced"
+- [ ] **PROF-008**: Detect host GPU for builder ingestion acceleration
 
 ### 🖥️ Builder TUI — Profile Screen
 
@@ -331,6 +373,8 @@ doomsday-os/
 
 ## Phase 4: Ingestion Engine (Weeks 7-9)
 
+> **Note:** Ingestion is OPTIONAL. Users can choose "Kiwix-only" mode with no LLM/RAG, or "AI with Kiwix Tools" mode where the LLM uses Kiwix directly without pre-computed embeddings.
+
 ### 🧠 ZIM Processing (using libzim)
 
 - [ ] **ING-001**: Create libzim wrapper class
@@ -352,22 +396,31 @@ doomsday-os/
 - [ ] **ING-011**: Load ONNX embedding model (nomic-embed-text-v1.5)
 - [ ] **ING-012**: Implement batch embedding computation
 - [ ] **ING-013**: Add progress tracking for large datasets
+- [ ] **ING-014**: Detect and use host GPU (CUDA/MPS) for acceleration
+- [ ] **ING-015**: Warn users about ingestion time for large ZIMs
+
+### 🧠 Re-ranking Model
+
+- [ ] **ING-016**: Create cross-encoder wrapper class
+- [ ] **ING-017**: Load ONNX re-ranker (ms-marco-MiniLM-L-6-v2)
+- [ ] **ING-018**: Implement batch scoring for chunk re-ranking
 
 ### 🧠 Vector Storage (using LanceDB)
 
-- [ ] **ING-014**: Create LanceDB wrapper class
-- [ ] **ING-015**: Design vector schema (embedding, text, source, metadata)
-- [ ] **ING-016**: Implement batch insertion
-- [ ] **ING-017**: Add incremental ingestion (skip processed files)
+- [ ] **ING-019**: Create LanceDB wrapper class
+- [ ] **ING-020**: Design vector schema (embedding, text, source, metadata)
+- [ ] **ING-021**: Implement batch insertion
+- [ ] **ING-022**: Add incremental ingestion (skip processed files)
 
 ### 🧠 Ingestion Command & TUI
 
-- [ ] **ING-018**: Implement `doomsday ingest` command
-- [ ] **ING-019**: Add `--incremental` flag for updates
+- [ ] **ING-023**: Implement `doomsday ingest` command
+- [ ] **ING-024**: Add `--incremental` flag for updates
+- [ ] **ING-025**: Add `--skip` flag to skip ingestion entirely
 - [ ] **TUI-ING-001**: Create ingestion screen with pipeline visualization
-- [ ] **TUI-ING-002**: Show per-ZIM progress
+- [ ] **TUI-ING-002**: Show per-ZIM progress with time estimates
 - [ ] **TUI-ING-003**: Display chunks/embeddings statistics
-- [ ] **TUI-ING-004**: Show estimated time remaining
+- [ ] **TUI-ING-004**: Warn about long ingestion times for large datasets
 
 ---
 
@@ -375,74 +428,86 @@ doomsday-os/
 
 ### 🐧 Base OS Configuration
 
-- [ ] **OS-001**: Set up mkosi configuration for Fedora Silverblue/IoT
+- [ ] **OS-001**: Set up mkosi configuration for Universal Blue / Fedora IoT
 - [ ] **OS-002**: Configure read-only root for live mode
 - [ ] **OS-003**: Configure writable root for installed mode
 - [ ] **OS-004**: Set up tmpfs overlays for live mode
 - [ ] **OS-005**: Create partition layout (ESP, root, data)
 - [ ] **OS-006**: Configure systemd-boot bootloader
 - [ ] **OS-007**: Add kernel parameters for mode selection (`doomsday.mode=`)
+- [ ] **OS-008**: Configure zram-generator for memory compression
 
-### 🐧 System Services
+### 🐧 System Services (Native, No Containers)
 
-- [ ] **OS-008**: Write `ollama.service` systemd unit
-- [ ] **OS-009**: Write `rag.service` systemd unit
-- [ ] **OS-010**: Write `kiwix.service` systemd unit
-- [ ] **OS-011**: Write `webui.service` systemd unit (GUI mode)
-- [ ] **OS-012**: Write `doomsday-tui.service` (TUI mode)
-- [ ] **OS-013**: Create `doomsday-init.service` (first-boot setup)
-- [ ] **OS-014**: Configure service dependencies and ordering
-- [ ] **OS-015**: Implement mode-switching scripts (TUI↔GUI)
+- [ ] **OS-009**: Write `ollama.service` systemd unit (native binary)
+- [ ] **OS-010**: Write `rag.service` systemd unit (native binary)
+- [ ] **OS-011**: Write `kiwix.service` systemd unit (kiwix-serve)
+- [ ] **OS-012**: Write `webui.service` systemd unit (static files + Caddy)
+- [ ] **OS-013**: Write `doomsday-tui.service` (TUI mode)
+- [ ] **OS-014**: Create `doomsday-init.service` (first-boot setup)
+- [ ] **OS-015**: Configure conditional service start based on op-mode:
+  - Kiwix-only: only kiwix.service
+  - AI modes: ollama + rag + kiwix
+- [ ] **OS-016**: Implement mode-switching scripts (TUI↔GUI)
 
 ### 🐧 Installation Support
 
-- [ ] **OS-016**: Configure Calamares installer
-- [ ] **OS-017**: Create installer branding/theme
-- [ ] **OS-018**: Set up post-install hooks
-- [ ] **OS-019**: Configure persistent user data directory
+- [ ] **OS-017**: Configure Calamares installer
+- [ ] **OS-018**: Create installer branding/theme
+- [ ] **OS-019**: Set up post-install hooks
+- [ ] **OS-020**: Configure persistent user data directory
 
 ### 🐧 User Configuration
 
-- [ ] **OS-020**: Create survivor user via sysusers.d
-- [ ] **OS-021**: Configure autologin (TUI or GUI based on mode)
-- [ ] **OS-022**: Set up home directory structure
+- [ ] **OS-021**: Create survivor user via sysusers.d
+- [ ] **OS-022**: Configure autologin (TUI or GUI based on mode)
+- [ ] **OS-023**: Set up home directory structure
 
 ---
 
-## Phase 6: Container Services (Weeks 13-15)
+## Phase 6: Native Services Build (Weeks 13-15)
 
-### 🐳 Container Infrastructure
+> **Note:** Services run as native binaries, not containers. This eliminates boot-time container extraction and reduces RAM overhead.
 
-- [ ] **CTR-001**: Create base Containerfile patterns (minimal images)
-- [ ] **CTR-002**: Set up multi-stage builds for size optimization
-- [ ] **CTR-003**: Configure rootless Podman for runtime
-- [ ] **CTR-004**: Design volume mount strategy for /data
-- [ ] **CTR-005**: Create container network configuration
+### 🔧 Service Build Infrastructure
 
-### 🐳 Ollama Container
+- [ ] **SVC-001**: Set up PyInstaller/Nuitka for Python service compilation
+- [ ] **SVC-002**: Create build scripts for each service
+- [ ] **SVC-003**: Configure static linking where possible
+- [ ] **SVC-004**: Test service binaries on target OS
 
-- [ ] **CTR-006**: Verify ollama/ollama image works offline
-- [ ] **CTR-007**: Configure model path mounting
-- [ ] **CTR-008**: Test CPU-only and GPU passthrough modes
+### 🔧 Ollama Integration
 
-### 🐳 Kiwix Container
+- [ ] **SVC-005**: Package Ollama binary for target architecture
+- [ ] **SVC-006**: Configure model path mounting
+- [ ] **SVC-007**: Test CPU-only and GPU passthrough modes
 
-- [ ] **CTR-009**: Create or use official kiwix-serve container
-- [ ] **CTR-010**: Configure ZIM file mounting
-- [ ] **CTR-011**: Set up library.xml for multi-ZIM serving
+### 🔧 Kiwix Integration
 
-### 🤖 RAG Service Container
+- [ ] **SVC-008**: Package kiwix-serve binary
+- [ ] **SVC-009**: Configure ZIM file path
+- [ ] **SVC-010**: Set up library.xml for multi-ZIM serving
 
-- [ ] **RAG-001**: Create Python project structure (`runtime/containers/rag/`)
+### 🤖 RAG Service (Native Build)
+
+- [ ] **RAG-001**: Create Python project structure (`runtime/services/rag/`)
 - [ ] **RAG-002**: Implement FastAPI application
 - [ ] **RAG-003**: Create fastembed embedder module (ONNX)
-- [ ] **RAG-004**: Implement LanceDB retriever
-- [ ] **RAG-005**: Create Ollama client wrapper
-- [ ] **RAG-006**: Implement RAG query endpoint (`POST /query`)
-- [ ] **RAG-007**: Add SSE streaming for responses
-- [ ] **RAG-008**: Implement health check endpoint (`GET /health`)
-- [ ] **RAG-009**: Add source citation in responses
-- [ ] **RAG-010**: Create Containerfile (distroless/alpine base)
+- [ ] **RAG-004**: Implement cross-encoder re-ranker module
+- [ ] **RAG-005**: Implement LanceDB retriever with re-ranking:
+  - Retrieve k=20 candidates
+  - Re-rank with cross-encoder
+  - Return top 3-5 chunks
+- [ ] **RAG-006**: Create Ollama client wrapper
+- [ ] **RAG-007**: Implement Kiwix tools for LLM:
+  - `kiwix_search`: Full-text search
+  - `kiwix_article`: Retrieve article
+  - `kiwix_suggest`: Get suggestions
+- [ ] **RAG-008**: Implement RAG query endpoint (`POST /query`)
+- [ ] **RAG-009**: Add SSE streaming for responses
+- [ ] **RAG-010**: Implement health check endpoint (`GET /health`)
+- [ ] **RAG-011**: Add source citation in responses
+- [ ] **RAG-012**: Compile to standalone binary with PyInstaller
 
 ---
 
@@ -450,20 +515,22 @@ doomsday-os/
 
 ### 🖥️ Runtime TUI Client
 
-The runtime TUI is a Textual app that connects to the RAG API.
+The runtime TUI is a Textual app that connects to the RAG API. It's for chat interaction, not Kiwix browsing.
 
-- [ ] **RTUI-001**: Create Textual app for runtime (`runtime/containers/tui/`)
+- [ ] **RTUI-001**: Create Textual app for runtime (`runtime/services/tui/`)
 - [ ] **RTUI-002**: Design dark theme optimized for terminals
 - [ ] **RTUI-003**: Implement vim-like keybindings (j/k/g/G//, etc.)
 - [ ] **RTUI-004**: Create chat screen with message history
 - [ ] **RTUI-005**: Implement markdown rendering for responses
 - [ ] **RTUI-006**: Add syntax highlighting in code blocks
 - [ ] **RTUI-007**: Create source panel (toggle with `2`)
-- [ ] **RTUI-008**: Implement source opening in Kiwix (press `o`)
+- [ ] **RTUI-008**: Implement source opening in Kiwix (press `o` → opens browser)
 - [ ] **RTUI-009**: Add status bar with service health
 - [ ] **RTUI-010**: Implement `:gui` command to switch modes
-- [ ] **RTUI-011**: Add `:kiwix` command to open browser
-- [ ] **RTUI-012**: Create Containerfile for TUI service
+- [ ] **RTUI-011**: Add `:kiwix` command to open browser for image-heavy content
+- [ ] **RTUI-012**: Compile to standalone binary with PyInstaller
+
+> **Note:** TUI is for chat, not for browsing Kiwix. No image support needed. For image-heavy articles (diagrams, medical procedures), users switch to GUI mode.
 
 ---
 
@@ -497,10 +564,10 @@ The runtime TUI is a Textual app that connects to the RAG API.
 - [ ] **UI-015**: Create Kiwix integration (iframe or link)
 - [ ] **UI-016**: Implement navigation between chat and browse
 
-### 🌐 Container Build
+### 🌐 Service Build
 
-- [ ] **UI-017**: Create Containerfile for WebUI
-- [ ] **UI-018**: Configure static file serving (Caddy)
+- [ ] **UI-017**: Build static assets with SvelteKit
+- [ ] **UI-018**: Configure Caddy for static file serving
 
 ---
 
@@ -537,10 +604,13 @@ The runtime TUI is a Textual app that connects to the RAG API.
 - [ ] **IMG-001**: Design image generation pipeline
 - [ ] **IMG-002**: Implement SquashFS creation for live rootfs
 - [ ] **IMG-003**: Create data partition assembly
-- [ ] **IMG-004**: Pack container images as tarballs
+- [ ] **IMG-004**: Bundle native service binaries into rootfs
 - [ ] **IMG-005**: Generate EFI boot partition
 - [ ] **IMG-006**: Create hybrid ISO structure
 - [ ] **IMG-007**: Implement raw IMG output format
+- [ ] **IMG-008**: Support conditional inclusion based on op-mode:
+  - Kiwix-only: exclude LLM models, embedder, vectors
+  - AI modes: include all components
 
 ### 💿 Bootloader
 
@@ -616,10 +686,11 @@ The runtime TUI is a Textual app that connects to the RAG API.
 
 | Milestone | Target | Deliverable |
 |-----------|--------|-------------|
+| **M0: Vertical Slice** | Week 1 | Prove data pipeline works (ZIM→embed→query→LLM) |
 | **M1: CLI + TUI Foundation** | Week 4 | Working CLI and TUI shell with profile/catalog |
 | **M2: Download MVP** | Week 6 | Can download models and ZIM files with TUI progress |
-| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM via TUI |
-| **M4: Runtime MVP** | Week 15 | Bootable image with Ollama + RAG (CLI only) |
+| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM via TUI (GPU-accelerated) |
+| **M4: Runtime MVP** | Week 15 | Bootable image with native services (no containers) |
 | **M5: TUI Complete** | Week 17 | Full runtime TUI with vim bindings |
 | **M6: Web UI Complete** | Week 20 | Full web interface working |
 | **M7: Alpha Release** | Week 25 | End-to-end working system |
@@ -638,9 +709,11 @@ The runtime TUI is a Textual app that connects to the RAG API.
 | Download Manager | Config | `httpx`, `aiofiles` |
 | ZIM Processing | Download | `libzim` |
 | Chunking | ZIM Processing | (built-in) |
-| Embedding | Chunking | `fastembed` |
+| Embedding | Chunking | `fastembed` (GPU-aware) |
+| Re-ranking | Embedding | `sentence-transformers` (cross-encoder) |
 | Vector Storage | Embedding | `lancedb` |
 | RAG Service | Vector Storage | `fastapi`, `lancedb`, `fastembed` |
+| Kiwix Tools | RAG Service | `httpx` (Kiwix API client) |
 | Image Builder | All above | `mkosi` (external) |
 
 ---
@@ -649,23 +722,36 @@ The runtime TUI is a Textual app that connects to the RAG API.
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
+| **Ingestion takes too long** | High | Critical | Use GPU acceleration, warn users, suggest smaller subsets |
+| **RAG quality poor on small models** | Medium | High | Implement re-ranking with cross-encoder |
+| **4GB RAM infeasible for AI** | Confirmed | High | Hard limit: 8GB minimum for AI, offer Kiwix-only mode |
 | libzim compatibility issues | Low | High | Test early with various ZIM files |
 | fastembed model loading | Low | Medium | Have fallback to sentence-transformers |
 | Image size exceeds USB limits | Low | High | Better compression, modular design |
 | Model licensing issues | Low | High | Verify all licenses upfront |
 | Hardware compatibility | Medium | Medium | Test on multiple systems |
 | PyInstaller bundle size | Medium | Low | Use Nuitka as alternative |
+| **Boot performance on USB** | Medium | High | Native services (no containers), zram |
 
 ---
 
 ## Notes
 
+- **Vertical Slice First:** Prove the data pipeline (ZIM→embed→query→LLM) before building any OS infrastructure
+- **8GB Minimum for AI:** Systems with <8GB RAM are limited to Kiwix-only mode (no LLM, no RAG)
+- **No Containers at Runtime:** Services run as native binaries to avoid boot-time container extraction overhead
+- **GPU for Builder:** Use host GPU (CUDA/MPS) during ingestion to speed up embedding generation
+- **Re-ranking:** Use cross-encoder to re-rank retrieved chunks before feeding to LLM (dramatically improves quality)
+- **Kiwix Tools:** LLM can call Kiwix search/article APIs as tools, useful when RAG doesn't have answer
+- **TUI is for Chat:** Runtime TUI doesn't browse Kiwix (no images needed); switch to GUI for that
+- **No Updates:** Build a new USB if you want changes; no runtime update mechanism
 - Python stack chosen for mature ZIM support (official libzim bindings)
 - Textual provides excellent TUI capabilities with vim binding support
 - fastembed uses ONNX format for embeddings (not GGUF)
 - LLMs still use GGUF format via Ollama
 - Same Textual framework used for both builder TUI and runtime TUI
 - Focus on TUI first, then web UI (TUI is the differentiator)
+- Consider Universal Blue as base image to save configuration time
 
 ---
 
