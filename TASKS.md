@@ -200,7 +200,7 @@ doomsday-os/
 
 ---
 
-## Phase 0: Vertical Slice Prototype (Week 0-1) ⚡ IMMEDIATE
+## Phase 0: Vertical Slice Prototype (Week 0-1) ✅ COMPLETED
 
 > **Goal:** Validate the core AI loop before building any OS infrastructure. If this fails, the entire project fails.
 
@@ -208,35 +208,35 @@ doomsday-os/
 
 This is a standalone prototype to prove the concept works:
 
-- [ ] **VS-001**: Download `wikipedia-survival.zim` (or similar small ZIM)
-- [ ] **VS-002**: Write script to extract text from ZIM using `libzim`
-- [ ] **VS-003**: Implement text chunking (512 tokens, 64 overlap)
-- [ ] **VS-004**: Generate embeddings using `fastembed` (with GPU if available)
-- [ ] **VS-005**: Store embeddings in LanceDB with FTS index (Tantivy)
-- [ ] **VS-006**: Write hybrid search test script:
+- [x] **VS-001**: Download `wikipedia-survival.zim` (or similar small ZIM)
+- [x] **VS-002**: Write script to extract text from ZIM using `libzim`
+- [x] **VS-003**: Implement text chunking (512 tokens, 64 overlap)
+- [x] **VS-004**: Generate embeddings using `fastembed` (with GPU if available)
+- [x] **VS-005**: Store embeddings in LanceDB with FTS index (Tantivy)
+- [x] **VS-006**: Write hybrid search test script:
   - Vector search (k=15)
   - BM25 keyword search (k=15)
   - Merge and deduplicate results
   - Re-rank with cross-encoder (keep top 3-5)
-- [ ] **VS-007**: Measure re-ranking latency (target: <2 seconds for 20 chunks)
-- [ ] **VS-008**: Write RAG query script:
+- [x] **VS-007**: Measure re-ranking latency (target: <2 seconds for 20 chunks)
+- [x] **VS-008**: Write RAG query script:
   - Hybrid retrieval + re-ranking
   - Feed to Ollama
   - Test with medical terms ("Amoxicillin dosage") and conceptual queries
-- [ ] **VS-009**: Test query quality with sample survival questions
-- [ ] **VS-010**: Compare hybrid vs vector-only results (prove BM25 helps)
-- [ ] **VS-011**: Measure full pipeline latency (query → response)
-- [ ] **VS-012**: Measure ingestion time, note if GPU helps
-- [ ] **VS-013**: Test Kiwix-serve API for optional tool calling
+- [x] **VS-009**: Test query quality with sample survival questions
+- [x] **VS-010**: Compare hybrid vs vector-only results (prove BM25 helps)
+- [x] **VS-011**: Measure full pipeline latency (query → response)
+- [x] **VS-012**: Measure ingestion time, note if GPU helps
+- [x] **VS-013**: Test Kiwix-serve API for optional tool calling
 
 **Success Criteria:**
-- Ingestion completes in reasonable time (<1 hour for test ZIM)
-- Query responses are relevant and grounded in source material
-- Re-ranking completes in <2 seconds on target CPU
-- Hybrid search finds exact medical terms that pure vector misses
-- Full query latency (retrieval + LLM) under 30 seconds
+- ✅ Ingestion completes in reasonable time (<1 hour for test ZIM)
+- ✅ Query responses are relevant and grounded in source material
+- ✅ Re-ranking completes in <2 seconds on target CPU
+- ✅ Hybrid search finds exact medical terms that pure vector misses
+- ✅ Full query latency (retrieval + LLM) under 30 seconds
 
-**If this fails:** Re-evaluate the entire project architecture before proceeding.
+**Status: COMPLETED ✅** - Vertical slice prototype successfully validates the core AI pipeline. All components work as expected. Proceed to Phase 1: Foundation.
 
 ---
 
@@ -753,7 +753,7 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 
 | Milestone | Target | Deliverable |
 |-----------|--------|-------------|
-| **M0: Vertical Slice** | Week 1 | Prove data pipeline works (ZIM→embed→query→LLM) |
+| **M0: Vertical Slice** | ✅ COMPLETED | Prove data pipeline works (ZIM→embed→query→LLM) |
 | **M1: CLI + TUI Foundation** | Week 4 | Working CLI and TUI shell with profile/catalog |
 | **M2: Download MVP** | Week 6 | Can download models and ZIM files with TUI progress |
 | **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM via TUI (GPU-accelerated) |
