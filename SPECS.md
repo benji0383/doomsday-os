@@ -154,9 +154,9 @@ The system supports three operational modes based on available RAM:
 | **ZIM Processing** | `libzim` | Official OpenZIM bindings, production-proven |
 | **Embeddings** | `fastembed` | Fast ONNX-based embeddings, GPU-accelerated when available |
 | **GPU Acceleration** | CUDA / MPS | Auto-detected for ingestion phase |
-| **Vector Database** | `lancedb` | Embedded, file-based, no server required |
+| **Vector Database** | `lancedb` | Embedded, file-based, hybrid search (vector + BM25) |
 | **Configuration** | `Pydantic` + `TOML` | Type-safe config with validation |
-| **Distribution** | `PyInstaller` / `Nuitka` | Single executable distribution |
+| **Distribution** | `pip` / `pipx` | Standard Python packaging (PyInstaller for builder only) |
 | **Image Building** | `mkosi` / shell scripts | Reproducible image generation |
 
 ### 3.2 Runtime Environment
@@ -166,10 +166,34 @@ The system supports three operational modes based on available RAM:
 | **Base OS** | Fedora IoT / Universal Blue | Immutable by design, OSTree-based, excellent hardware support |
 | **Init System** | systemd | Standard, reliable service management |
 | **Memory Compression** | zram-generator | Effectively extends RAM via compression |
+| **Python Runtime** | python-build-standalone | Bundled Python 3.12, isolated from system Python |
 | **Desktop (GUI mode)** | labwc + Waybar | Lightweight Wayland compositor |
 | **Terminal** | foot | Fast, minimal Wayland terminal |
 | **Browser** | Firefox ESR | Reliable, offline-capable |
 | **Installer** | Calamares | User-friendly graphical installer |
+
+#### Python Environment Strategy
+
+The runtime uses a **bundled Python interpreter** (`python-build-standalone`) rather than the system Python or PyInstaller binaries:
+
+```
+/opt/doomsday/
+├── python/                    # Standalone Python 3.12 (python-build-standalone)
+│   ├── bin/python3
+│   └── lib/python3.12/
+├── venv/                      # Virtual environment using bundled Python
+│   ├── bin/
+│   │   ├── doomsday-rag
+│   │   └── doomsday-tui
+│   └── lib/python3.12/site-packages/
+└── src/                       # Application source (for debugging)
+```
+
+**Rationale:**
+- **Isolation:** No dependency on Fedora's Python version or updates
+- **Debugging:** Source code available for emergency fixes
+- **RAM Efficiency:** Shared libraries between services (unlike PyInstaller)
+- **Reproducibility:** Exact same Python version regardless of base OS updates
 
 ### 3.3 AI Stack
 
@@ -558,6 +582,60 @@ From GUI, user can return to TUI:
 - Keyboard shortcut `Super+T` or terminal command
 - Triggers: `systemctl stop labwc-session.target`
 
+### 5.6 Graceful Degradation & Error Handling
+
+> **Core Principle:** The user must ALWAYS know what's happening. Silent failures are forbidden.
+
+The system handles failures with full transparency:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                   GRACEFUL DEGRADATION HIERARCHY                │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  FULL CAPABILITY                                                │
+│  ├── Hybrid RAG (Vector + BM25) + Re-ranking + LLM              │
+│  │                                                              │
+│  │   ▼ If re-ranker fails/times out                             │
+│  │                                                              │
+│  ├── RAG without re-ranking                                     │
+│  │   [!] "Re-ranker unavailable, results may be less precise"   │
+│  │                                                              │
+│  │   ▼ If vector search fails                                   │
+│  │                                                              │
+│  ├── BM25 keyword search only + LLM                             │
+│  │   [!] "Semantic search unavailable, using keyword matching"  │
+│  │                                                              │
+│  │   ▼ If LLM fails/OOMs                                        │
+│  │                                                              │
+│  ├── Direct Kiwix search (no LLM)                               │
+│  │   [!] "LLM offline. Showing Kiwix search results directly"   │
+│  │                                                              │
+│  │   ▼ If Kiwix fails                                           │
+│  │                                                              │
+│  └── Error state with diagnostics                               │
+│      [!!] "All services offline. Run :diagnostics for details"  │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Error Display Requirements:**
+- Errors shown inline in TUI/WebUI, never hidden
+- Service status always visible in status bar
+- Failed queries show exactly WHY they failed
+- Recovery suggestions provided (e.g., ":restart rag", ":kiwix" fallback)
+- Log viewer accessible via `:logs` command
+
+**Specific Failure Handling:**
+
+| Failure | User Sees | Auto-Recovery |
+|---------|-----------|---------------|
+| LLM timeout (>60s) | "LLM taking too long. [Retry] [Cancel] [Kiwix]" | None (user choice) |
+| LLM OOM | "LLM ran out of memory. Restarting with reduced context..." | Restart with smaller context |
+| Vector search empty | "No semantic matches. Trying keyword search..." | Auto-fallback to BM25 |
+| Kiwix unreachable | "Kiwix server not responding. [Restart Service]" | Auto-restart once |
+| Re-ranker slow | "Re-ranking... (taking longer than usual)" | Show progress, don't timeout |
+
 ---
 
 ## 6. Data Pipeline
@@ -593,14 +671,16 @@ From GUI, user can return to TUI:
 | Separator | Paragraph/Section | Semantic boundaries |
 | Min Chunk | 100 tokens | Avoid fragments |
 
-### 6.3 RAG Query Flow
+### 6.3 RAG Query Flow (Hybrid Search)
+
+The RAG pipeline uses **hybrid search** combining semantic (vector) and lexical (BM25) retrieval. This dramatically improves results for specific technical terms (e.g., drug names, scientific terminology) that pure vector search can miss.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                      RAG QUERY FLOW                              │
+│                 RAG QUERY FLOW (HYBRID SEARCH)                   │
 ├──────────────────────────────────────────────────────────────────┤
 │                                                                  │
-│  User Query: "How do I purify water in the wilderness?"          │
+│  User Query: "What is the dosage for Amoxicillin?"               │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
@@ -608,44 +688,62 @@ From GUI, user can return to TUI:
 │  │     nomic-embed-text → [0.12, -0.34, 0.56, ...]             │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
+│              ┌────────────┴────────────┐                         │
+│              ▼                         ▼                         │
+│  ┌──────────────────────┐  ┌──────────────────────┐              │
+│  │  2a. VECTOR SEARCH   │  │  2b. BM25 SEARCH     │              │
+│  │  (LanceDB ANN)       │  │  (Tantivy FTS)       │              │
+│  │  Top-K = 15          │  │  Top-K = 15          │              │
+│  │  Semantic similarity │  │  Exact term matching │              │
+│  └──────────┬───────────┘  └──────────┬───────────┘              │
+│              │                         │                         │
+│              └────────────┬────────────┘                         │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  2. VECTOR SEARCH (LanceDB)                                 │ │
-│  │     Top-K candidates (k=20, broad retrieval)                │ │
+│  │  3. MERGE & DEDUPLICATE                                     │ │
+│  │     Union of results, remove duplicates → ~20-25 chunks     │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  3. RE-RANKING (Cross-Encoder / ONNX)                       │ │
+│  │  4. RE-RANKING (Cross-Encoder / ONNX)                       │ │
 │  │     Score each chunk against query, keep top 3-5            │ │
-│  │     Dramatically improves quality on small models           │ │
+│  │     Target latency: <2 seconds on CPU                       │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  4. CONTEXT ASSEMBLY                                        │ │
+│  │  5. CONTEXT ASSEMBLY                                        │ │
 │  │     [chunk1] + [chunk2] + [chunk3] → Context Window         │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  5. LLM GENERATION (Ollama) + TOOL CALLING                  │ │
+│  │  6. LLM GENERATION (Ollama)                                 │ │
 │  │     System: "You are a survival expert..."                  │ │
 │  │     Context: [retrieved chunks]                             │ │
-│  │     Tools: [kiwix_search, kiwix_article]                    │ │
-│  │     Query: "How do I purify water..."                       │ │
+│  │     Tools: [optional, if enabled]                           │ │
+│  │     Query: "What is the dosage for Amoxicillin?"            │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
 │                           ▼                                      │
-│  Response: "There are several methods to purify water..."        │
+│  Response: "Amoxicillin dosage depends on the condition..."      │
 │  + Source citations with ZIM article links                       │
 │                                                                  │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-### 6.4 Kiwix Tools (LLM Tool Calling)
+**Why Hybrid Search?**
+- Vector search excels at semantic meaning ("heart attack" → "myocardial infarction")
+- BM25 excels at exact terms ("Amoxicillin" → exact match, not "antibiotic")
+- Combined, they catch both conceptual and specific queries
+- LanceDB supports both via built-in Tantivy integration
 
-The LLM can autonomously search and retrieve information from Kiwix when:
+### 6.4 Kiwix Tools (Optional LLM Tool Calling)
+
+> **⚠️ OPTIONAL FEATURE:** Tool calling requires models with strong structured output capabilities. Small models (3B-7B) often produce malformed JSON or hallucinate tool calls. **Enable only if using a capable model.**
+
+When enabled, the LLM can autonomously search and retrieve information from Kiwix when:
 - RAG retrieval doesn't find relevant results
 - User asks for something outside the vector store
 - LLM needs additional context during generation
@@ -655,6 +753,16 @@ The LLM can autonomously search and retrieve information from Kiwix when:
 | `kiwix_search` | Full-text search across ZIM files | `query: str`, `limit: int` |
 | `kiwix_article` | Retrieve full article by path | `zim: str`, `path: str` |
 | `kiwix_suggest` | Get article suggestions | `prefix: str`, `limit: int` |
+
+**Configuration:**
+```toml
+[ai]
+tool_calling = false  # Disabled by default
+# Enable only with models known to support reliable tool calling
+# e.g., Mistral 7B Instruct v0.3+, Llama 3.1+ function-calling variants
+```
+
+**When tool calling is disabled:** The system relies entirely on hybrid RAG retrieval. Users can manually browse Kiwix via `:kiwix` command or GUI.
 
 This provides a fallback for builds without RAG ingestion (Kiwix-only mode with AI).
 
@@ -710,12 +818,42 @@ This provides a fallback for builds without RAG ingestion (Kiwix-only mode with 
 | Component | Kiwix Only | AI Standard | AI Full |
 |-----------|------------|-------------|---------|
 | Base OS | 2 GB | 2 GB | 2 GB |
-| Services (native binaries) | 0.5 GB | 1 GB | 1 GB |
+| Python Runtime (bundled) | 0.3 GB | 0.3 GB | 0.3 GB |
+| Services + Source | 0.2 GB | 0.5 GB | 0.5 GB |
 | LLM Model | - | 2.5 GB | 8 GB |
 | Embedder + Re-ranker | - | 0.4 GB | 0.4 GB |
 | Vector Store | - | 5 GB | 20 GB |
-| ZIM Files | 5 GB | 20 GB | 100 GB |
-| **Total** | **~8 GB** | **~31 GB** | **~132 GB** |
+| ZIM Files (Browse) | 5 GB | 50 GB | 100 GB |
+| ZIM Files (RAG-ingested) | - | 2 GB | 10 GB |
+| **Total** | **~8 GB** | **~63 GB** | **~141 GB** |
+
+### 7.3.1 RAG vs Browse-Only Knowledge Modules
+
+Not all ZIM files need to be ingested into the vector store. Large archives like Wikipedia En All (95GB) would produce massive vector stores (~100GB+) and take hours to ingest.
+
+**Strategy: Curated RAG + Comprehensive Browse**
+
+| Module | RAG Ingest | Browse | Rationale |
+|--------|------------|--------|----------|
+| `wikipedia-medicine` | ✓ | ✓ | Critical, curated medical info |
+| `wikipedia-survival` | ✓ | ✓ | Core survival knowledge |
+| `stackexchange-outdoors` | ✓ | ✓ | Practical Q&A format |
+| `wikihow-first-aid` | ✓ | ✓ | Step-by-step procedures |
+| `wikipedia-en-all` | ✗ | ✓ | Too large for RAG, browse via Kiwix |
+| `gutenberg-en` | ✗ | ✓ | Books don't need semantic search |
+| `wikibooks-en` | ✗ | ✓ | Browse-oriented content |
+
+**Builder UI allows users to:**
+- Select which modules to include (browse-only)
+- Select which modules to RAG-ingest (subset of above)
+- See estimated vector store size before ingestion
+- Skip ingestion entirely for Kiwix-only builds
+
+**Vector Store Size Estimation:**
+- ~1GB vector store per 10GB of source ZIM (after chunking + embedding)
+- Wikipedia Medicine (1.2GB) → ~150MB vectors
+- Wikipedia Survival (800MB) → ~100MB vectors
+- Full Wikipedia En All (95GB) → ~10GB vectors (NOT recommended)
 
 ---
 
@@ -945,6 +1083,20 @@ The web UI provides a richer graphical experience via SvelteKit.
 | `Ctrl+S` | View system status |
 | `Ctrl+T` | Switch to TUI mode (if in terminal-capable env) |
 | `Escape` | Clear current input |
+
+---
+
+## Appendix Z: Future Features (Next Release)
+
+Features intentionally deferred from v1.0 to maintain scope:
+
+| Feature | Description | Complexity |
+|---------|-------------|------------|
+| **Power Management** | TLP integration, CPU governors, `:powersave` command | Medium |
+| **Battery Saver Mode** | Kill LLM service, reduce polling, aggressive sleep | Medium |
+| **Incremental Updates** | Update ZIM/models without full rebuild | High |
+| **Multi-language Support** | Non-English ZIM files, multilingual embeddings | Medium |
+| **Multiple Models** | Support multiple LLM and embedding models | High |
 
 ---
 

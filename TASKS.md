@@ -64,8 +64,8 @@ doomsday-os/
 │       │   ├── zim.py            # libzim wrapper
 │       │   ├── chunker.py        # Text chunking
 │       │   ├── embedder.py       # fastembed wrapper (GPU-aware)
-│       │   ├── reranker.py       # Cross-encoder wrapper
-│       │   └── vectordb.py       # LanceDB wrapper
+│       │   ├── reranker.py       # Cross-encoder wrapper (ONNX)
+│       │   └── vectordb.py       # LanceDB wrapper (vector + FTS)
 │       ├── image/                # Image generation
 │       │   ├── __init__.py
 │       │   ├── assembler.py
@@ -93,17 +93,24 @@ doomsday-os/
 │   │   ├── sysusers.d/
 │   │   └── zram-generator.conf   # Memory compression config
 │   │
-│   ├── services/                 # Native service implementations
-│   │   ├── rag/                  # RAG service (compiled to binary)
+│   ├── services/                 # Service implementations (bundled Python)
+│   │   ├── rag/                  # RAG service
 │   │   │   ├── pyproject.toml
 │   │   │   └── src/
 │   │   │       ├── main.py
 │   │   │       ├── embedder.py
 │   │   │       ├── reranker.py   # Cross-encoder re-ranking
-│   │   │       ├── retriever.py
+│   │   │       ├── retriever.py  # Hybrid search (vector + BM25)
 │   │   │       ├── llm.py
-│   │   │       ├── tools.py      # Kiwix tool definitions
+│   │   │       ├── tools.py      # Optional Kiwix tool definitions
 │   │   │       └── api.py
+│   │   │
+│   │   ├── init/                 # First-boot TUI (doomsday-init)
+│   │   │   ├── pyproject.toml
+│   │   │   └── src/
+│   │   │       ├── app.py        # Main init TUI application
+│   │   │       ├── checks.py     # Service health checks
+│   │   │       └── styles/       # Cyberpunk theme CSS
 │   │   │
 │   │   ├── tui/                  # Runtime TUI client
 │   │   │   ├── pyproject.toml
@@ -205,20 +212,29 @@ This is a standalone prototype to prove the concept works:
 - [ ] **VS-002**: Write script to extract text from ZIM using `libzim`
 - [ ] **VS-003**: Implement text chunking (512 tokens, 64 overlap)
 - [ ] **VS-004**: Generate embeddings using `fastembed` (with GPU if available)
-- [ ] **VS-005**: Store embeddings in LanceDB
-- [ ] **VS-006**: Write simple RAG query script:
-  - Embed query
-  - Vector search (k=20)
-  - Re-rank with cross-encoder (keep top 3)
+- [ ] **VS-005**: Store embeddings in LanceDB with FTS index (Tantivy)
+- [ ] **VS-006**: Write hybrid search test script:
+  - Vector search (k=15)
+  - BM25 keyword search (k=15)
+  - Merge and deduplicate results
+  - Re-rank with cross-encoder (keep top 3-5)
+- [ ] **VS-007**: Measure re-ranking latency (target: <2 seconds for 20 chunks)
+- [ ] **VS-008**: Write RAG query script:
+  - Hybrid retrieval + re-ranking
   - Feed to Ollama
-- [ ] **VS-007**: Test query quality with sample survival questions
-- [ ] **VS-008**: Measure ingestion time, note if GPU helps
-- [ ] **VS-009**: Test Kiwix-serve API for tool calling feasibility
+  - Test with medical terms ("Amoxicillin dosage") and conceptual queries
+- [ ] **VS-009**: Test query quality with sample survival questions
+- [ ] **VS-010**: Compare hybrid vs vector-only results (prove BM25 helps)
+- [ ] **VS-011**: Measure full pipeline latency (query → response)
+- [ ] **VS-012**: Measure ingestion time, note if GPU helps
+- [ ] **VS-013**: Test Kiwix-serve API for optional tool calling
 
 **Success Criteria:**
 - Ingestion completes in reasonable time (<1 hour for test ZIM)
 - Query responses are relevant and grounded in source material
-- Re-ranking measurably improves response quality
+- Re-ranking completes in <2 seconds on target CPU
+- Hybrid search finds exact medical terms that pure vector misses
+- Full query latency (retrieval + LLM) under 30 seconds
 
 **If this fails:** Re-evaluate the entire project architecture before proceeding.
 
@@ -310,25 +326,29 @@ This is a standalone prototype to prove the concept works:
 
 ### 📚 Knowledge Catalog
 
-- [ ] **CAT-001**: Define catalog schema in `data/catalog.toml`
+- [ ] **CAT-001**: Define catalog schema in `data/catalog.toml`:
+  - Module ID, name, description
+  - ZIM URL, size, checksum
+  - `rag_recommended`: boolean (curated for RAG ingestion)
+  - `browse_only`: boolean (too large for RAG, e.g., Wikipedia En All)
 - [ ] **CAT-002**: Populate catalog with initial modules:
-  - Wikipedia (medicine, survival, full)
-  - StackExchange (outdoors)
-  - WikiHow
-  - Project Gutenberg
-  - Wikibooks
+  - **RAG-recommended:** Wikipedia medicine, Wikipedia survival, StackExchange outdoors, WikiHow first-aid
+  - **Browse-only:** Wikipedia En All, Project Gutenberg, Wikibooks
 - [ ] **CAT-003**: Implement catalog parser
 - [ ] **CAT-004**: Implement `doomsday catalog` command
-- [ ] **CAT-005**: Add filtering by type (RAG/Browse), size, category
-- [ ] **CAT-006**: Calculate total storage requirements
+- [ ] **CAT-005**: Add filtering by type (RAG-recommended/Browse-only), size, category
+- [ ] **CAT-006**: Calculate total storage requirements (separate RAG vs browse totals)
+- [ ] **CAT-007**: Estimate vector store size based on RAG selections (~1GB per 10GB ZIM)
 
 ### 🖥️ Builder TUI — Catalog Screen
 
-- [ ] **TUI-CAT-001**: Create module selection screen
+- [ ] **TUI-CAT-001**: Create module selection screen with two columns:
+  - Left: "Browse (Kiwix)" - all modules can be selected
+  - Right: "RAG Ingest" - only RAG-recommended modules, user chooses which to ingest
 - [ ] **TUI-CAT-002**: Implement filterable/searchable list (`/` to search)
-- [ ] **TUI-CAT-003**: Show size and type for each module
-- [ ] **TUI-CAT-004**: Toggle selection with `Space`
-- [ ] **TUI-CAT-005**: Display running total of selected storage
+- [ ] **TUI-CAT-003**: Show size, type, and RAG recommendation for each module
+- [ ] **TUI-CAT-004**: Toggle browse selection with `Space`, toggle RAG with `r`
+- [ ] **TUI-CAT-005**: Display running totals: Browse ZIMs, RAG ZIMs, estimated vector store
 - [ ] **TUI-CAT-006**: Navigate with `j/k`, select all with `a`
 
 ---
@@ -405,12 +425,14 @@ This is a standalone prototype to prove the concept works:
 - [ ] **ING-017**: Load ONNX re-ranker (ms-marco-MiniLM-L-6-v2)
 - [ ] **ING-018**: Implement batch scoring for chunk re-ranking
 
-### 🧠 Vector Storage (using LanceDB)
+### 🧠 Vector Storage (using LanceDB + Tantivy FTS)
 
 - [ ] **ING-019**: Create LanceDB wrapper class
 - [ ] **ING-020**: Design vector schema (embedding, text, source, metadata)
-- [ ] **ING-021**: Implement batch insertion
-- [ ] **ING-022**: Add incremental ingestion (skip processed files)
+- [ ] **ING-021**: Enable Full-Text Search index (Tantivy) for BM25
+- [ ] **ING-022**: Implement batch insertion with both vector + FTS indexing
+- [ ] **ING-023**: Add incremental ingestion (skip processed files)
+- [ ] **ING-024**: Implement hybrid search method (vector + BM25 merge)
 
 ### 🧠 Ingestion Command & TUI
 
@@ -444,7 +466,7 @@ This is a standalone prototype to prove the concept works:
 - [ ] **OS-011**: Write `kiwix.service` systemd unit (kiwix-serve)
 - [ ] **OS-012**: Write `webui.service` systemd unit (static files + Caddy)
 - [ ] **OS-013**: Write `doomsday-tui.service` (TUI mode)
-- [ ] **OS-014**: Create `doomsday-init.service` (first-boot setup)
+- [ ] **OS-014**: Create `doomsday-init.service` (first-boot TUI, see below)
 - [ ] **OS-015**: Configure conditional service start based on op-mode:
   - Kiwix-only: only kiwix.service
   - AI modes: ollama + rag + kiwix
@@ -465,49 +487,92 @@ This is a standalone prototype to prove the concept works:
 
 ---
 
-## Phase 6: Native Services Build (Weeks 13-15)
+## Phase 6: Runtime Environment Setup (Weeks 13-15)
 
-> **Note:** Services run as native binaries, not containers. This eliminates boot-time container extraction and reduces RAM overhead.
+> **Note:** Services run from a bundled Python environment, not compiled binaries. This allows debugging and reduces complexity while maintaining isolation from system Python.
 
-### 🔧 Service Build Infrastructure
+### 🔧 Python Environment Setup
 
-- [ ] **SVC-001**: Set up PyInstaller/Nuitka for Python service compilation
-- [ ] **SVC-002**: Create build scripts for each service
-- [ ] **SVC-003**: Configure static linking where possible
-- [ ] **SVC-004**: Test service binaries on target OS
+- [ ] **ENV-001**: Download python-build-standalone for target architecture
+- [ ] **ENV-002**: Create `/opt/doomsday/python/` structure in mkosi config
+- [ ] **ENV-003**: Create venv using bundled Python
+- [ ] **ENV-004**: Write `requirements.lock` for runtime dependencies
+- [ ] **ENV-005**: Test `fastembed` and `lancedb` installation in build environment
+- [ ] **ENV-006**: Create entry point scripts (`doomsday-rag`, `doomsday-tui`)
+- [ ] **ENV-007**: Symlink entry points to `/usr/local/bin/`
+- [ ] **ENV-008**: Verify service startup with bundled Python
 
 ### 🔧 Ollama Integration
 
-- [ ] **SVC-005**: Package Ollama binary for target architecture
-- [ ] **SVC-006**: Configure model path mounting
-- [ ] **SVC-007**: Test CPU-only and GPU passthrough modes
+- [ ] **SVC-001**: Package Ollama binary for target architecture
+- [ ] **SVC-002**: Configure model path (`/data/models/llm`)
+- [ ] **SVC-003**: Test CPU-only and GPU passthrough modes
+- [ ] **SVC-004**: Configure memory limits for different RAM profiles
 
 ### 🔧 Kiwix Integration
 
-- [ ] **SVC-008**: Package kiwix-serve binary
-- [ ] **SVC-009**: Configure ZIM file path
-- [ ] **SVC-010**: Set up library.xml for multi-ZIM serving
+- [ ] **SVC-005**: Package kiwix-serve binary
+- [ ] **SVC-006**: Configure ZIM file path (`/data/zim`)
+- [ ] **SVC-007**: Set up library.xml for multi-ZIM serving
 
-### 🤖 RAG Service (Native Build)
+### 🤖 RAG Service
 
 - [ ] **RAG-001**: Create Python project structure (`runtime/services/rag/`)
 - [ ] **RAG-002**: Implement FastAPI application
 - [ ] **RAG-003**: Create fastembed embedder module (ONNX)
 - [ ] **RAG-004**: Implement cross-encoder re-ranker module
-- [ ] **RAG-005**: Implement LanceDB retriever with re-ranking:
-  - Retrieve k=20 candidates
-  - Re-rank with cross-encoder
+- [ ] **RAG-005**: Implement hybrid retriever:
+  - Vector search via LanceDB ANN (k=15)
+  - BM25 search via LanceDB FTS (k=15)
+  - Merge, deduplicate, re-rank with cross-encoder
   - Return top 3-5 chunks
 - [ ] **RAG-006**: Create Ollama client wrapper
-- [ ] **RAG-007**: Implement Kiwix tools for LLM:
+- [ ] **RAG-007**: Implement optional Kiwix tools for LLM (disabled by default):
   - `kiwix_search`: Full-text search
   - `kiwix_article`: Retrieve article
   - `kiwix_suggest`: Get suggestions
+  - Config flag: `tool_calling = true/false`
 - [ ] **RAG-008**: Implement RAG query endpoint (`POST /query`)
 - [ ] **RAG-009**: Add SSE streaming for responses
 - [ ] **RAG-010**: Implement health check endpoint (`GET /health`)
 - [ ] **RAG-011**: Add source citation in responses
-- [ ] **RAG-012**: Compile to standalone binary with PyInstaller
+- [ ] **RAG-012**: Implement graceful degradation (see below)
+
+### 🚨 Graceful Degradation
+
+> **Principle:** Users must ALWAYS know what's happening. No silent failures.
+
+- [ ] **DEGRADE-001**: Implement fallback hierarchy in RAG service:
+  - Full capability → RAG without re-ranker → BM25 only → Kiwix direct → Error
+- [ ] **DEGRADE-002**: Add inline error messages for each failure mode
+- [ ] **DEGRADE-003**: Implement auto-restart for OOM'd LLM with reduced context
+- [ ] **DEGRADE-004**: Add `:diagnostics` command showing service status
+- [ ] **DEGRADE-005**: Implement `:logs` command for viewing service logs
+- [ ] **DEGRADE-006**: Add `:restart <service>` command for manual recovery
+
+### 🚀 First-Boot TUI (doomsday-init)
+
+> **Design Philosophy:** *"Preppers aren't scared of terminals. Show them everything."* Cyberpunk aesthetic.
+
+- [ ] **INIT-001**: Create Textual app for first-boot (`runtime/services/init/`)
+- [ ] **INIT-002**: Design cyberpunk theme (green-on-black, matrix aesthetic)
+- [ ] **INIT-003**: Implement step-by-step progress display:
+  - [ ] Verify data partition
+  - [ ] Detect RAM (compare to build-time target)
+  - [ ] Auto-adjust mode if RAM insufficient (with warning)
+  - [ ] Load Ollama server
+  - [ ] Pre-load LLM model (show progress bar with ETA)
+  - [ ] Initialize vector database
+  - [ ] Warm up embedder (first query optimization)
+  - [ ] Start Kiwix server
+  - [ ] Start RAG service
+  - [ ] Health check all services
+- [ ] **INIT-004**: Show live I/O stats (read speed, ETA)
+- [ ] **INIT-005**: Display RAM usage in real-time
+- [ ] **INIT-006**: Implement scrollable log panel (searchable with `/`)
+- [ ] **INIT-007**: Show final system summary before transition
+- [ ] **INIT-008**: Handle errors with clear messages and recovery options
+- [ ] **INIT-009**: Write systemd service to launch init TUI on boot
 
 ---
 
@@ -518,17 +583,19 @@ This is a standalone prototype to prove the concept works:
 The runtime TUI is a Textual app that connects to the RAG API. It's for chat interaction, not Kiwix browsing.
 
 - [ ] **RTUI-001**: Create Textual app for runtime (`runtime/services/tui/`)
-- [ ] **RTUI-002**: Design dark theme optimized for terminals
+- [ ] **RTUI-002**: Design dark/cyberpunk theme optimized for terminals
 - [ ] **RTUI-003**: Implement vim-like keybindings (j/k/g/G//, etc.)
 - [ ] **RTUI-004**: Create chat screen with message history
 - [ ] **RTUI-005**: Implement markdown rendering for responses
 - [ ] **RTUI-006**: Add syntax highlighting in code blocks
 - [ ] **RTUI-007**: Create source panel (toggle with `2`)
 - [ ] **RTUI-008**: Implement source opening in Kiwix (press `o` → opens browser)
-- [ ] **RTUI-009**: Add status bar with service health
-- [ ] **RTUI-010**: Implement `:gui` command to switch modes
-- [ ] **RTUI-011**: Add `:kiwix` command to open browser for image-heavy content
-- [ ] **RTUI-012**: Compile to standalone binary with PyInstaller
+- [ ] **RTUI-009**: Add status bar with service health (always visible)
+- [ ] **RTUI-010**: Display error states inline (never silent failures)
+- [ ] **RTUI-011**: Implement `:gui` command to switch modes
+- [ ] **RTUI-012**: Add `:kiwix` command to open browser for image-heavy content
+- [ ] **RTUI-013**: Add `:logs` command for viewing service logs
+- [ ] **RTUI-014**: Add `:diagnostics` for system health check
 
 > **Note:** TUI is for chat, not for browsing Kiwix. No image support needed. For image-heavy articles (diagrams, medical procedures), users switch to GUI mode.
 
@@ -710,10 +777,11 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 | ZIM Processing | Download | `libzim` |
 | Chunking | ZIM Processing | (built-in) |
 | Embedding | Chunking | `fastembed` (GPU-aware) |
-| Re-ranking | Embedding | `sentence-transformers` (cross-encoder) |
-| Vector Storage | Embedding | `lancedb` |
-| RAG Service | Vector Storage | `fastapi`, `lancedb`, `fastembed` |
-| Kiwix Tools | RAG Service | `httpx` (Kiwix API client) |
+| Re-ranking | Embedding | `fastembed` (cross-encoder ONNX) |
+| Vector Storage | Embedding | `lancedb` (with Tantivy FTS) |
+| Hybrid Search | Vector Storage | `lancedb` |
+| RAG Service | Hybrid Search | `fastapi`, `lancedb`, `fastembed` |
+| Kiwix Tools (optional) | RAG Service | `httpx` (Kiwix API client) |
 | Image Builder | All above | `mkosi` (external) |
 
 ---
@@ -722,36 +790,67 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| **Ingestion takes too long** | High | Critical | Use GPU acceleration, warn users, suggest smaller subsets |
-| **RAG quality poor on small models** | Medium | High | Implement re-ranking with cross-encoder |
+| **Ingestion takes too long** | High | Critical | Use GPU acceleration, warn users, suggest smaller subsets, RAG only for curated modules |
+| **RAG quality poor on small models** | Medium | High | Hybrid search (vector + BM25) + cross-encoder re-ranking |
+| **Pure vector search misses exact terms** | High | High | BM25 hybrid search catches medical/technical terms |
 | **4GB RAM infeasible for AI** | Confirmed | High | Hard limit: 8GB minimum for AI, offer Kiwix-only mode |
+| **Tool calling unreliable on small models** | High | Medium | Tool calling disabled by default, opt-in for capable models |
 | libzim compatibility issues | Low | High | Test early with various ZIM files |
 | fastembed model loading | Low | Medium | Have fallback to sentence-transformers |
-| Image size exceeds USB limits | Low | High | Better compression, modular design |
+| Image size exceeds USB limits | Low | High | Better compression, modular design, RAG only for curated subsets |
 | Model licensing issues | Low | High | Verify all licenses upfront |
 | Hardware compatibility | Medium | Medium | Test on multiple systems |
-| PyInstaller bundle size | Medium | Low | Use Nuitka as alternative |
-| **Boot performance on USB** | Medium | High | Native services (no containers), zram |
+| **Boot performance on USB** | Medium | High | First-boot TUI with progress, bundled Python (no extraction), zram |
+| **User stares at blank screen** | Medium | High | First-boot TUI shows everything, no silent waits |
+| **Silent query failures** | Medium | High | Graceful degradation with explicit error messages |
 
 ---
 
 ## Notes
 
-- **Vertical Slice First:** Prove the data pipeline (ZIM→embed→query→LLM) before building any OS infrastructure
+### Core Design Principles
+
+- **Vertical Slice First:** Prove the data pipeline (ZIM→embed→hybrid search→re-rank→LLM) before building any OS infrastructure
+- **Radical Transparency:** Users must ALWAYS know what's happening. No silent failures. Preppers aren't scared of terminals.
+- **Cyberpunk Aesthetic:** Green-on-black, matrix-style, technical but beautiful TUI design
+- **Hybrid Search:** Vector + BM25 for both semantic and exact term matching (critical for medical terms)
+- **Graceful Degradation:** Full RAG → RAG without re-ranker → BM25 only → Kiwix direct → Error (with messages at each step)
+
+### Technical Decisions
+
 - **8GB Minimum for AI:** Systems with <8GB RAM are limited to Kiwix-only mode (no LLM, no RAG)
-- **No Containers at Runtime:** Services run as native binaries to avoid boot-time container extraction overhead
-- **GPU for Builder:** Use host GPU (CUDA/MPS) during ingestion to speed up embedding generation
-- **Re-ranking:** Use cross-encoder to re-rank retrieved chunks before feeding to LLM (dramatically improves quality)
-- **Kiwix Tools:** LLM can call Kiwix search/article APIs as tools, useful when RAG doesn't have answer
-- **TUI is for Chat:** Runtime TUI doesn't browse Kiwix (no images needed); switch to GUI for that
-- **No Updates:** Build a new USB if you want changes; no runtime update mechanism
-- Python stack chosen for mature ZIM support (official libzim bindings)
-- Textual provides excellent TUI capabilities with vim binding support
-- fastembed uses ONNX format for embeddings (not GGUF)
-- LLMs still use GGUF format via Ollama
-- Same Textual framework used for both builder TUI and runtime TUI
-- Focus on TUI first, then web UI (TUI is the differentiator)
-- Consider Universal Blue as base image to save configuration time
+- **Bundled Python:** `python-build-standalone` in `/opt/doomsday/python/` instead of PyInstaller binaries. Allows debugging, shares libraries, isolated from system Python.
+- **RAG vs Browse:** Only curated modules (medicine, survival, first-aid) get RAG-ingested. Large archives (Wikipedia En All) are browse-only via Kiwix.
+- **Tool Calling Optional:** Disabled by default. Small models are unreliable at structured JSON output. Enable only with capable models.
+- **GPU for Builder Only:** Use host GPU (CUDA/MPS) during ingestion. Runtime is CPU-only for portability.
+- **Re-ranking:** Cross-encoder re-ranks hybrid search results. Target: <2 seconds for 20 chunks on CPU.
+- **First-Boot TUI:** Never boot to blank screen. Show progress, I/O speeds, ETA, service status.
+
+### Framework Choices
+
+- Python stack for mature ZIM support (official libzim bindings)
+- Textual for TUI (builder + runtime + first-boot init)
+- LanceDB for vector storage with built-in Tantivy FTS
+- fastembed for ONNX embeddings (not GGUF)
+- Ollama for LLM inference (GGUF format)
+- Universal Blue / Fedora IoT as base image
+
+---
+
+## Future Features (v2.0)
+
+Intentionally deferred to maintain v1.0 scope:
+
+| Feature | Description | Complexity |
+|---------|-------------|------------|
+| **Power Management** | TLP integration, CPU governors, `:powersave` command | Medium |
+| **Battery Saver Mode** | Kill LLM service, reduce polling, aggressive sleep | Medium |
+| **Mesh Networking** | Ad-hoc network for multiple Doomsday OS instances | High |
+| **Incremental Updates** | Update ZIM/models without full rebuild | High |
+| **Voice Interface** | Whisper-based voice input for hands-free operation | Medium |
+| **Solar/UPS Integration** | Power source detection, auto-throttle | Low |
+| **Multi-language Support** | Non-English ZIM files, multilingual embeddings | Medium |
+| **Custom Model Fine-tuning** | Fine-tune LLM on selected knowledge base | High |
 
 ---
 
