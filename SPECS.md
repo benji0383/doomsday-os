@@ -1,6 +1,6 @@
 # Doomsday OS — Technical Specification
 
-> **Version:** 1.0.0  
+> **Version:** 2.0.0  
 > **Last Updated:** January 18, 2026  
 > **Status:** Draft  
 
@@ -23,17 +23,18 @@
 
 ## 1. Executive Summary
 
-**Doomsday OS** is a build system that generates custom, bootable, immutable, air-gapped operating systems tailored for offline knowledge retrieval and AI-assisted survival guidance.
+**Doomsday OS** is a build system that generates custom, bootable, air-gapped operating systems tailored for offline knowledge retrieval and AI-assisted survival guidance. The system supports both **live** and **installable** modes.
 
 ### Core Principles
 
 | Principle | Description |
 |-----------|-------------|
 | **Offline-First** | Zero network dependency at runtime; all assets bundled |
-| **Immutable** | Read-only root filesystem; clean slate on every boot |
+| **Dual-Mode** | Live (immutable) or Installable (persistent) operation |
 | **Portable** | Boots from USB on any x86_64 hardware |
 | **Resource-Aware** | Adapts to hardware constraints (4GB–64GB+ RAM) |
 | **Reproducible** | Deterministic builds from configuration |
+| **Multi-Interface** | TUI and Web UI with seamless switching |
 
 ### System Components
 
@@ -44,16 +45,17 @@
 │                                                                 │
 │  ┌──────────────────────┐      ┌──────────────────────────────┐ │
 │  │   BUILDER UTILITY    │      │     RUNTIME ENVIRONMENT      │ │
-│  │   (Host Machine)     │ ───► │     (Bootable USB)           │ │
+│  │   (Host Machine)     │ ───► │     (Bootable USB/Install)   │ │
 │  └──────────────────────┘      └──────────────────────────────┘ │
 │           │                              │                      │
 │           ▼                              ▼                      │
 │  ┌──────────────────────┐      ┌──────────────────────────────┐ │
-│  │ • Hardware Profiler  │      │ • Immutable Base OS          │ │
-│  │ • Content Selector   │      │ • Container Orchestration    │ │
-│  │ • Download Manager   │      │ • LLM Inference Engine       │ │
-│  │ • Ingestion Engine   │      │ • RAG Middleware             │ │
-│  │ • Image Generator    │      │ • Knowledge Browser          │ │
+│  │ • TUI Interface      │      │ • Immutable/Persistent OS    │ │
+│  │ • Hardware Profiler  │      │ • Container Orchestration    │ │
+│  │ • Content Selector   │      │ • LLM Inference Engine       │ │
+│  │ • Download Manager   │      │ • RAG Service                │ │
+│  │ • Ingestion Engine   │      │ • TUI Client (Textual)       │ │
+│  │ • Image Generator    │      │ • Web UI (SvelteKit)         │ │
 │  └──────────────────────┘      └──────────────────────────────┘ │
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
@@ -65,22 +67,33 @@
 
 ### 2.1 Builder Utility (Host-Side)
 
-The builder runs on the user's current machine pre-event. It orchestrates:
+The builder runs on the user's current machine pre-event. It provides:
 
-1. **Configuration** — Hardware profiling and model selection
-2. **Acquisition** — Downloading models, knowledge bases, and OS components
-3. **Processing** — Text extraction, embedding generation, vector store creation
-4. **Assembly** — Compiling all components into a bootable image
+1. **TUI Interface** — Rich terminal interface for guided setup (Textual)
+2. **Configuration** — Hardware profiling and model selection
+3. **Acquisition** — Downloading models, knowledge bases, and OS components
+4. **Processing** — ZIM extraction, embedding generation, vector store creation
+5. **Assembly** — Compiling all components into a bootable/installable image
 
 ### 2.2 Runtime Environment (Target-Side)
 
-The runtime boots from USB and provides:
+The runtime boots from USB or installed disk and provides:
 
-1. **Base System** — Minimal, immutable Linux distribution
+1. **Base System** — Minimal Linux distribution (immutable live or persistent install)
 2. **Service Layer** — Containerized applications via Podman
-3. **Interface** — Browser-based UI accessible via localhost
+3. **Dual Interface** — TUI (Textual) or Web UI, selectable at boot
 
-### 2.3 Container Architecture
+### 2.3 Boot Modes
+
+| Mode | Description | Use Case |
+|------|-------------|----------|
+| **Live TUI** | Boots to TTY with Textual TUI app | Low-resource, emergency, SSH |
+| **Live GUI** | Boots to Wayland with browser | Full graphical experience |
+| **Installed** | Persistent storage, writable data | Long-term deployment |
+
+Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
+
+### 2.4 Container Architecture
 
 ```
 ┌────────────────────────────────────────────────────────────┐
@@ -90,15 +103,17 @@ The runtime boots from USB and provides:
 │   ┌─────────────┐    ┌─────────────┐    ┌─────────────┐    │
 │   │   WEBUI     │    │    RAG      │    │   KIWIX     │    │
 │   │  :8080      │◄──►│  :8000      │    │  :8081      │    │
-│   │  (Frontend) │    │ (Middleware)│    │  (Search)   │    │
+│   │ (SvelteKit) │    │  (FastAPI)  │    │  (Browser)  │    │
 │   └─────────────┘    └──────┬──────┘    └─────────────┘    │
 │                             │                              │
-│                             ▼                              │
-│   ┌─────────────────────────────────────────────────────┐  │
-│   │                     OLLAMA                          │  │
-│   │                     :11434                          │  │
-│   │               (LLM Inference Server)                │  │
-│   └─────────────────────────────────────────────────────┘  │
+│          ┌──────────────────┼──────────────────┐           │
+│          │                  │                  │           │
+│          ▼                  ▼                  ▼           │
+│   ┌─────────────┐    ┌─────────────┐    ┌───────────────┐  │
+│   │  TUI CLIENT │    │   OLLAMA    │    │   LANCEDB     │  │
+│   │  (Textual)  │    │   :11434    │    │  (Embedded)   │  │
+│   │             │    │   (LLM)     │    │               │  │
+│   └─────────────┘    └─────────────┘    └───────────────┘  │
 │                             │                              │
 │   ┌─────────────────────────▼─────────────────────────┐    │
 │   │              SHARED DATA VOLUMES                  │    │
@@ -116,25 +131,29 @@ The runtime boots from USB and provides:
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| **Language** | Rust | Memory safety, cross-platform, single binary distribution, excellent error handling |
-| **CLI Framework** | `clap` | Industry standard, auto-generated help, shell completions |
-| **TUI** | `ratatui` | Rich terminal interface for progress visualization |
-| **HTTP Client** | `reqwest` | Async downloads with resume support |
+| **Language** | Python 3.12+ | Rich ecosystem, official ZIM support, rapid development |
+| **CLI Framework** | `Typer` | Modern Click wrapper, auto-generated help, type hints |
+| **TUI Framework** | `Textual` | Async, CSS-like styling, vim bindings, gorgeous widgets |
+| **HTTP Client** | `httpx` | Async downloads with resume support |
 | **Hashing** | `blake3` | Fast integrity verification |
-| **Embedding** | `candle` / `ort` | Native Rust ML inference for embedding generation |
-| **Configuration** | `TOML` | Human-readable, well-supported in Rust ecosystem |
+| **ZIM Processing** | `libzim` | Official OpenZIM bindings, production-proven |
+| **Embeddings** | `fastembed` | Fast ONNX-based embeddings, local inference |
+| **Vector Database** | `lancedb` | Embedded, file-based, no server required |
+| **Configuration** | `Pydantic` + `TOML` | Type-safe config with validation |
+| **Distribution** | `PyInstaller` / `Nuitka` | Single executable distribution |
 | **Image Building** | `mkosi` / shell scripts | Reproducible image generation |
 
 ### 3.2 Runtime Environment
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| **Base OS** | Fedora IoT / CoreOS | Immutable by design, OSTree-based, excellent hardware support |
+| **Base OS** | Fedora IoT / Silverblue | Immutable by design, OSTree-based, excellent hardware support |
 | **Init System** | systemd | Standard, reliable service management |
 | **Container Runtime** | Podman | Daemonless, rootless, systemd integration |
-| **Desktop** | labwc + Waybar | Lightweight Wayland compositor, minimal resource footprint |
+| **Desktop (GUI mode)** | labwc + Waybar | Lightweight Wayland compositor |
 | **Terminal** | foot | Fast, minimal Wayland terminal |
 | **Browser** | Firefox ESR | Reliable, offline-capable |
+| **Installer** | Calamares | User-friendly graphical installer |
 
 ### 3.3 AI Stack
 
@@ -142,9 +161,9 @@ The runtime boots from USB and provides:
 |-----------|------------|-----------|
 | **LLM Server** | Ollama | Simple API, model management, CPU/GPU support |
 | **Vector Database** | LanceDB | Embedded, file-based, fast, no server required |
-| **Embedding Model** | `nomic-embed-text-v1.5` (GGUF) | High quality, runs on CPU, Apache 2.0 license |
-| **LLM Models** | Mistral 7B / Llama 3.2 3B / Phi-3 | Tiered options based on hardware |
-| **RAG Framework** | Custom Python service | Lightweight, purpose-built |
+| **Embedding Model** | `nomic-embed-text-v1.5` (ONNX) | High quality, runs on CPU, Apache 2.0 license |
+| **LLM Models** | Mistral 7B / Llama 3.2 3B / Phi-3 (GGUF) | Tiered options based on hardware |
+| **RAG Framework** | Custom FastAPI + LanceDB | Lightweight, purpose-built |
 
 ### 3.4 Knowledge Stack
 
@@ -152,12 +171,14 @@ The runtime boots from USB and provides:
 |-----------|------------|-----------|
 | **Knowledge Format** | OpenZIM (.zim) | Compressed, indexed, standard format |
 | **ZIM Server** | Kiwix-serve | Battle-tested, low resource usage |
-| **Model Format** | GGUF | Universal, quantization support |
+| **ZIM Processing** | `libzim` (Python) | Official bindings, streaming extraction |
+| **Model Format** | GGUF (LLM), ONNX (Embeddings) | Optimized for respective use cases |
 
-### 3.5 Frontend
+### 3.5 User Interfaces
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
+| **Runtime TUI** | Textual | Same framework as builder, vim-like bindings |
 | **Web Framework** | SvelteKit (static) | Fast, minimal JS, SSG for offline |
 | **CSS** | Tailwind CSS (bundled) | Utility-first, all assets embedded |
 | **API** | REST / SSE | Simple, streaming support |
@@ -172,39 +193,49 @@ The runtime boots from USB and provides:
 - **SHALL** run on Linux (x86_64, aarch64)
 - **SHALL** run on Windows 10/11 (x86_64)
 - **SHALL** run on macOS (x86_64, aarch64)
-- **SHALL** be distributed as a single static binary
+- **SHALL** be distributable as single executable via PyInstaller/Nuitka
+- **SHALL** also be installable via `pip` / `pipx`
 
-#### REQ-BUILD-002: Hardware Profiler
+#### REQ-BUILD-002: User Interface
+- **SHALL** provide rich TUI via Textual for guided setup
+- **SHALL** support vim-like keybindings (`j/k` navigation, `/` search, `q` quit)
+- **SHALL** support CLI-only mode for scripting/automation
+- **SHALL** display real-time progress for long operations
+
+#### REQ-BUILD-003: Hardware Profiler
 - **SHALL** accept hardware specifications via CLI flags or interactive prompts
 - **SHALL** detect host system specifications automatically (optional)
 - **SHALL** recommend appropriate model quantization based on target RAM
 - **SHALL** recommend embedding model based on target hardware
 
-#### REQ-BUILD-003: Content Selection
-- **SHALL** present a catalog of available knowledge modules
+#### REQ-BUILD-004: Content Selection
+- **SHALL** present a catalog of available knowledge modules in TUI
 - **SHALL** allow selection of modules for ZIM browsing (Kiwix)
 - **SHALL** allow selection of modules for RAG ingestion
 - **SHALL** calculate total storage requirements before download
+- **SHALL** show visual breakdown of space usage
 
-#### REQ-BUILD-004: Download Manager
+#### REQ-BUILD-005: Download Manager
 - **SHALL** support resumable downloads (HTTP Range requests)
 - **SHALL** verify integrity via BLAKE3 checksums
 - **SHALL** support parallel downloads with configurable concurrency
-- **SHALL** display progress with ETA and transfer speed
+- **SHALL** display progress with ETA and transfer speed in TUI
 - **SHALL** retry failed downloads with exponential backoff
 
-#### REQ-BUILD-005: Ingestion Engine
-- **SHALL** extract text from ZIM files
+#### REQ-BUILD-006: Ingestion Engine
+- **SHALL** extract text from ZIM files using `libzim`
+- **SHALL** stream articles without full extraction to disk
 - **SHALL** chunk text with configurable size and overlap
-- **SHALL** compute embeddings using local model
+- **SHALL** compute embeddings using `fastembed` (ONNX models)
 - **SHALL** store embeddings in LanceDB format
 - **SHALL** support incremental ingestion (skip already processed)
-- **SHALL** display progress during ingestion
+- **SHALL** display progress during ingestion in TUI
 
-#### REQ-BUILD-006: Image Generator
+#### REQ-BUILD-007: Image Generator
 - **SHALL** assemble bootable ISO/IMG from components
+- **SHALL** support both Live and Installable image variants
 - **SHALL** include all selected models and data
-- **SHALL** configure autostart services
+- **SHALL** configure autostart services and boot mode
 - **SHALL** produce reproducible images from same inputs
 - **SHALL** support output formats: ISO (hybrid), raw IMG
 
@@ -219,8 +250,8 @@ gpu = "nvidia-rtx-3060"  # or "none", "amd-rx-6700", "intel-arc"
 storage_gb = 128
 
 [models]
-llm = "mistral-7b-instruct-v0.3-Q4_K_M"
-embedder = "nomic-embed-text-v1.5-Q8_0"
+llm = "mistral-7b-instruct-v0.3-Q4_K_M"  # GGUF format
+embedder = "nomic-embed-text-v1.5"        # ONNX format
 
 [knowledge]
 # Modules for AI ingestion (RAG)
@@ -240,22 +271,29 @@ browse = [
 
 [build]
 output = "./doomsday-os.iso"
+mode = "live"              # "live" or "installable"
+default_interface = "tui"  # "tui" or "gui"
 compression = "zstd"
 locale = "en_US.UTF-8"
 timezone = "UTC"
+
+[tui]
+vim_bindings = true
+theme = "dark"
 ```
 
 ### 4.3 CLI Interface
 
 ```
-doomsday-builder 1.0.0
+doomsday 1.0.0
 Build your survival OS
 
 USAGE:
     doomsday [OPTIONS] <COMMAND>
 
 COMMANDS:
-    init        Create a new configuration file interactively
+    tui         Launch interactive TUI (default)
+    init        Create a new configuration file
     profile     Detect or configure target hardware
     catalog     List available knowledge modules
     download    Download selected assets
@@ -269,14 +307,35 @@ OPTIONS:
     -v, --verbose          Increase logging verbosity
     -q, --quiet            Suppress non-error output
     -j, --jobs <N>         Parallel job count [default: 4]
+    --no-tui               Run in CLI-only mode (no interactive TUI)
     -h, --help             Print help
     -V, --version          Print version
 
 EXAMPLES:
-    doomsday init                    # Interactive setup
+    doomsday                         # Launch TUI
+    doomsday init                    # Create config via prompts
     doomsday download --resume       # Download with resume
     doomsday build --output my.iso   # Build image
 ```
+
+### 4.4 TUI Keybindings
+
+| Key | Action |
+|-----|--------|
+| `j` / `↓` | Move down |
+| `k` / `↑` | Move up |
+| `h` / `←` | Go back / collapse |
+| `l` / `→` | Enter / expand |
+| `g` / `Home` | Go to top |
+| `G` / `End` | Go to bottom |
+| `/` | Search |
+| `n` | Next search result |
+| `N` | Previous search result |
+| `Space` | Toggle selection |
+| `Enter` | Confirm / activate |
+| `q` | Quit / back |
+| `?` | Help |
+| `Ctrl+C` | Force quit |
 
 ---
 
@@ -284,25 +343,32 @@ EXAMPLES:
 
 ### 5.1 Requirements
 
-#### REQ-RUNTIME-001: Immutable Base
-- **SHALL** use read-only root filesystem
-- **SHALL** boot without requiring persistent storage
-- **SHALL** provide tmpfs for runtime state
-- **SHALL** boot to graphical interface automatically
+#### REQ-RUNTIME-001: Dual Boot Mode
+- **SHALL** support Live mode with read-only root filesystem
+- **SHALL** support Installable mode with persistent writable storage
+- **SHALL** allow boot mode selection (TUI/GUI) via kernel parameter
+- **SHALL** provide installer (Calamares) in installable images
 
-#### REQ-RUNTIME-002: Container Services
+#### REQ-RUNTIME-002: TUI Interface
+- **SHALL** provide Textual-based TUI as alternative to web UI
+- **SHALL** support vim-like keybindings for navigation
+- **SHALL** connect to same RAG API as web UI
+- **SHALL** render markdown responses with syntax highlighting
+- **SHALL** provide hotkey to switch to GUI mode (`F12` or `:gui`)
+
+#### REQ-RUNTIME-003: Container Services
 - **SHALL** start all services via systemd units
 - **SHALL** use Podman for container orchestration
 - **SHALL** share data volumes between containers
 - **SHALL** restart failed containers automatically
 
-#### REQ-RUNTIME-003: Offline Operation
+#### REQ-RUNTIME-004: Offline Operation
 - **SHALL** function with zero network connectivity
 - **SHALL** include all assets locally (fonts, CSS, JS)
 - **SHALL** not attempt network requests at runtime
 
-#### REQ-RUNTIME-004: Resource Management
-- **SHALL** allocate minimum resources to DE
+#### REQ-RUNTIME-005: Resource Management
+- **SHALL** allocate minimum resources to DE/TUI
 - **SHALL** prioritize RAM for LLM inference
 - **SHALL** support memory pressure handling
 
@@ -316,8 +382,11 @@ EXAMPLES:
 │  1. UEFI/BIOS → Bootloader (systemd-boot)                   │
 │                      │                                      │
 │  2. Kernel + initramfs loaded                               │
+│     Parse: doomsday.mode=tui|gui                            │
 │                      │                                      │
-│  3. Root filesystem mounted (SquashFS, read-only)           │
+│  3. Root filesystem mounted                                 │
+│     Live: SquashFS (read-only)                              │
+│     Installed: ext4/btrfs (read-write)                      │
 │                      │                                      │
 │  4. systemd initializes                                     │
 │         │                                                   │
@@ -329,11 +398,11 @@ EXAMPLES:
 │         │      ├─► ollama.service                           │
 │         │      ├─► rag.service                              │
 │         │      ├─► kiwix.service                            │
-│         │      └─► webui.service                            │
+│         │      └─► webui.service (if GUI mode)              │
 │         │                                                   │
-│         └─► Start labwc (Wayland compositor)                │
-│                      │                                      │
-│  5. Firefox launches → http://localhost:8080                │
+│         └─► Start interface                                 │
+│              ├─► TUI mode: doomsday-tui.service             │
+│              └─► GUI mode: labwc + Firefox                  │
 │                                                             │
 │  [ SYSTEM READY - ~45 seconds on SSD ]                      │
 │                                                             │
@@ -345,25 +414,28 @@ EXAMPLES:
 ```
 /
 ├── boot/                    # Bootloader, kernel, initramfs
-├── usr/                     # Immutable system binaries (SquashFS)
-├── etc/                     # System configuration (tmpfs overlay)
-├── var/                     # Runtime state (tmpfs)
+├── usr/                     # System binaries (SquashFS in live mode)
+├── etc/                     # System configuration
+├── var/                     # Runtime state
 ├── tmp/                     # Temporary files (tmpfs)
-├── home/survivor/           # User home (tmpfs)
+├── home/survivor/           # User home
 │
-└── data/                    # Persistent data partition (read-only)
+└── data/                    # Data partition
     ├── models/
     │   ├── llm/
     │   │   └── mistral-7b-instruct-v0.3-Q4_K_M.gguf
     │   └── embedder/
-    │       └── nomic-embed-text-v1.5.gguf
+    │       └── nomic-embed-text-v1.5/  # ONNX model directory
     ├── vectors/
     │   └── knowledge.lance/
     ├── zim/
     │   ├── wikipedia-medicine.zim
     │   └── wikipedia-survival.zim
-    └── containers/
-        └── images/          # Pre-pulled container images
+    ├── containers/
+    │   └── images/          # Pre-pulled container images
+    └── user/                # User data (installed mode only)
+        ├── history/         # Chat history
+        └── bookmarks/       # Saved articles
 ```
 
 ### 5.4 Service Definitions
@@ -394,7 +466,7 @@ WantedBy=multi-user.target
 ```ini
 # /etc/systemd/system/rag.service
 [Unit]
-Description=RAG Middleware Service
+Description=RAG Service (FastAPI + LanceDB)
 After=ollama.service
 Requires=ollama.service
 
@@ -405,6 +477,7 @@ ExecStart=/usr/bin/podman run --rm \
     -v /data/vectors:/vectors:ro \
     -v /data/models/embedder:/embedder:ro \
     -e OLLAMA_HOST=http://host.containers.internal:11434 \
+    -e LANCEDB_PATH=/vectors/knowledge.lance \
     -p 8000:8000 \
     doomsday/rag:latest
 Restart=always
@@ -413,6 +486,42 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 ```
+
+#### TUI Service
+```ini
+# /etc/systemd/system/doomsday-tui.service
+[Unit]
+Description=Doomsday TUI Interface
+After=rag.service
+Requires=rag.service
+ConditionKernelCommandLine=doomsday.mode=tui
+
+[Service]
+Type=simple
+User=survivor
+ExecStart=/usr/bin/doomsday-tui
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### 5.5 Mode Switching
+
+From TUI, user can switch to GUI mode:
+- Press `F12` or type `:gui` command
+- Triggers: `systemctl start labwc-session.target`
+- Opens Firefox to `http://localhost:8080`
+
+From GUI, user can return to TUI:
+- Keyboard shortcut `Super+T` or terminal command
+- Triggers: `systemctl stop labwc-session.target`
 
 ---
 
@@ -426,11 +535,12 @@ WantedBy=multi-user.target
 ├──────────────────────────────────────────────────────────────────┤
 │                                                                  │
 │  ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────────┐    │
-│  │  ZIM    │    │  Text   │    │ Chunks  │    │  Embeddings │    │
-│  │  Files  │───►│ Extract │───►│ Split   │───►│  Compute    │    │
+│  │  ZIM    │    │ libzim  │    │ Chunker │    │  fastembed  │    │
+│  │  Files  │───►│ Stream  │───►│ (512t)  │───►│   (ONNX)    │    │
 │  └─────────┘    └─────────┘    └─────────┘    └───────┬─────┘    │
 │                                                       │          │
-│                                                       ▼          │
+│                 No disk extraction needed!            │          │
+│                 Articles streamed in memory           ▼          │
 │                                              ┌─────────────────┐ │
 │                                              │    LanceDB      │ │
 │                                              │  Vector Store   │ │
@@ -459,7 +569,7 @@ WantedBy=multi-user.target
 │                           │                                      │
 │                           ▼                                      │
 │  ┌─────────────────────────────────────────────────────────────┐ │
-│  │  1. EMBED QUERY                                             │ │
+│  │  1. EMBED QUERY (fastembed / ONNX)                          │ │
 │  │     nomic-embed-text → [0.12, -0.34, 0.56, ...]             │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                           │                                      │
@@ -485,6 +595,7 @@ WantedBy=multi-user.target
 │                           │                                      │
 │                           ▼                                      │
 │  Response: "There are several methods to purify water..."        │
+│  + Source citations with ZIM article links                       │
 │                                                                  │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -505,7 +616,7 @@ WantedBy=multi-user.target
 
 ### 7.2 Model Specifications
 
-#### LLM Models
+#### LLM Models (GGUF Format)
 
 | Model | Parameters | Quantization | Size | Min RAM | Quality |
 |-------|------------|--------------|------|---------|---------|
@@ -515,13 +626,14 @@ WantedBy=multi-user.target
 | Mistral 7B v0.3 | 7B | Q5_K_M | 4.8 GB | 12 GB | Excellent+ |
 | Mistral 7B v0.3 | 7B | Q8_0 | 7.2 GB | 16 GB | Best |
 
-#### Embedding Models
+#### Embedding Models (ONNX Format)
 
 | Model | Dimensions | Size | Speed | Quality |
 |-------|------------|------|-------|---------|
 | all-MiniLM-L6-v2 | 384 | 90 MB | Fast | Good |
 | nomic-embed-text-v1.5 | 768 | 280 MB | Medium | Excellent |
 | BGE-small-en-v1.5 | 384 | 130 MB | Fast | Good |
+| BGE-m3 | 1024 | 1.2 GB | Slow | Best |
 
 ### 7.3 Storage Requirements
 
@@ -599,18 +711,124 @@ doomsday-os.iso.sig          # Optional GPG signature
 
 ## 10. User Interface
 
-### 10.1 Main Interface
+### 10.1 Dual Interface Architecture
 
-The primary interface is a web application served at `http://localhost:8080`.
+The system supports two primary interfaces, both connecting to the same RAG API:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    INTERFACE ARCHITECTURE                       │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│   ┌─────────────────┐              ┌──────────────────┐         │
+│   │   TUI CLIENT    │              │    WEB CLIENT    │         │
+│   │   (Textual)     │              │   (SvelteKit)    │         │
+│   │                 │              │                  │         │
+│   │  • Terminal     │              │  • Browser       │         │
+│   │  • Vim bindings │              │  • Rich UI       │         │
+│   │  • Low resource │              │  • Touch-friendly│         │
+│   │  • SSH-able     │              │  • Visual        │         │
+│   └────────┬────────┘              └────────┬─────────┘         │
+│            │                                │                   │
+│            └──────────┬─────────────────────┘                   │
+│                       │                                         │
+│                       ▼                                         │
+│            ┌─────────────────────┐                              │
+│            │     RAG API         │                              │
+│            │   (FastAPI :8000)   │                              │
+│            │                     │                              │
+│            │  POST /query        │                              │
+│            │  GET  /health       │                              │
+│            │  GET  /sources      │                              │
+│            └─────────────────────┘                              │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 10.2 TUI Interface
+
+The TUI is built with Textual and provides a full-featured terminal experience.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  🛡️ DOOMSDAY OS                                    [F1:Help] 🔒 │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  ╭─────────────────────────────────────────────────────────────╮│
+│  │                                                             ││
+│  │  > How do I purify water in an emergency?                   ││
+│  │                                                             ││
+│  │  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ││
+│  │                                                             ││
+│  │  There are several effective methods to purify water:       ││
+│  │                                                             ││
+│  │    1. **Boiling** - Heat water to a rolling boil for        ││
+│  │       at least 1 minute (3 minutes above 6,500 ft)          ││
+│  │                                                             ││
+│  │    2. **Chemical Treatment** - Use water purification       ││
+│  │       tablets (iodine or chlorine dioxide)                  ││
+│  │                                                             ││
+│  │    3. **Filtration** - DIY filter with layers of:           ││
+│  │       • Gravel (top)                                        ││
+│  │       • Sand (middle)                                       ││
+│  │       • Charcoal (bottom)                                   ││
+│  │                                                             ││
+│  │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ││
+│  │  📚 [1] Wikipedia: Water Purification                       ││
+│  │  📚 [2] WikiHow: Emergency Water Treatment                  ││
+│  │                                                             ││
+│  ╰─────────────────────────────────────────────────────────────╯│
+│                                                                 │
+│  ╭─────────────────────────────────────────────────────────────╮│
+│  │ >                                                           ││
+│  ╰─────────────────────────────────────────────────────────────╯│
+│                                                                 │
+│  [j/k] Navigate  [/] Search  [:gui] Switch to GUI  [q] Quit     │
+│  ● LLM ● RAG ● Kiwix                          RAM: 4.2/16 GB    │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 10.3 TUI Keybindings (Vim-Style)
+
+| Category | Key | Action |
+|----------|-----|--------|
+| **Navigation** | `j` / `↓` | Scroll down |
+| | `k` / `↑` | Scroll up |
+| | `g` / `Home` | Go to top |
+| | `G` / `End` | Go to bottom |
+| | `Ctrl+d` | Half page down |
+| | `Ctrl+u` | Half page up |
+| **Search** | `/` | Start search |
+| | `n` | Next match |
+| | `N` | Previous match |
+| | `Esc` | Clear search |
+| **Actions** | `Enter` | Send message |
+| | `o` | Open source [N] in Kiwix |
+| | `y` | Yank (copy) response |
+| | `r` | Regenerate response |
+| **Commands** | `:gui` | Switch to GUI mode |
+| | `:kiwix` | Open Kiwix browser |
+| | `:clear` | Clear chat history |
+| | `:help` | Show help |
+| | `:q` | Quit |
+| **Panels** | `Tab` | Cycle focus |
+| | `1` | Focus chat |
+| | `2` | Focus sources |
+| | `?` | Toggle help panel |
+
+### 10.4 Web Interface
+
+The web UI provides a richer graphical experience via SvelteKit.
 
 #### Features
 - **Chat Interface** — Conversational AI with RAG-enhanced responses
-- **Source Citations** — Links to source documents for each response
-- **Knowledge Browser** — Direct access to Kiwix for browsing ZIM files
+- **Source Citations** — Clickable links to source documents
+- **Knowledge Browser** — Integrated Kiwix for browsing ZIM files
 - **System Status** — Health indicators for all services
 - **Offline Indicator** — Visual confirmation of air-gapped operation
+- **Responsive** — Works on various screen sizes
 
-### 10.2 Interface Mockup
+### 10.5 Web Interface Mockup
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -648,13 +866,14 @@ The primary interface is a web application served at `http://localhost:8080`.
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-### 10.3 Keyboard Shortcuts
+### 10.6 Keyboard Shortcuts (Web UI)
 
 | Shortcut | Action |
 |----------|--------|
 | `Ctrl+K` | Focus search/chat |
 | `Ctrl+B` | Open Kiwix browser |
 | `Ctrl+S` | View system status |
+| `Ctrl+T` | Switch to TUI mode (if in terminal-capable env) |
 | `Escape` | Clear current input |
 
 ---
@@ -680,9 +899,11 @@ The primary interface is a web application served at `http://localhost:8080`.
 |------|------------|
 | **Air-gapped** | Physically isolated from networks |
 | **GGUF** | GPT-Generated Unified Format for LLM weights |
+| **ONNX** | Open Neural Network Exchange format for ML models |
 | **Immutable** | Cannot be modified after creation |
 | **LLM** | Large Language Model |
 | **RAG** | Retrieval-Augmented Generation |
+| **TUI** | Text User Interface (terminal-based) |
 | **ZIM** | OpenZIM archive format for offline content |
 | **Quantization** | Reducing model precision to decrease size/memory |
 
@@ -690,12 +911,16 @@ The primary interface is a web application served at `http://localhost:8080`.
 
 ## Appendix C: References
 
-- [Ollama Documentation](https://ollama.ai/docs)
+- [Textual Documentation](https://textual.textualize.io/)
+- [FastEmbed](https://github.com/qdrant/fastembed)
 - [LanceDB Documentation](https://lancedb.github.io/lancedb/)
+- [libzim Python Bindings](https://github.com/openzim/python-libzim)
+- [Ollama Documentation](https://ollama.ai/docs)
 - [Kiwix Project](https://www.kiwix.org/)
-- [Fedora CoreOS](https://fedoraproject.org/coreos/)
+- [Fedora Silverblue](https://fedoraproject.org/silverblue/)
 - [Podman](https://podman.io/)
 - [GGUF Specification](https://github.com/ggerganov/ggml/blob/master/docs/gguf.md)
+- [Calamares Installer](https://calamares.io/)
 
 ---
 

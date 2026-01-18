@@ -2,6 +2,7 @@
 
 > **Created:** January 18, 2026  
 > **Status:** Planning Phase  
+> **Stack:** Python
 
 ---
 
@@ -9,53 +10,69 @@
 
 ```
 doomsday-os/
-├── builder/                      # Rust CLI builder utility
-│   ├── src/
-│   │   ├── main.rs
-│   │   ├── lib.rs
-│   │   ├── cli/                  # CLI commands (clap)
-│   │   │   ├── mod.rs
-│   │   │   ├── init.rs
-│   │   │   ├── profile.rs
-│   │   │   ├── catalog.rs
-│   │   │   ├── download.rs
-│   │   │   ├── ingest.rs
-│   │   │   ├── build.rs
-│   │   │   └── verify.rs
-│   │   ├── config/               # Configuration handling
-│   │   │   ├── mod.rs
-│   │   │   └── schema.rs
-│   │   ├── profiler/             # Hardware profiling
-│   │   │   ├── mod.rs
-│   │   │   ├── detect.rs
-│   │   │   └── recommend.rs
-│   │   ├── catalog/              # Knowledge module catalog
-│   │   │   ├── mod.rs
-│   │   │   └── modules.rs
-│   │   ├── download/             # Download manager
-│   │   │   ├── mod.rs
-│   │   │   ├── client.rs
-│   │   │   ├── resume.rs
-│   │   │   └── progress.rs
-│   │   ├── ingest/               # Ingestion engine
-│   │   │   ├── mod.rs
-│   │   │   ├── zim.rs
-│   │   │   ├── chunker.rs
-│   │   │   ├── embedder.rs
-│   │   │   └── vectordb.rs
-│   │   ├── image/                # Image generation
-│   │   │   ├── mod.rs
-│   │   │   ├── assembler.rs
-│   │   │   └── bootable.rs
-│   │   ├── tui/                  # Terminal UI (ratatui)
-│   │   │   ├── mod.rs
-│   │   │   └── progress.rs
-│   │   └── error.rs              # Error types
-│   ├── tests/
-│   │   ├── integration/
-│   │   └── fixtures/
-│   ├── Cargo.toml
-│   └── README.md
+├── src/
+│   └── doomsday/                 # Main Python package
+│       ├── __init__.py
+│       ├── __main__.py           # Entry point
+│       ├── cli/                  # CLI commands (Typer)
+│       │   ├── __init__.py
+│       │   ├── main.py           # Main CLI app
+│       │   ├── init.py
+│       │   ├── profile.py
+│       │   ├── catalog.py
+│       │   ├── download.py
+│       │   ├── ingest.py
+│       │   ├── build.py
+│       │   └── verify.py
+│       ├── tui/                  # TUI interface (Textual)
+│       │   ├── __init__.py
+│       │   ├── app.py            # Main TUI application
+│       │   ├── screens/
+│       │   │   ├── __init__.py
+│       │   │   ├── home.py
+│       │   │   ├── profile.py
+│       │   │   ├── catalog.py
+│       │   │   ├── download.py
+│       │   │   ├── ingest.py
+│       │   │   └── build.py
+│       │   ├── widgets/
+│       │   │   ├── __init__.py
+│       │   │   ├── progress.py
+│       │   │   ├── module_list.py
+│       │   │   └── status_bar.py
+│       │   ├── styles/
+│       │   │   └── app.tcss      # Textual CSS
+│       │   └── bindings.py       # Vim-like keybindings
+│       ├── config/               # Configuration handling
+│       │   ├── __init__.py
+│       │   ├── schema.py         # Pydantic models
+│       │   └── loader.py
+│       ├── profiler/             # Hardware profiling
+│       │   ├── __init__.py
+│       │   ├── detect.py
+│       │   └── recommend.py
+│       ├── catalog/              # Knowledge module catalog
+│       │   ├── __init__.py
+│       │   └── modules.py
+│       ├── download/             # Download manager
+│       │   ├── __init__.py
+│       │   ├── client.py         # httpx async client
+│       │   ├── resume.py
+│       │   └── progress.py
+│       ├── ingest/               # Ingestion engine
+│       │   ├── __init__.py
+│       │   ├── zim.py            # libzim wrapper
+│       │   ├── chunker.py        # Text chunking
+│       │   ├── embedder.py       # fastembed wrapper
+│       │   └── vectordb.py       # LanceDB wrapper
+│       ├── image/                # Image generation
+│       │   ├── __init__.py
+│       │   ├── assembler.py
+│       │   └── bootable.py
+│       └── utils/
+│           ├── __init__.py
+│           ├── hashing.py        # BLAKE3
+│           └── logging.py
 │
 ├── runtime/                      # Runtime environment
 │   ├── os/                       # Base OS configuration
@@ -68,19 +85,31 @@ doomsday-os/
 │   │   │   ├── rag.service
 │   │   │   ├── kiwix.service
 │   │   │   ├── webui.service
+│   │   │   ├── doomsday-tui.service
 │   │   │   └── doomsday-init.service
+│   │   ├── calamares/            # Installer config
+│   │   │   └── settings.conf
 │   │   └── sysusers.d/
 │   │
 │   ├── containers/               # Container definitions
 │   │   ├── rag/                  # RAG service
 │   │   │   ├── Containerfile
-│   │   │   ├── requirements.txt
+│   │   │   ├── pyproject.toml
 │   │   │   └── src/
 │   │   │       ├── main.py
 │   │   │       ├── embedder.py
 │   │   │       ├── retriever.py
 │   │   │       ├── llm.py
 │   │   │       └── api.py
+│   │   │
+│   │   ├── tui/                  # Runtime TUI client
+│   │   │   ├── Containerfile
+│   │   │   ├── pyproject.toml
+│   │   │   └── src/
+│   │   │       ├── app.py
+│   │   │       ├── screens/
+│   │   │       ├── widgets/
+│   │   │       └── styles/
 │   │   │
 │   │   └── webui/                # Web interface
 │   │       ├── Containerfile
@@ -115,7 +144,9 @@ doomsday-os/
 │   ├── building.md
 │   └── architecture.md
 │
-├── tests/                        # End-to-end tests
+├── tests/                        # Tests
+│   ├── unit/
+│   ├── integration/
 │   └── e2e/
 │
 ├── .github/                      # CI/CD
@@ -123,6 +154,8 @@ doomsday-os/
 │       ├── ci.yml
 │       └── release.yml
 │
+├── pyproject.toml                # Python project config
+├── uv.lock                       # Dependency lock file
 ├── SPECS.md                      # Technical specification
 ├── TASKS.md                      # This file
 ├── README.md                     # Project overview
@@ -137,13 +170,15 @@ doomsday-os/
 | Category | Description | Priority |
 |----------|-------------|----------|
 | 🏗️ **Infrastructure** | Project setup, CI/CD, tooling | P0 |
-| 🔧 **Builder Core** | Rust CLI foundation | P0 |
+| 🔧 **Builder Core** | Python CLI/TUI foundation | P0 |
+| 🖥️ **Builder TUI** | Textual interface for builder | P0 |
 | 📥 **Builder Download** | Download management | P1 |
-| 🧠 **Builder Ingest** | Embedding & vector store | P1 |
+| 🧠 **Builder Ingest** | ZIM + embedding pipeline | P1 |
 | 💿 **Builder Image** | ISO/IMG generation | P2 |
 | 🐧 **Runtime OS** | Base OS configuration | P1 |
 | 🐳 **Runtime Containers** | Service containers | P1 |
-| 🤖 **RAG Service** | Python RAG middleware | P1 |
+| 🤖 **RAG Service** | FastAPI RAG service | P1 |
+| 🖥️ **Runtime TUI** | Textual client for runtime | P1 |
 | 🌐 **Web UI** | SvelteKit frontend | P2 |
 | 🖥️ **Desktop** | Wayland compositor setup | P2 |
 | 📚 **Documentation** | User & developer docs | P3 |
@@ -155,35 +190,60 @@ doomsday-os/
 
 ### 🏗️ Infrastructure Setup
 
-- [x] **INFRA-001**: Initialize Git repository with .gitignore
-- [ ] **INFRA-001**: Initialize .gitignore
-- [ ] **INFRA-002**: Create README.md with project overview
-- [x] **INFRA-003**: Add LICENSE file 
+- [x] **INFRA-001**: Initialize Git repository
+- [x] **INFRA-002**: Add LICENSE file
+- [ ] **INFRA-003**: Create comprehensive .gitignore
+- [ ] **INFRA-004**: Create README.md with project overview
+- [ ] **INFRA-005**: Set up pyproject.toml with dependencies:
+  ```toml
+  [project]
+  dependencies = [
+      "typer[all]>=0.9.0",
+      "textual>=0.47.0",
+      "httpx>=0.26.0",
+      "aiofiles>=23.2.0",
+      "blake3>=0.4.0",
+      "pydantic>=2.5.0",
+      "tomli>=2.0.0",
+      "tomli-w>=1.0.0",
+      "libzim>=3.4.0",
+      "fastembed>=0.2.0",
+      "lancedb>=0.4.0",
+      "rich>=13.7.0",
+      "psutil>=5.9.0",
+  ]
+  ```
+- [ ] **INFRA-006**: Configure uv for dependency management
+- [ ] **INFRA-007**: Set up pre-commit hooks (ruff, mypy)
+- [ ] **INFRA-008**: Create GitHub Actions CI workflow
 
 ### 🔧 Builder Core — Project Setup
 
-- [ ] **BUILD-001**: Initialize Cargo workspace for builder
-- [ ] **BUILD-002**: Set up Cargo.toml with dependencies:
-  - `clap` (CLI framework)
-  - `ratatui` + `crossterm` (TUI)
-  - `reqwest` (HTTP client)
-  - `tokio` (async runtime)
-  - `blake3` (hashing)
-  - `serde` + `toml` (config)
-  - `thiserror` + `anyhow` (errors)
-  - `tracing` (logging)
-  - `indicatif` (progress bars)
-- [ ] **BUILD-003**: Create basic CLI structure with clap
-- [ ] **BUILD-004**: Implement configuration schema (doomsday.toml)
-- [ ] **BUILD-005**: Set up error handling types
-- [ ] **BUILD-006**: Create logging/tracing infrastructure
+- [ ] **BUILD-001**: Create package structure (`src/doomsday/`)
+- [ ] **BUILD-002**: Implement `__main__.py` entry point
+- [ ] **BUILD-003**: Create Typer CLI app with commands:
+  - `doomsday tui` (default)
+  - `doomsday init`
+  - `doomsday profile`
+  - `doomsday catalog`
+  - `doomsday download`
+  - `doomsday ingest`
+  - `doomsday build`
+  - `doomsday verify`
+- [ ] **BUILD-004**: Implement Pydantic configuration schema
+- [ ] **BUILD-005**: Create TOML config loader/writer
+- [ ] **BUILD-006**: Set up logging with Rich
 
-### 🔧 Builder Core — CLI Commands
+### 🖥️ Builder TUI — Foundation
 
-- [ ] **CLI-001**: Implement `doomsday init` command (interactive config creation)
-- [ ] **CLI-002**: Implement `doomsday help` with examples
-- [ ] **CLI-003**: Add shell completion generation (bash, zsh, fish)
-- [ ] **CLI-004**: Implement verbosity levels (-v, -vv, -q)
+- [ ] **TUI-001**: Create Textual app shell (`tui/app.py`)
+- [ ] **TUI-002**: Design CSS theme (`tui/styles/app.tcss`)
+- [ ] **TUI-003**: Implement vim-like keybinding system
+- [ ] **TUI-004**: Create base screen class with common bindings
+- [ ] **TUI-005**: Implement home/dashboard screen
+- [ ] **TUI-006**: Create reusable status bar widget
+- [ ] **TUI-007**: Create progress bar widget for operations
+- [ ] **TUI-008**: Implement help overlay (triggered by `?`)
 
 ---
 
@@ -191,17 +251,24 @@ doomsday-os/
 
 ### 🔧 Hardware Profiler
 
-- [ ] **PROF-001**: Implement RAM detection (sysinfo crate)
+- [ ] **PROF-001**: Implement RAM detection (psutil)
 - [ ] **PROF-002**: Implement GPU detection (NVIDIA, AMD, Intel)
 - [ ] **PROF-003**: Implement storage detection
-- [ ] **PROF-004**: Create hardware profile struct
+- [ ] **PROF-004**: Create hardware profile Pydantic model
 - [ ] **PROF-005**: Implement `doomsday profile` command
 - [ ] **PROF-006**: Add manual hardware specification via CLI flags
-- [ ] **PROF-007**: Implement model recommendation engine based on hardware
+- [ ] **PROF-007**: Implement model recommendation engine
+
+### 🖥️ Builder TUI — Profile Screen
+
+- [ ] **TUI-PROF-001**: Create profile screen with detected hardware
+- [ ] **TUI-PROF-002**: Add manual override inputs
+- [ ] **TUI-PROF-003**: Show recommended models based on hardware
+- [ ] **TUI-PROF-004**: Save profile to config
 
 ### 📚 Knowledge Catalog
 
-- [ ] **CAT-001**: Define catalog schema in data/catalog.toml
+- [ ] **CAT-001**: Define catalog schema in `data/catalog.toml`
 - [ ] **CAT-002**: Populate catalog with initial modules:
   - Wikipedia (medicine, survival, full)
   - StackExchange (outdoors)
@@ -209,10 +276,18 @@ doomsday-os/
   - Project Gutenberg
   - Wikibooks
 - [ ] **CAT-003**: Implement catalog parser
-- [ ] **CAT-004**: Implement `doomsday catalog` command (list modules)
+- [ ] **CAT-004**: Implement `doomsday catalog` command
 - [ ] **CAT-005**: Add filtering by type (RAG/Browse), size, category
-- [ ] **CAT-006**: Calculate total storage requirements for selection
-- [ ] **CAT-007**: Add module dependency resolution
+- [ ] **CAT-006**: Calculate total storage requirements
+
+### 🖥️ Builder TUI — Catalog Screen
+
+- [ ] **TUI-CAT-001**: Create module selection screen
+- [ ] **TUI-CAT-002**: Implement filterable/searchable list (`/` to search)
+- [ ] **TUI-CAT-003**: Show size and type for each module
+- [ ] **TUI-CAT-004**: Toggle selection with `Space`
+- [ ] **TUI-CAT-005**: Display running total of selected storage
+- [ ] **TUI-CAT-006**: Navigate with `j/k`, select all with `a`
 
 ---
 
@@ -220,73 +295,79 @@ doomsday-os/
 
 ### 📥 Download Infrastructure
 
-- [ ] **DL-001**: Create async HTTP client with reqwest
+- [ ] **DL-001**: Create async httpx client wrapper
 - [ ] **DL-002**: Implement HTTP Range request support (resume)
 - [ ] **DL-003**: Implement download state persistence (.partial files)
 - [ ] **DL-004**: Implement BLAKE3 checksum verification
 - [ ] **DL-005**: Create progress tracking with ETA calculation
-- [ ] **DL-006**: Implement parallel downloads with semaphore limiting
+- [ ] **DL-006**: Implement parallel downloads with semaphore
 - [ ] **DL-007**: Add exponential backoff retry logic
 - [ ] **DL-008**: Implement bandwidth throttling (optional)
 
 ### 📥 Download Commands
 
 - [ ] **DL-009**: Implement `doomsday download` command
-- [ ] **DL-010**: Add `--resume` flag for continuing interrupted downloads
+- [ ] **DL-010**: Add `--resume` flag for continuing
 - [ ] **DL-011**: Add `--verify` flag for integrity checking
 - [ ] **DL-012**: Implement download queue management
-- [ ] **DL-013**: Add TUI progress display with ratatui
+
+### 🖥️ Builder TUI — Download Screen
+
+- [ ] **TUI-DL-001**: Create download screen with queue
+- [ ] **TUI-DL-002**: Show per-file progress bars
+- [ ] **TUI-DL-003**: Display overall progress and ETA
+- [ ] **TUI-DL-004**: Show transfer speeds
+- [ ] **TUI-DL-005**: Allow pause/resume with keybindings
+- [ ] **TUI-DL-006**: Handle errors gracefully with retry option
 
 ### 📥 Model Downloads
 
-- [ ] **DL-014**: Define models.toml schema
-- [ ] **DL-015**: Add LLM model entries (Phi-3, Llama 3.2, Mistral 7B variants)
-- [ ] **DL-016**: Add embedding model entries (nomic, MiniLM, BGE)
-- [ ] **DL-017**: Implement model download with correct paths
+- [ ] **DL-013**: Define `data/models.toml` schema
+- [ ] **DL-014**: Add LLM model entries (Phi-3, Llama 3.2, Mistral 7B)
+- [ ] **DL-015**: Add embedding model entries (nomic, MiniLM, BGE) — ONNX format
+- [ ] **DL-016**: Implement model download with correct paths
 
 ---
 
 ## Phase 4: Ingestion Engine (Weeks 7-9)
 
-### 🧠 ZIM Processing
+### 🧠 ZIM Processing (using libzim)
 
-- [ ] **ING-001**: Research ZIM file format and libzim bindings
-- [ ] **ING-002**: Implement ZIM file reader (rust-zim or FFI to libzim)
-- [ ] **ING-003**: Extract article text from ZIM entries
-- [ ] **ING-004**: Handle different content types (HTML, plaintext)
-- [ ] **ING-005**: Strip HTML and extract clean text
-- [ ] **ING-006**: Preserve document metadata (title, URL, category)
+- [ ] **ING-001**: Create libzim wrapper class
+- [ ] **ING-002**: Implement article iterator (streaming, no disk extraction)
+- [ ] **ING-003**: Extract article text from HTML content
+- [ ] **ING-004**: Use html2text or BeautifulSoup for HTML→text
+- [ ] **ING-005**: Preserve document metadata (title, path, source ZIM)
 
 ### 🧠 Text Chunking
 
-- [ ] **ING-007**: Implement token-based chunking (512 tokens)
-- [ ] **ING-008**: Add configurable overlap (64 tokens default)
-- [ ] **ING-009**: Implement paragraph/section boundary detection
-- [ ] **ING-010**: Handle minimum chunk size filtering (100 tokens)
-- [ ] **ING-011**: Preserve source attribution in chunks
+- [ ] **ING-006**: Implement token-based chunker (512 tokens, 64 overlap)
+- [ ] **ING-007**: Add paragraph/section boundary detection
+- [ ] **ING-008**: Handle minimum chunk size filtering (100 tokens)
+- [ ] **ING-009**: Preserve source attribution in chunk metadata
 
-### 🧠 Embedding Generation
+### 🧠 Embedding Generation (using fastembed)
 
-- [ ] **ING-012**: Integrate candle or ort for GGUF inference
-- [ ] **ING-013**: Load nomic-embed-text model
-- [ ] **ING-014**: Implement batch embedding computation
-- [ ] **ING-015**: Add progress tracking for large datasets
-- [ ] **ING-016**: Optimize memory usage during embedding
+- [ ] **ING-010**: Create fastembed wrapper class
+- [ ] **ING-011**: Load ONNX embedding model (nomic-embed-text-v1.5)
+- [ ] **ING-012**: Implement batch embedding computation
+- [ ] **ING-013**: Add progress tracking for large datasets
 
-### 🧠 Vector Storage
+### 🧠 Vector Storage (using LanceDB)
 
-- [ ] **ING-017**: Integrate LanceDB Rust bindings
-- [ ] **ING-018**: Design vector schema (embedding, text, source, metadata)
-- [ ] **ING-019**: Implement vector insertion with batching
-- [ ] **ING-020**: Add incremental ingestion (skip processed files)
-- [ ] **ING-021**: Implement vector store compaction/optimization
+- [ ] **ING-014**: Create LanceDB wrapper class
+- [ ] **ING-015**: Design vector schema (embedding, text, source, metadata)
+- [ ] **ING-016**: Implement batch insertion
+- [ ] **ING-017**: Add incremental ingestion (skip processed files)
 
-### 🧠 Ingestion Command
+### 🧠 Ingestion Command & TUI
 
-- [ ] **ING-022**: Implement `doomsday ingest` command
-- [ ] **ING-023**: Add progress display for ingestion pipeline
-- [ ] **ING-024**: Add `--incremental` flag for updates
-- [ ] **ING-025**: Implement parallel processing with Rayon
+- [ ] **ING-018**: Implement `doomsday ingest` command
+- [ ] **ING-019**: Add `--incremental` flag for updates
+- [ ] **TUI-ING-001**: Create ingestion screen with pipeline visualization
+- [ ] **TUI-ING-002**: Show per-ZIM progress
+- [ ] **TUI-ING-003**: Display chunks/embeddings statistics
+- [ ] **TUI-ING-004**: Show estimated time remaining
 
 ---
 
@@ -294,30 +375,37 @@ doomsday-os/
 
 ### 🐧 Base OS Configuration
 
-- [ ] **OS-001**: Set up mkosi configuration for Fedora IoT base
-- [ ] **OS-002**: Configure read-only root filesystem (SquashFS)
-- [ ] **OS-003**: Set up tmpfs overlays for /etc, /var, /home
-- [ ] **OS-004**: Configure OSTree for immutability
+- [ ] **OS-001**: Set up mkosi configuration for Fedora Silverblue/IoT
+- [ ] **OS-002**: Configure read-only root for live mode
+- [ ] **OS-003**: Configure writable root for installed mode
+- [ ] **OS-004**: Set up tmpfs overlays for live mode
 - [ ] **OS-005**: Create partition layout (ESP, root, data)
 - [ ] **OS-006**: Configure systemd-boot bootloader
-- [ ] **OS-007**: Create initramfs configuration
+- [ ] **OS-007**: Add kernel parameters for mode selection (`doomsday.mode=`)
 
 ### 🐧 System Services
 
-- [ ] **OS-008**: Write ollama.service systemd unit
-- [ ] **OS-009**: Write rag.service systemd unit
-- [ ] **OS-010**: Write kiwix.service systemd unit
-- [ ] **OS-011**: Write webui.service systemd unit
-- [ ] **OS-012**: Create doomsday-init.service (first-boot setup)
-- [ ] **OS-013**: Configure service dependencies and ordering
-- [ ] **OS-014**: Set up automatic restart on failure
+- [ ] **OS-008**: Write `ollama.service` systemd unit
+- [ ] **OS-009**: Write `rag.service` systemd unit
+- [ ] **OS-010**: Write `kiwix.service` systemd unit
+- [ ] **OS-011**: Write `webui.service` systemd unit (GUI mode)
+- [ ] **OS-012**: Write `doomsday-tui.service` (TUI mode)
+- [ ] **OS-013**: Create `doomsday-init.service` (first-boot setup)
+- [ ] **OS-014**: Configure service dependencies and ordering
+- [ ] **OS-015**: Implement mode-switching scripts (TUI↔GUI)
+
+### 🐧 Installation Support
+
+- [ ] **OS-016**: Configure Calamares installer
+- [ ] **OS-017**: Create installer branding/theme
+- [ ] **OS-018**: Set up post-install hooks
+- [ ] **OS-019**: Configure persistent user data directory
 
 ### 🐧 User Configuration
 
-- [ ] **OS-015**: Create survivor user via sysusers.d
-- [ ] **OS-016**: Configure autologin to Wayland session
-- [ ] **OS-017**: Set up home directory structure
-- [ ] **OS-018**: Configure default locale and timezone handling
+- [ ] **OS-020**: Create survivor user via sysusers.d
+- [ ] **OS-021**: Configure autologin (TUI or GUI based on mode)
+- [ ] **OS-022**: Set up home directory structure
 
 ---
 
@@ -325,7 +413,7 @@ doomsday-os/
 
 ### 🐳 Container Infrastructure
 
-- [ ] **CTR-001**: Create base Containerfile patterns
+- [ ] **CTR-001**: Create base Containerfile patterns (minimal images)
 - [ ] **CTR-002**: Set up multi-stage builds for size optimization
 - [ ] **CTR-003**: Configure rootless Podman for runtime
 - [ ] **CTR-004**: Design volume mount strategy for /data
@@ -336,37 +424,56 @@ doomsday-os/
 - [ ] **CTR-006**: Verify ollama/ollama image works offline
 - [ ] **CTR-007**: Configure model path mounting
 - [ ] **CTR-008**: Test CPU-only and GPU passthrough modes
-- [ ] **CTR-009**: Document NVIDIA container toolkit setup
 
 ### 🐳 Kiwix Container
 
-- [ ] **CTR-010**: Create kiwix-serve container or use official
-- [ ] **CTR-011**: Configure ZIM file mounting
-- [ ] **CTR-012**: Set up library.xml for multi-ZIM serving
+- [ ] **CTR-009**: Create or use official kiwix-serve container
+- [ ] **CTR-010**: Configure ZIM file mounting
+- [ ] **CTR-011**: Set up library.xml for multi-ZIM serving
 
 ### 🤖 RAG Service Container
 
-- [ ] **RAG-001**: Create Python project structure
-- [ ] **RAG-002**: Implement FastAPI application scaffold
-- [ ] **RAG-003**: Create embedder module (load GGUF model)
+- [ ] **RAG-001**: Create Python project structure (`runtime/containers/rag/`)
+- [ ] **RAG-002**: Implement FastAPI application
+- [ ] **RAG-003**: Create fastembed embedder module (ONNX)
 - [ ] **RAG-004**: Implement LanceDB retriever
 - [ ] **RAG-005**: Create Ollama client wrapper
-- [ ] **RAG-006**: Implement RAG query endpoint (POST /query)
+- [ ] **RAG-006**: Implement RAG query endpoint (`POST /query`)
 - [ ] **RAG-007**: Add SSE streaming for responses
-- [ ] **RAG-008**: Implement health check endpoint
+- [ ] **RAG-008**: Implement health check endpoint (`GET /health`)
 - [ ] **RAG-009**: Add source citation in responses
-- [ ] **RAG-010**: Create Containerfile for RAG service
-- [ ] **RAG-011**: Optimize container size (distroless/alpine)
+- [ ] **RAG-010**: Create Containerfile (distroless/alpine base)
 
 ---
 
-## Phase 7: Web UI (Weeks 16-18)
+## Phase 7: Runtime TUI (Weeks 16-17)
+
+### 🖥️ Runtime TUI Client
+
+The runtime TUI is a Textual app that connects to the RAG API.
+
+- [ ] **RTUI-001**: Create Textual app for runtime (`runtime/containers/tui/`)
+- [ ] **RTUI-002**: Design dark theme optimized for terminals
+- [ ] **RTUI-003**: Implement vim-like keybindings (j/k/g/G//, etc.)
+- [ ] **RTUI-004**: Create chat screen with message history
+- [ ] **RTUI-005**: Implement markdown rendering for responses
+- [ ] **RTUI-006**: Add syntax highlighting in code blocks
+- [ ] **RTUI-007**: Create source panel (toggle with `2`)
+- [ ] **RTUI-008**: Implement source opening in Kiwix (press `o`)
+- [ ] **RTUI-009**: Add status bar with service health
+- [ ] **RTUI-010**: Implement `:gui` command to switch modes
+- [ ] **RTUI-011**: Add `:kiwix` command to open browser
+- [ ] **RTUI-012**: Create Containerfile for TUI service
+
+---
+
+## Phase 8: Web UI (Weeks 18-20)
 
 ### 🌐 SvelteKit Setup
 
 - [ ] **UI-001**: Initialize SvelteKit project with static adapter
 - [ ] **UI-002**: Configure Tailwind CSS (bundled, no CDN)
-- [ ] **UI-003**: Set up offline-first PWA configuration
+- [ ] **UI-003**: Set up offline-first configuration
 - [ ] **UI-004**: Bundle all fonts and assets locally
 
 ### 🌐 Chat Interface
@@ -375,7 +482,7 @@ doomsday-os/
 - [ ] **UI-006**: Implement message list with markdown rendering
 - [ ] **UI-007**: Create input component with keyboard shortcuts
 - [ ] **UI-008**: Implement SSE client for streaming responses
-- [ ] **UI-009**: Add source citation display with links
+- [ ] **UI-009**: Add source citation display with Kiwix links
 - [ ] **UI-010**: Implement chat history (session-based)
 
 ### 🌐 System Status
@@ -389,48 +496,46 @@ doomsday-os/
 
 - [ ] **UI-015**: Create Kiwix integration (iframe or link)
 - [ ] **UI-016**: Implement navigation between chat and browse
-- [ ] **UI-017**: Add keyboard shortcut overlay (Ctrl+K, Ctrl+B, etc.)
 
 ### 🌐 Container Build
 
-- [ ] **UI-018**: Create Containerfile for WebUI
-- [ ] **UI-019**: Configure nginx/caddy for static serving
-- [ ] **UI-020**: Set up reverse proxy configuration
+- [ ] **UI-017**: Create Containerfile for WebUI
+- [ ] **UI-018**: Configure static file serving (Caddy)
 
 ---
 
-## Phase 8: Desktop Environment (Weeks 19-20)
+## Phase 9: Desktop Environment (Weeks 21-22)
 
-### 🖥️ Wayland Compositor
+### 🖥️ Wayland Compositor (GUI Mode)
 
 - [ ] **DE-001**: Configure labwc as default compositor
-- [ ] **DE-002**: Create rc.xml with minimal keybindings
+- [ ] **DE-002**: Create rc.xml with keybindings
 - [ ] **DE-003**: Set up autostart for Firefox
-- [ ] **DE-004**: Configure window rules (fullscreen browser)
-- [ ] **DE-005**: Disable unnecessary compositor features
+- [ ] **DE-004**: Configure window rules
+- [ ] **DE-005**: Add `Super+T` shortcut to switch to TUI
 
 ### 🖥️ Status Bar
 
-- [ ] **DE-006**: Configure Waybar with minimal modules
+- [ ] **DE-006**: Configure Waybar
 - [ ] **DE-007**: Add RAM/CPU usage display
 - [ ] **DE-008**: Add service status indicators
 - [ ] **DE-009**: Style with dark theme
 
 ### 🖥️ Browser Configuration
 
-- [ ] **DE-010**: Create Firefox policies.json for kiosk mode
+- [ ] **DE-010**: Create Firefox policies.json
 - [ ] **DE-011**: Set homepage to localhost:8080
 - [ ] **DE-012**: Disable telemetry and network features
-- [ ] **DE-013**: Pre-configure profile with bookmarks
+- [ ] **DE-013**: Pre-configure bookmarks
 
 ---
 
-## Phase 9: Image Generation (Weeks 21-23)
+## Phase 10: Image Generation (Weeks 23-25)
 
 ### 💿 Image Assembly
 
 - [ ] **IMG-001**: Design image generation pipeline
-- [ ] **IMG-002**: Implement SquashFS creation for rootfs
+- [ ] **IMG-002**: Implement SquashFS creation for live rootfs
 - [ ] **IMG-003**: Create data partition assembly
 - [ ] **IMG-004**: Pack container images as tarballs
 - [ ] **IMG-005**: Generate EFI boot partition
@@ -440,21 +545,23 @@ doomsday-os/
 ### 💿 Bootloader
 
 - [ ] **IMG-008**: Configure systemd-boot entries
-- [ ] **IMG-009**: Set up kernel command line parameters
-- [ ] **IMG-010**: Add boot splash/logo (optional)
+- [ ] **IMG-009**: Add boot menu (TUI/GUI/Install options)
+- [ ] **IMG-010**: Set up kernel command line parameters
 
-### 💿 Builder Command
+### 💿 Builder Commands & TUI
 
 - [ ] **IMG-011**: Implement `doomsday build` command
 - [ ] **IMG-012**: Add compression options (zstd)
 - [ ] **IMG-013**: Generate BLAKE3 checksum file
-- [ ] **IMG-014**: Generate manifest file with all hashes
+- [ ] **IMG-014**: Generate manifest with all hashes
 - [ ] **IMG-015**: Implement `doomsday verify` command
-- [ ] **IMG-016**: Add build reproducibility verification
+- [ ] **TUI-IMG-001**: Create build screen with progress
+- [ ] **TUI-IMG-002**: Show component assembly status
+- [ ] **TUI-IMG-003**: Display final image info and path
 
 ---
 
-## Phase 10: Testing & Polish (Weeks 24-26)
+## Phase 11: Testing & Polish (Weeks 26-28)
 
 ### ✅ Builder Testing
 
@@ -462,67 +569,79 @@ doomsday-os/
 - [ ] **TEST-002**: Unit tests for chunking algorithm
 - [ ] **TEST-003**: Integration tests for download manager
 - [ ] **TEST-004**: Integration tests for ingestion pipeline
-- [ ] **TEST-005**: Mock server for download testing
+- [ ] **TEST-005**: TUI component tests
 
 ### ✅ Runtime Testing
 
 - [ ] **TEST-006**: Container compose test environment
 - [ ] **TEST-007**: RAG service API tests
-- [ ] **TEST-008**: WebUI component tests
-- [ ] **TEST-009**: End-to-end boot testing in VM
+- [ ] **TEST-008**: Runtime TUI tests
+- [ ] **TEST-009**: WebUI component tests
+- [ ] **TEST-010**: End-to-end boot testing in VM
 
 ### ✅ Quality Assurance
 
-- [ ] **QA-001**: Test on various hardware profiles (VM simulation)
+- [ ] **QA-001**: Test on various hardware profiles
 - [ ] **QA-002**: Test memory pressure handling
 - [ ] **QA-003**: Verify offline operation (no network requests)
-- [ ] **QA-004**: Performance benchmarking (boot time, query latency)
+- [ ] **QA-004**: Performance benchmarking
 - [ ] **QA-005**: USB boot testing on physical hardware
+- [ ] **QA-006**: Installation testing
 
 ---
 
-## Phase 11: Documentation (Ongoing)
+## Phase 12: Distribution & Documentation (Weeks 29-30)
 
-### 📚 User Documentation
+### 📦 Distribution
+
+- [ ] **DIST-001**: Configure PyInstaller for single executable
+- [ ] **DIST-002**: Test executable on Linux, macOS, Windows
+- [ ] **DIST-003**: Create GitHub releases workflow
+- [ ] **DIST-004**: Publish to PyPI
+
+### 📚 Documentation
 
 - [ ] **DOC-001**: Write README.md with quick start
 - [ ] **DOC-002**: Create user guide (building first image)
 - [ ] **DOC-003**: Document hardware requirements
 - [ ] **DOC-004**: Create troubleshooting guide
 - [ ] **DOC-005**: Write FAQ
-
-### 📚 Developer Documentation
-
 - [ ] **DOC-006**: Architecture overview document
-- [ ] **DOC-007**: Builder module documentation
-- [ ] **DOC-008**: Container service API documentation
-- [ ] **DOC-009**: Contributing guidelines
-- [ ] **DOC-010**: Release process documentation
+- [ ] **DOC-007**: API documentation for RAG service
+- [ ] **DOC-008**: Contributing guidelines
 
 ---
 
 ## Milestones
 
-| Milestone | Target Date | Deliverable |
-|-----------|-------------|-------------|
-| **M1: CLI Foundation** | Week 4 | Working CLI with init, profile, catalog |
-| **M2: Download MVP** | Week 6 | Can download models and ZIM files |
-| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM |
-| **M4: Runtime MVP** | Week 15 | Bootable image with Ollama + RAG |
-| **M5: UI Complete** | Week 18 | Full web interface working |
-| **M6: Alpha Release** | Week 23 | End-to-end working system |
-| **M7: Beta Release** | Week 26 | Tested, documented, ready for users |
+| Milestone | Target | Deliverable |
+|-----------|--------|-------------|
+| **M1: CLI + TUI Foundation** | Week 4 | Working CLI and TUI shell with profile/catalog |
+| **M2: Download MVP** | Week 6 | Can download models and ZIM files with TUI progress |
+| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM via TUI |
+| **M4: Runtime MVP** | Week 15 | Bootable image with Ollama + RAG (CLI only) |
+| **M5: TUI Complete** | Week 17 | Full runtime TUI with vim bindings |
+| **M6: Web UI Complete** | Week 20 | Full web interface working |
+| **M7: Alpha Release** | Week 25 | End-to-end working system |
+| **M8: Beta Release** | Week 30 | Tested, documented, distributable |
 
 ---
 
-## Dependencies & Blockers
+## Dependencies Matrix
 
-| ID | Dependency | Impact | Mitigation |
-|----|------------|--------|------------|
-| D1 | rust-zim or libzim bindings | Blocks ingestion | Evaluate alternatives, consider C FFI |
-| D2 | LanceDB Rust bindings stability | Blocks ingestion | Have Python fallback ready |
-| D3 | GGUF embedding in Rust (candle) | Blocks ingestion | Can shell out to llama.cpp |
-| D4 | Fedora IoT availability | Blocks OS build | Can use Fedora CoreOS as backup |
+| Component | Depends On | Python Package |
+|-----------|------------|----------------|
+| CLI | - | `typer` |
+| TUI | - | `textual` |
+| Config | - | `pydantic`, `tomli` |
+| Hardware Profiler | - | `psutil` |
+| Download Manager | Config | `httpx`, `aiofiles` |
+| ZIM Processing | Download | `libzim` |
+| Chunking | ZIM Processing | (built-in) |
+| Embedding | Chunking | `fastembed` |
+| Vector Storage | Embedding | `lancedb` |
+| RAG Service | Vector Storage | `fastapi`, `lancedb`, `fastembed` |
+| Image Builder | All above | `mkosi` (external) |
 
 ---
 
@@ -530,21 +649,23 @@ doomsday-os/
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| ZIM parsing complexity | Medium | High | Start early, have fallback to Python |
-| Embedding performance on CPU | Medium | Medium | Optimize batch sizes, test early |
+| libzim compatibility issues | Low | High | Test early with various ZIM files |
+| fastembed model loading | Low | Medium | Have fallback to sentence-transformers |
 | Image size exceeds USB limits | Low | High | Better compression, modular design |
 | Model licensing issues | Low | High | Verify all licenses upfront |
-| Hardware compatibility | Medium | Medium | Test on multiple systems early |
+| Hardware compatibility | Medium | Medium | Test on multiple systems |
+| PyInstaller bundle size | Medium | Low | Use Nuitka as alternative |
 
 ---
 
 ## Notes
 
-- Prioritize the builder utility first — it's the critical path
-- Runtime can be developed in parallel once builder scaffolding is done
-- Consider creating a "development mode" that skips image generation for faster iteration
-- Keep container images as slim as possible to fit on smaller USBs
-- All external resources must be verified for offline compatibility
+- Python stack chosen for mature ZIM support (official libzim bindings)
+- Textual provides excellent TUI capabilities with vim binding support
+- fastembed uses ONNX format for embeddings (not GGUF)
+- LLMs still use GGUF format via Ollama
+- Same Textual framework used for both builder TUI and runtime TUI
+- Focus on TUI first, then web UI (TUI is the differentiator)
 
 ---
 
