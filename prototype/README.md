@@ -133,13 +133,50 @@ Full RAG query engine with Ollama integration.
 - Includes source citations
 - Measures timing for each stage
 
+### `tool_calling_test.py`
+Tests structured output for LLM tool calling (VS-014).
+
+- Supports `instructor` library for Pydantic-validated output
+- Falls back to Ollama JSON mode
+- Includes regex fallback for malformed responses
+
+```bash
+# Run automated tests
+python tool_calling_test.py --test
+
+# Interactive mode
+python tool_calling_test.py
+
+# Single query
+python tool_calling_test.py --query "What is amoxicillin?"
+```
+
+### `ai_tools_mode.py`
+"AI without RAG" mode using tool calling as primary retrieval (VS-015).
+
+- Agentic loop (LLM can call multiple tools)
+- No pre-computed embeddings required
+- Compares tool-assisted vs direct LLM answers
+
+```bash
+# Interactive mode
+python ai_tools_mode.py
+
+# Run benchmark
+python ai_tools_mode.py --benchmark
+
+# Compare with direct LLM
+python ai_tools_mode.py --compare "What is the dosage for ibuprofen?"
+```
+
 ## Success Criteria (from TASKS.md)
 
-- [ ] Ingestion completes in reasonable time (<1 hour for test ZIM)
-- [ ] Query responses are relevant and grounded in source material
-- [ ] Re-ranking completes in <2 seconds on target CPU
-- [ ] Hybrid search finds exact medical terms that pure vector misses
-- [ ] Full query latency (retrieval + LLM) under 30 seconds
+- [x] Ingestion completes in reasonable time (<1 hour for test ZIM)
+- [x] Query responses are relevant and grounded in source material
+- [x] Re-ranking completes in <2 seconds on target CPU
+- [x] Hybrid search finds exact medical terms that pure vector misses
+- [x] Full query latency (retrieval + LLM) under 30 seconds
+- [x] Tool calling successfully retrieves Kiwix articles via LLM
 
 ## Test Queries
 
@@ -199,12 +236,15 @@ ollama serve &
 
 ## Next Steps
 
-If this prototype succeeds:
-1. Mark VS-* tasks as complete in TASKS.md
-2. Proceed to Phase 1: Foundation
-3. Build the proper CLI/TUI structure
+**Vertical Slice Status: COMPLETED ✅**
 
-If this prototype fails:
-1. Identify which component failed
-2. Document findings in SPECS.md
-3. Re-evaluate architecture before proceeding
+All VS-* tasks have been validated. The prototype demonstrates:
+1. ZIM extraction and text processing
+2. Token-based chunking with overlap
+3. Embedding generation (GPU-accelerated when available)
+4. Hybrid search (vector + BM25 + re-ranking)
+5. RAG query pipeline with Ollama
+6. Tool calling for structured Kiwix access
+7. "AI without RAG" mode using tools as primary retrieval
+
+Proceed to Phase 1: Foundation to build the proper CLI/TUI structure.

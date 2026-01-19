@@ -1,0 +1,472 @@
+"""
+AI Tools Mode - LLM with Kiwix Tool Calling (No RAG)
+Demonstrates "AI without pre-computed embeddings" mode.
+
+This validates VS-015 from the vertical slice tasks.
+
+In this mode, the LLM uses tool calling as the PRIMARY retrieval method
+instead of pre-computed vector embeddings. This is useful for:
+- Smaller builds without ingestion time
+- When RAG quality is insufficient
+- For browsing large ZIMs not included in RAG ingestion
+
+Pipeline:
+1. User asks question
+2. LLM decides which Kiwix tool to call
+3. Tool returns results
+4. LLM can call additional tools if needed (agentic loop)
+5. LLM generates final response with citations
+"""
+
+import json
+import time
+from typing import Optional
+from dataclasses import dataclass
+
+import ollama
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.markdown import Markdown
+from rich.live import Live
+
+from tool_calling_test import (
+    KiwixClient,
+    ToolCallingEngine,
+    ToolCall,
+    ToolCallResponse,
+    ToolName,
+    KIWIX_URL,
+    DEFAULT_MODEL,
+)
+
+console = Console()
+
+# Configuration
+MAX_TOOL_ITERATIONS = 3  # Maximum times LLM can call tools per query
+
+
+@dataclass
+class ConversationTurn:
+    """A single turn in the conversation."""
+    role: str  # "user", "assistant", "tool"
+    content: str
+    tool_name: Optional[str] = None
+    tool_result: Optional[str] = None
+
+
+class AIToolsMode:
+    """
+    AI assistant using Kiwix tools as primary retrieval.
+    
+    Unlike RAG mode which uses pre-computed embeddings, this mode
+    lets the LLM autonomously search Kiwix to find information.
+    
+    Features:
+    - Agentic loop (LLM can call multiple tools)
+    - Citation tracking
+    - Fallback to direct answer if tools fail
+    """
+    
+    def __init__(
+        self,
+        model: str = DEFAULT_MODEL,
+        kiwix_url: str = KIWIX_URL,
+    ):
+        self.model = model
+        self.kiwix = KiwixClient(kiwix_url)
+        self.tool_engine = ToolCallingEngine(model=model, kiwix_url=kiwix_url)
+        
+        self.system_prompt = """You are a survival knowledge assistant with access to an offline knowledge base.
+
+You have the following tools available:
+1. kiwix_search(query, limit=5) - Search for articles matching a query
+2. kiwix_read_article(book, path) - Read the full content of a specific article
+3. kiwix_suggest(term) - Get article title suggestions
+
+IMPORTANT RULES:
+1. Use tools to find information before answering
+2. For specific facts, ALWAYS search first
+3. You can call multiple tools if needed
+4. Cite your sources by mentioning article titles
+5. If tools return no results, say so honestly
+6. For medical information, always recommend professional consultation
+
+When you have enough information, provide your final answer.
+When you need more information, request a tool call.
+
+To call a tool, respond ONLY with JSON in this format:
+{
+    "action": "tool_call",
+    "tool": "kiwix_search" | "kiwix_read_article" | "kiwix_suggest",
+    "params": {"query": "...", "limit": 5}
+}
+
+When ready to answer, respond with:
+{
+    "action": "final_answer",
+    "answer": "Your detailed answer here..."
+}"""
+    
+    def _check_services(self) -> bool:
+        """Verify required services are running."""
+        # Check Ollama
+        try:
+            ollama.list()
+        except Exception:
+            console.print("[red]Error: Ollama not running[/red]")
+            console.print("[dim]Start with: ollama serve[/dim]")
+            return False
+        
+        # Check Kiwix
+        if not self.kiwix.health_check():
+            console.print("[yellow]Warning: Kiwix not running (tools will fail)[/yellow]")
+            console.print("[dim]Start with: kiwix-serve --port 8080 your.zim[/dim]")
+            # Don't return False - allow testing without Kiwix
+        else:
+            console.print("[green]✓ Kiwix server connected[/green]")
+        
+        return True
+    
+    def _parse_llm_response(self, content: str) -> dict:
+        """Parse LLM response to extract action."""
+        try:
+            # Try direct JSON parse
+            return json.loads(content)
+        except json.JSONDecodeError:
+            pass
+        
+        # Try to find JSON in response
+        import re
+        json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', content, re.DOTALL)
+        if json_match:
+            try:
+                return json.loads(json_match.group())
+            except json.JSONDecodeError:
+                pass
+        
+        # Assume it's a direct answer
+        return {
+            "action": "final_answer",
+            "answer": content,
+        }
+    
+    def _execute_tool(self, tool_name: str, params: dict) -> str:
+        """Execute a tool and return the result as string."""
+        console.print(f"[cyan]→ Calling tool:[/cyan] {tool_name}")
+        console.print(f"[dim]  Params: {params}[/dim]")
+        
+        try:
+            if tool_name == "kiwix_search":
+                results = self.kiwix.search(
+                    query=params.get("query", ""),
+                    limit=params.get("limit", 5),
+                )
+                if results:
+                    return json.dumps(results, indent=2)
+                return "No results found."
+            
+            elif tool_name == "kiwix_read_article":
+                content = self.kiwix.get_article(
+                    book=params.get("book", ""),
+                    path=params.get("path", ""),
+                )
+                return content or "Article not found."
+            
+            elif tool_name == "kiwix_suggest":
+                suggestions = self.kiwix.suggest(
+                    term=params.get("term", ""),
+                )
+                return json.dumps(suggestions) if suggestions else "No suggestions."
+            
+            else:
+                return f"Unknown tool: {tool_name}"
+                
+        except Exception as e:
+            return f"Tool error: {str(e)}"
+    
+    def query(self, question: str, show_reasoning: bool = True) -> str:
+        """
+        Process a query using the agentic tool-calling loop.
+        
+        Args:
+            question: User's question
+            show_reasoning: Whether to show LLM's tool decisions
+            
+        Returns:
+            Final answer from the LLM
+        """
+        total_start = time.time()
+        
+        console.print(f"\n[bold cyan]Question:[/bold cyan] {question}\n")
+        
+        # Build conversation history
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": question},
+        ]
+        
+        tools_used = []
+        iterations = 0
+        
+        while iterations < MAX_TOOL_ITERATIONS:
+            iterations += 1
+            
+            if show_reasoning:
+                console.print(f"[dim]── Iteration {iterations} ──[/dim]")
+            
+            # Get LLM response
+            response = ollama.chat(
+                model=self.model,
+                messages=messages,
+                format="json",
+            )
+            
+            content = response["message"]["content"]
+            
+            # Parse the action
+            action_data = self._parse_llm_response(content)
+            action = action_data.get("action", "final_answer")
+            
+            if action == "tool_call":
+                tool_name = action_data.get("tool", "")
+                params = action_data.get("params", {})
+                
+                # Execute tool
+                tool_result = self._execute_tool(tool_name, params)
+                tools_used.append(tool_name)
+                
+                # Show result preview
+                if show_reasoning:
+                    preview = tool_result[:200] + "..." if len(tool_result) > 200 else tool_result
+                    console.print(f"[dim]  Result: {preview}[/dim]")
+                
+                # Add to conversation
+                messages.append({"role": "assistant", "content": content})
+                messages.append({
+                    "role": "user",
+                    "content": f"Tool result:\n{tool_result}\n\nContinue answering the original question, or call another tool if needed.",
+                })
+                
+            elif action == "final_answer":
+                answer = action_data.get("answer", content)
+                
+                elapsed = time.time() - total_start
+                
+                # Show answer
+                console.print("\n[bold green]Answer:[/bold green]")
+                console.print(Panel(
+                    Markdown(answer),
+                    border_style="green",
+                ))
+                
+                # Show stats
+                console.print(f"\n[dim]─── Stats ───[/dim]")
+                console.print(f"[dim]  Tools used: {', '.join(tools_used) or 'None'}[/dim]")
+                console.print(f"[dim]  Iterations: {iterations}[/dim]")
+                console.print(f"[dim]  Total time: {elapsed:.2f}s[/dim]")
+                
+                return answer
+            
+            else:
+                # Unknown action, treat as final answer
+                console.print(f"[yellow]Unknown action: {action}, treating as answer[/yellow]")
+                return content
+        
+        # Max iterations reached
+        console.print(f"[yellow]Max iterations ({MAX_TOOL_ITERATIONS}) reached[/yellow]")
+        
+        # Force a final answer
+        messages.append({
+            "role": "user",
+            "content": "Please provide your final answer now based on the information gathered.",
+        })
+        
+        response = ollama.chat(
+            model=self.model,
+            messages=messages,
+        )
+        
+        return response["message"]["content"]
+    
+    def compare_with_direct(self, question: str):
+        """Compare tool-assisted answer with direct LLM answer."""
+        console.print(Panel.fit(
+            f"[bold]Comparing Tool-Assisted vs Direct LLM[/bold]\n\n"
+            f"Question: {question}",
+            title="🔬 Comparison",
+            border_style="cyan",
+        ))
+        
+        # Direct answer (no tools)
+        console.print("\n[bold yellow]1. Direct LLM (No Tools)[/bold yellow]")
+        start = time.time()
+        direct_response = ollama.chat(
+            model=self.model,
+            messages=[{"role": "user", "content": question}],
+        )
+        direct_time = time.time() - start
+        direct_answer = direct_response["message"]["content"]
+        
+        console.print(Panel(
+            direct_answer[:500] + "..." if len(direct_answer) > 500 else direct_answer,
+            title="Direct Answer",
+            border_style="yellow",
+        ))
+        console.print(f"[dim]Time: {direct_time:.2f}s[/dim]")
+        
+        # Tool-assisted answer
+        console.print("\n[bold green]2. Tool-Assisted (AI Tools Mode)[/bold green]")
+        start = time.time()
+        tools_answer = self.query(question, show_reasoning=False)
+        tools_time = time.time() - start
+        
+        # Summary
+        console.print("\n[bold]Summary[/bold]")
+        table = Table(show_header=True)
+        table.add_column("Mode", width=20)
+        table.add_column("Time", width=10)
+        table.add_column("Answer Length", width=15)
+        
+        table.add_row(
+            "Direct LLM",
+            f"{direct_time:.2f}s",
+            f"{len(direct_answer)} chars",
+        )
+        table.add_row(
+            "Tool-Assisted",
+            f"{tools_time:.2f}s",
+            f"{len(tools_answer)} chars",
+        )
+        
+        console.print(table)
+
+
+def benchmark():
+    """Run benchmark comparing AI Tools Mode performance."""
+    console.print(Panel.fit(
+        "[bold]AI Tools Mode Benchmark[/bold]\n\n"
+        "Testing tool-calling as primary retrieval method.\n"
+        "This validates VS-015 from the vertical slice.",
+        title="📊 Benchmark",
+        border_style="cyan",
+    ))
+    
+    ai = AIToolsMode()
+    
+    if not ai._check_services():
+        return
+    
+    # Test queries
+    queries = [
+        "What is the recommended dosage of ibuprofen for adults?",
+        "How do you treat a second-degree burn?",
+        "What are the symptoms of hypothermia?",
+        "How do you purify water using sunlight?",
+        "What should you do if bitten by a snake?",
+    ]
+    
+    results = []
+    
+    for query in queries:
+        console.print(f"\n{'='*60}")
+        start = time.time()
+        answer = ai.query(query, show_reasoning=False)
+        elapsed = time.time() - start
+        
+        results.append({
+            "query": query,
+            "time": elapsed,
+            "answer_length": len(answer),
+        })
+    
+    # Summary
+    console.print(f"\n{'='*60}")
+    console.print("\n[bold]Benchmark Results[/bold]")
+    
+    table = Table(show_header=True)
+    table.add_column("Query", width=40)
+    table.add_column("Time (s)", justify="right", width=10)
+    table.add_column("Length", justify="right", width=10)
+    
+    total_time = 0
+    for r in results:
+        table.add_row(
+            r["query"][:40],
+            f"{r['time']:.2f}",
+            f"{r['answer_length']}",
+        )
+        total_time += r["time"]
+    
+    table.add_row("─" * 40, "─" * 10, "─" * 10, style="dim")
+    table.add_row("Average", f"{total_time/len(results):.2f}", "", style="bold")
+    
+    console.print(table)
+
+
+def interactive():
+    """Interactive AI Tools Mode session."""
+    console.print(Panel.fit(
+        "[bold]AI Tools Mode - Interactive Session[/bold]\n\n"
+        "The LLM will use Kiwix tools to answer your questions.\n"
+        "No pre-computed embeddings are used (VS-015 validation).\n\n"
+        "Commands:\n"
+        "  compare <question>  - Compare with direct LLM\n"
+        "  benchmark           - Run benchmark\n"
+        "  quit                - Exit",
+        title="🤖 AI Tools Mode",
+        border_style="cyan",
+    ))
+    
+    ai = AIToolsMode()
+    
+    if not ai._check_services():
+        console.print("[yellow]Continuing anyway (tool calls may fail)[/yellow]")
+    
+    while True:
+        try:
+            query = console.input("\n[bold green]Ask>[/bold green] ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]Goodbye![/dim]")
+            break
+        
+        if not query or query.lower() == "quit":
+            break
+        
+        if query.lower() == "benchmark":
+            benchmark()
+            continue
+        
+        if query.lower().startswith("compare "):
+            ai.compare_with_direct(query[8:])
+            continue
+        
+        ai.query(query)
+
+
+def main():
+    import argparse
+    
+    parser = argparse.ArgumentParser(description="AI Tools Mode (VS-015)")
+    parser.add_argument("--model", default=DEFAULT_MODEL, help="Ollama model name")
+    parser.add_argument("--kiwix-url", default=KIWIX_URL, help="Kiwix server URL")
+    parser.add_argument("--benchmark", action="store_true", help="Run benchmark")
+    parser.add_argument("--compare", help="Compare tool-assisted vs direct")
+    parser.add_argument("--query", help="Single query to process")
+    
+    args = parser.parse_args()
+    
+    ai = AIToolsMode(model=args.model, kiwix_url=args.kiwix_url)
+    
+    if args.benchmark:
+        benchmark()
+    elif args.compare:
+        ai.compare_with_direct(args.compare)
+    elif args.query:
+        ai.query(args.query)
+    else:
+        interactive()
+
+
+if __name__ == "__main__":
+    main()

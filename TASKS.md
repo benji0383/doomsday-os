@@ -144,6 +144,8 @@ doomsday-os/
 │   ├── zim_extractor.py          # ZIM extraction module
 │   ├── chunker.py                # Text chunking module
 │   ├── kiwix_test.py             # Kiwix API test
+│   ├── tool_calling_test.py      # Structured output / tool calling test (VS-014)
+│   ├── ai_tools_mode.py          # AI without RAG mode (VS-015)
 │   ├── README.md
 │   └── requirements.txt
 │
@@ -233,8 +235,8 @@ This is a standalone prototype to prove the concept works:
 - [x] **VS-011**: Measure full pipeline latency (query → response)
 - [x] **VS-012**: Measure ingestion time, note if GPU helps
 - [x] **VS-013**: Test Kiwix-serve API for optional tool calling
-- [ ] **VS-014**: Test tool calling with `instructor` library (structured output)
-- [ ] **VS-015**: Test "AI without RAG" mode (tool calling as primary retrieval)
+- [x] **VS-014**: Test tool calling with `instructor` library (structured output)
+- [x] **VS-015**: Test "AI without RAG" mode (tool calling as primary retrieval)
 
 **Success Criteria:**
 - ✅ Ingestion completes in reasonable time (<1 hour for test ZIM)
@@ -252,8 +254,8 @@ This is a standalone prototype to prove the concept works:
 
 ### 🏗️ Infrastructure Setup
 
-- [ ] **INFRA-001**: Initialize Git repository
-- [ ] **INFRA-002**: Add LICENSE file
+- [x] **INFRA-001**: Initialize Git repository
+- [x] **INFRA-002**: Add LICENSE file
 - [ ] **INFRA-003**: Create comprehensive .gitignore
 - [ ] **INFRA-004**: Create README.md with project overview
 - [ ] **INFRA-005**: Set up pyproject.toml with dependencies:
@@ -276,8 +278,6 @@ This is a standalone prototype to prove the concept works:
   ]
   ```
 - [ ] **INFRA-006**: Configure uv for dependency management
-- [ ] **INFRA-007**: Set up pre-commit hooks (ruff, mypy)
-- [ ] **INFRA-008**: Create GitHub Actions CI workflow
 
 ### 🔧 Builder Core — Project Setup
 
@@ -892,4 +892,4 @@ Intentionally deferred to maintain v1.0 scope:
 
 ---
 
-*Last Updated: January 18, 2026*
+*Last Updated: January 19, 2026*

@@ -21,6 +21,11 @@ tantivy>=0.22.0  # BM25 full-text search (bundled with lancedb)
 # LLM client
 ollama>=0.2.0
 
+# Tool calling / Structured output
+instructor>=1.0.0  # Pydantic-validated structured output from LLMs
+openai>=1.0.0  # Required by instructor for Ollama OpenAI-compatible API
+pydantic>=2.5.0  # Data validation for tool parameters
+
 # Utilities
 rich>=13.7.0  # Pretty console output
 tqdm>=4.66.0  # Progress bars
