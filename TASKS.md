@@ -138,8 +138,13 @@ doomsday-os/
 │           └── policies.json
 │
 ├── prototype/                    # Vertical slice prototype
-│   ├── ingest_test.py            # ZIM → embeddings test
-│   ├── query_test.py             # RAG query test
+│   ├── ingest.py                 # ZIM → embeddings pipeline
+│   ├── rag_query.py              # RAG query test
+│   ├── search_test.py            # Hybrid search comparison
+│   ├── zim_extractor.py          # ZIM extraction module
+│   ├── chunker.py                # Text chunking module
+│   ├── kiwix_test.py             # Kiwix API test
+│   ├── README.md
 │   └── requirements.txt
 │
 ├── data/                         # Data definitions
@@ -228,6 +233,8 @@ This is a standalone prototype to prove the concept works:
 - [x] **VS-011**: Measure full pipeline latency (query → response)
 - [x] **VS-012**: Measure ingestion time, note if GPU helps
 - [x] **VS-013**: Test Kiwix-serve API for optional tool calling
+- [ ] **VS-014**: Test tool calling with `instructor` library (structured output)
+- [ ] **VS-015**: Test "AI without RAG" mode (tool calling as primary retrieval)
 
 **Success Criteria:**
 - ✅ Ingestion completes in reasonable time (<1 hour for test ZIM)
@@ -235,6 +242,7 @@ This is a standalone prototype to prove the concept works:
 - ✅ Re-ranking completes in <2 seconds on target CPU
 - ✅ Hybrid search finds exact medical terms that pure vector misses
 - ✅ Full query latency (retrieval + LLM) under 30 seconds
+- ✅ Tool calling successfully retrieves Kiwix articles via LLM
 
 **Status: COMPLETED ✅** - Vertical slice prototype successfully validates the core AI pipeline. All components work as expected. Proceed to Phase 1: Foundation.
 
@@ -244,8 +252,8 @@ This is a standalone prototype to prove the concept works:
 
 ### 🏗️ Infrastructure Setup
 
-- [x] **INFRA-001**: Initialize Git repository
-- [x] **INFRA-002**: Add LICENSE file
+- [ ] **INFRA-001**: Initialize Git repository
+- [ ] **INFRA-002**: Add LICENSE file
 - [ ] **INFRA-003**: Create comprehensive .gitignore
 - [ ] **INFRA-004**: Create README.md with project overview
 - [ ] **INFRA-005**: Set up pyproject.toml with dependencies:
@@ -436,9 +444,9 @@ This is a standalone prototype to prove the concept works:
 
 ### 🧠 Ingestion Command & TUI
 
-- [ ] **ING-023**: Implement `doomsday ingest` command
-- [ ] **ING-024**: Add `--incremental` flag for updates
-- [ ] **ING-025**: Add `--skip` flag to skip ingestion entirely
+- [ ] **ING-025**: Implement `doomsday ingest` command
+- [ ] **ING-026**: Add `--incremental` flag for updates
+- [ ] **ING-027**: Add `--skip` flag to skip ingestion entirely
 - [ ] **TUI-ING-001**: Create ingestion screen with pipeline visualization
 - [ ] **TUI-ING-002**: Show per-ZIM progress with time estimates
 - [ ] **TUI-ING-003**: Display chunks/embeddings statistics
@@ -455,35 +463,38 @@ This is a standalone prototype to prove the concept works:
 - [ ] **OS-003**: Configure writable root for installed mode
 - [ ] **OS-004**: Set up tmpfs overlays for live mode
 - [ ] **OS-005**: Create partition layout (ESP, root, data)
-- [ ] **OS-006**: Configure systemd-boot bootloader
-- [ ] **OS-007**: Add kernel parameters for mode selection (`doomsday.mode=`)
-- [ ] **OS-008**: Configure zram-generator for memory compression
+- [ ] **OS-006**: Configure GRUB bootloader with custom Doomsday branding
+- [ ] **OS-007**: Create GRUB theme (cyberpunk aesthetic, boot logo)
+- [ ] **OS-008**: Add GRUB menu entries for TUI and GUI boot modes
+- [ ] **OS-009**: Configure zram-generator for memory compression
 
 ### 🐧 System Services (Native, No Containers)
 
-- [ ] **OS-009**: Write `ollama.service` systemd unit (native binary)
-- [ ] **OS-010**: Write `rag.service` systemd unit (native binary)
-- [ ] **OS-011**: Write `kiwix.service` systemd unit (kiwix-serve)
-- [ ] **OS-012**: Write `webui.service` systemd unit (static files + Caddy)
-- [ ] **OS-013**: Write `doomsday-tui.service` (TUI mode)
-- [ ] **OS-014**: Create `doomsday-init.service` (first-boot TUI, see below)
-- [ ] **OS-015**: Configure conditional service start based on op-mode:
+- [ ] **OS-010**: Write `ollama.service` systemd unit (native binary)
+- [ ] **OS-011**: Write `rag.service` systemd unit (native binary)
+- [ ] **OS-012**: Write `kiwix.service` systemd unit (kiwix-serve)
+- [ ] **OS-013**: Write `webui.service` systemd unit (FastAPI serving static files)
+- [ ] **OS-014**: Write `doomsday-tui.service` (TUI mode)
+- [ ] **OS-015**: Create `doomsday-init.service` (first-boot TUI, see below)
+- [ ] **OS-016**: Configure conditional service start based on op-mode:
   - Kiwix-only: only kiwix.service
   - AI modes: ollama + rag + kiwix
-- [ ] **OS-016**: Implement mode-switching scripts (TUI↔GUI)
+- [ ] **OS-017**: Implement mode-switching scripts (TUI↔GUI)
 
-### 🐧 Installation Support
+### 🐧 Installation Support (DEFERRED TO v1.1)
 
-- [ ] **OS-017**: Configure Calamares installer
-- [ ] **OS-018**: Create installer branding/theme
-- [ ] **OS-019**: Set up post-install hooks
-- [ ] **OS-020**: Configure persistent user data directory
+> **Note:** Calamares installer deferred to v1.1 as HIGH PRIORITY. v1.0 ships live-mode only.
+
+- [ ] ~~**OS-018**: Configure Calamares installer~~ (v1.1)
+- [ ] ~~**OS-019**: Create installer branding/theme~~ (v1.1)
+- [ ] ~~**OS-020**: Set up post-install hooks~~ (v1.1)
+- [ ] ~~**OS-021**: Configure persistent user data directory~~ (v1.1)
 
 ### 🐧 User Configuration
 
-- [ ] **OS-021**: Create survivor user via sysusers.d
-- [ ] **OS-022**: Configure autologin (TUI or GUI based on mode)
-- [ ] **OS-023**: Set up home directory structure
+- [ ] **OS-022**: Create survivor user via sysusers.d
+- [ ] **OS-023**: Configure autologin (TUI or GUI based on GRUB selection)
+- [ ] **OS-024**: Set up home directory structure
 
 ---
 
@@ -527,11 +538,14 @@ This is a standalone prototype to prove the concept works:
   - Merge, deduplicate, re-rank with cross-encoder
   - Return top 3-5 chunks
 - [ ] **RAG-006**: Create Ollama client wrapper
-- [ ] **RAG-007**: Implement optional Kiwix tools for LLM (disabled by default):
+- [ ] **RAG-007**: Implement Kiwix tools for LLM (CORE FEATURE):
   - `kiwix_search`: Full-text search
   - `kiwix_article`: Retrieve article
   - `kiwix_suggest`: Get suggestions
-  - Config flag: `tool_calling = true/false`
+  - Use Python structured output library (`instructor` or `outlines`)
+  - Fallback to regex parsing for malformed outputs
+- [ ] **RAG-007a**: Test tool calling with target models (Mistral 7B, Llama 3.2)
+- [ ] **RAG-007b**: Implement "AI without RAG" mode (tool calling as primary retrieval)
 - [ ] **RAG-008**: Implement RAG query endpoint (`POST /query`)
 - [ ] **RAG-009**: Add SSE streaming for responses
 - [ ] **RAG-010**: Implement health check endpoint (`GET /health`)
@@ -634,11 +648,18 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 ### 🌐 Service Build
 
 - [ ] **UI-017**: Build static assets with SvelteKit
-- [ ] **UI-018**: Configure Caddy for static file serving
+- [ ] **UI-018**: Integrate static serving into FastAPI (RAG service serves WebUI)
 
 ---
 
 ## Phase 9: Desktop Environment (Weeks 21-22)
+
+### 🎨 Boot Branding
+
+- [ ] **BRAND-001**: Design Doomsday OS logo (cyberpunk aesthetic)
+- [ ] **BRAND-002**: Create GRUB theme with custom colors and logo
+- [ ] **BRAND-003**: Create boot splash screen (Plymouth theme)
+- [ ] **BRAND-004**: Design TUI/GUI selection menu appearance
 
 ### 🖥️ Wayland Compositor (GUI Mode)
 
@@ -675,23 +696,23 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 - [ ] **IMG-005**: Generate EFI boot partition
 - [ ] **IMG-006**: Create hybrid ISO structure
 - [ ] **IMG-007**: Implement raw IMG output format
-- [ ] **IMG-008**: Support conditional inclusion based on op-mode:
+- [ ] **IMG-008**: Support multiple image variants:
   - Kiwix-only: exclude LLM models, embedder, vectors
-  - AI modes: include all components
+  - AI-enabled: include all components
 
 ### 💿 Bootloader
 
-- [ ] **IMG-008**: Configure systemd-boot entries
-- [ ] **IMG-009**: Add boot menu (TUI/GUI/Install options)
-- [ ] **IMG-010**: Set up kernel command line parameters
+- [ ] **IMG-009**: Configure GRUB with custom Doomsday theme
+- [ ] **IMG-010**: Add boot menu (TUI/GUI selection with branding)
+- [ ] **IMG-011**: Create custom boot splash/logo
 
 ### 💿 Builder Commands & TUI
 
-- [ ] **IMG-011**: Implement `doomsday build` command
-- [ ] **IMG-012**: Add compression options (zstd)
-- [ ] **IMG-013**: Generate BLAKE3 checksum file
-- [ ] **IMG-014**: Generate manifest with all hashes
-- [ ] **IMG-015**: Implement `doomsday verify` command
+- [ ] **IMG-012**: Implement `doomsday build` command
+- [ ] **IMG-013**: Add compression options (zstd)
+- [ ] **IMG-014**: Generate BLAKE3 checksum file
+- [ ] **IMG-015**: Generate manifest with all hashes
+- [ ] **IMG-016**: Implement `doomsday verify` command
 - [ ] **TUI-IMG-001**: Create build screen with progress
 - [ ] **TUI-IMG-002**: Show component assembly status
 - [ ] **TUI-IMG-003**: Display final image info and path
@@ -710,20 +731,22 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 
 ### ✅ Runtime Testing
 
-- [ ] **TEST-006**: Container compose test environment
+- [ ] **TEST-006**: Set up QEMU test environment
 - [ ] **TEST-007**: RAG service API tests
 - [ ] **TEST-008**: Runtime TUI tests
 - [ ] **TEST-009**: WebUI component tests
-- [ ] **TEST-010**: End-to-end boot testing in VM
+- [ ] **TEST-010**: End-to-end boot testing in QEMU (TUI mode)
+- [ ] **TEST-011**: End-to-end boot testing in QEMU (GUI mode)
+- [ ] **TEST-012**: Tool calling integration tests
 
 ### ✅ Quality Assurance
 
-- [ ] **QA-001**: Test on various hardware profiles
+- [ ] **QA-001**: Test on various hardware profiles (via QEMU)
 - [ ] **QA-002**: Test memory pressure handling
 - [ ] **QA-003**: Verify offline operation (no network requests)
 - [ ] **QA-004**: Performance benchmarking
 - [ ] **QA-005**: USB boot testing on physical hardware
-- [ ] **QA-006**: Installation testing
+- [ ] **QA-006**: Test both image variants (Kiwix-only, AI-enabled)
 
 ---
 
@@ -731,7 +754,7 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 
 ### 📦 Distribution
 
-- [ ] **DIST-001**: Configure PyInstaller for single executable
+- [ ] **DIST-001**: Evaluate distribution formats (PyInstaller, AppImage, pip)
 - [ ] **DIST-002**: Create GitHub releases workflow
 - [ ] **DIST-003**: Publish to PyPI
 
@@ -779,9 +802,11 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 | Re-ranking | Embedding | `fastembed` (cross-encoder ONNX) |
 | Vector Storage | Embedding | `lancedb` (with Tantivy FTS) |
 | Hybrid Search | Vector Storage | `lancedb` |
-| RAG Service | Hybrid Search | `fastapi`, `lancedb`, `fastembed` |
-| Kiwix Tools (optional) | RAG Service | `httpx` (Kiwix API client) |
-| Image Builder | All above | `mkosi` (external) |
+| Tool Calling | RAG Service | `instructor` or `outlines` |
+| RAG Service | Hybrid Search | `fastapi`, `lancedb`, `fastembed`, `uvicorn` |
+| Kiwix Tools | RAG Service | `httpx` (Kiwix API client), `instructor` |
+| WebUI | RAG Service | SvelteKit (static), served via FastAPI |
+| Image Builder | All above | `mkosi` (external), `grub` |
 
 ---
 
@@ -793,12 +818,12 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 | **RAG quality poor on small models** | Medium | High | Hybrid search (vector + BM25) + cross-encoder re-ranking |
 | **Pure vector search misses exact terms** | High | High | BM25 hybrid search catches medical/technical terms |
 | **4GB RAM infeasible for AI** | Confirmed | High | Hard limit: 8GB minimum for AI, offer Kiwix-only mode |
-| **Tool calling unreliable on small models** | High | Medium | Tool calling disabled by default, opt-in for capable models |
+| **Tool calling output parsing** | Medium | Medium | Use `instructor`/`outlines` libraries, fallback to regex |
 | libzim compatibility issues | Low | High | Test early with various ZIM files |
 | fastembed model loading | Low | Medium | Have fallback to sentence-transformers |
 | Image size exceeds USB limits | Low | High | Better compression, modular design, RAG only for curated subsets |
 | Model licensing issues | Low | High | Verify all licenses upfront |
-| Hardware compatibility | Medium | Medium | Test on multiple systems |
+| Hardware compatibility | Medium | Medium | Test on multiple systems via QEMU |
 | **Boot performance on USB** | Medium | High | First-boot TUI with progress, bundled Python (no extraction), zram |
 | **User stares at blank screen** | Medium | High | First-boot TUI shows everything, no silent waits |
 | **Silent query failures** | Medium | High | Graceful degradation with explicit error messages |
@@ -820,10 +845,16 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 - **8GB Minimum for AI:** Systems with <8GB RAM are limited to Kiwix-only mode (no LLM, no RAG)
 - **Bundled Python:** `python-build-standalone` in `/opt/doomsday/python/` instead of PyInstaller binaries. Allows debugging, shares libraries, isolated from system Python.
 - **RAG vs Browse:** Only curated modules (medicine, survival, first-aid) get RAG-ingested. Large archives (Wikipedia En All) are browse-only via Kiwix.
-- **Tool Calling Optional:** Disabled by default. Small models are unreliable at structured JSON output. Enable only with capable models.
+- **Tool Calling:** Enabled by default for AI modes using `instructor`/`outlines` libraries. Essential for "AI without RAG" mode.
 - **GPU for Builder Only:** Use host GPU (CUDA/MPS) during ingestion. Runtime is CPU-only for portability.
 - **Re-ranking:** Cross-encoder re-ranks hybrid search results. Target: <2 seconds for 20 chunks on CPU.
 - **First-Boot TUI:** Never boot to blank screen. Show progress, I/O speeds, ETA, service status.
+- **GRUB Bootloader:** Custom Doomsday branding, TUI/GUI selection from boot menu.
+- **Live Mode Only (v1.0):** Calamares installer deferred to v1.1 (HIGH PRIORITY).
+- **Linux x86_64 Only (v1.0):** Cross-platform builder and aarch64 deferred to v1.1.
+- **Multiple Images:** Separate Kiwix-only and AI-enabled ISO variants.
+- **Web Server:** FastAPI serves both RAG API and static WebUI (no Caddy).
+- **Testing:** QEMU for boot testing, physical hardware for final validation.
 
 ### Framework Choices
 
@@ -835,6 +866,14 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 - Universal Blue / Fedora IoT as base image
 
 ---
+
+## Future Features (v1.1 - HIGH PRIORITY)
+
+| Feature | Description | Priority |
+|---------|-------------|----------|
+| **Calamares Installer** | Installable mode with persistent storage | HIGH |
+| **Cross-Platform Builder** | Windows/macOS support for builder utility | MEDIUM |
+| **aarch64 Support** | ARM64 support for runtime | MEDIUM |
 
 ## Future Features (v2.0)
 

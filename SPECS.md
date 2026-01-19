@@ -23,14 +23,14 @@
 
 ## 1. Executive Summary
 
-**Doomsday OS** is a build system that generates custom, bootable, air-gapped operating systems tailored for offline knowledge retrieval and AI-assisted survival guidance. The system supports both **live** and **installable** modes.
+**Doomsday OS** is a build system that generates custom, bootable, air-gapped operating systems tailored for offline knowledge retrieval and AI-assisted survival guidance. v1.0 supports **live mode** (installable mode in v1.1).
 
 ### Core Principles
 
 | Principle | Description |
 |-----------|-------------|
 | **Offline-First** | Zero network dependency at runtime; all assets bundled |
-| **Dual-Mode** | Live (immutable) or Installable (persistent) operation |
+| **Live Mode** | Immutable live operation (installable in v1.1) |
 | **Portable** | Boots from USB on any x86_64 hardware |
 | **Resource-Aware** | Adapts to hardware constraints (4GB–64GB+ RAM) |
 | **Tiered Capability** | Full AI (8GB+), Kiwix-only (4GB+) modes |
@@ -74,7 +74,7 @@ The builder runs on the user's current machine pre-event. It provides:
 2. **Configuration** — Hardware profiling and model selection
 3. **Acquisition** — Downloading models, knowledge bases, and OS components
 4. **Processing** — ZIM extraction, embedding generation, vector store creation
-5. **Assembly** — Compiling all components into a bootable/installable image
+5. **Assembly** — Compiling all components into a bootable live image
 
 ### 2.2 Runtime Environment (Target-Side)
 
@@ -91,9 +91,10 @@ The runtime boots from USB or installed disk and provides:
 |------|-------------|----------|
 | **Live TUI** | Boots to TTY with Textual TUI app | Low-resource, emergency, SSH |
 | **Live GUI** | Boots to Wayland with browser | Full graphical experience |
-| **Installed** | Persistent storage, writable data | Long-term deployment |
 
-Boot mode selection via kernel parameter: `doomsday.mode=tui|gui`
+> **Note:** Installable mode with Calamares deferred to v1.1 (high priority).
+
+Boot mode selection via GRUB menu entry (TUI or GUI) with custom Doomsday OS branding.
 
 ### 2.4 Service Architecture
 
@@ -170,7 +171,7 @@ The system supports three operational modes based on available RAM:
 | **Desktop (GUI mode)** | labwc + Waybar | Lightweight Wayland compositor |
 | **Terminal** | foot | Fast, minimal Wayland terminal |
 | **Browser** | Firefox ESR | Reliable, offline-capable |
-| **Installer** | Calamares | User-friendly graphical installer |
+| **Bootloader** | GRUB | Custom branding, TUI/GUI menu |
 
 #### Python Environment Strategy
 
@@ -204,6 +205,7 @@ The runtime uses a **bundled Python interpreter** (`python-build-standalone`) ra
 | **Embedding Model** | `nomic-embed-text-v1.5` (ONNX) | High quality, runs on CPU, Apache 2.0 license |
 | **Re-ranker** | Cross-Encoder (ONNX) | Improves retrieval quality on small models |
 | **LLM Models** | Mistral 7B / Llama 3.2 3B (GGUF) | Tiered options based on hardware |
+| **Tool Calling** | `instructor` / `outlines` | Structured output for Kiwix tool use |
 | **RAG Framework** | Custom FastAPI + LanceDB | Lightweight, purpose-built |
 | **Kiwix Tools** | LLM Tool Calling | Allows LLM to search Kiwix autonomously |
 
@@ -223,6 +225,7 @@ The runtime uses a **bundled Python interpreter** (`python-build-standalone`) ra
 | **Runtime TUI** | Textual | Same framework as builder, vim-like bindings |
 | **Web Framework** | SvelteKit (static) | Fast, minimal JS, SSG for offline |
 | **CSS** | Tailwind CSS (bundled) | Utility-first, all assets embedded |
+| **Web Server** | FastAPI (uvicorn) | Serves static WebUI + RAG API |
 | **API** | REST / SSE | Simple, streaming support |
 
 ---
@@ -231,12 +234,12 @@ The runtime uses a **bundled Python interpreter** (`python-build-standalone`) ra
 
 ### 4.1 Requirements
 
-#### REQ-BUILD-001: Cross-Platform Support
-- **SHALL** run on Linux (x86_64, aarch64)
-- **SHALL** run on Windows 10/11 (x86_64)
-- **SHALL** run on macOS (x86_64, aarch64)
-- **SHALL** be distributable as single executable via PyInstaller/Nuitka
-- **SHALL** also be installable via `pip` / `pipx`
+#### REQ-BUILD-001: Platform Support
+- **SHALL** run on Linux (x86_64)
+- **SHALL** be installable via `pip` / `pipx`
+- **MAY** support additional distribution formats (determined during development)
+
+> **Note:** Cross-platform (Windows/macOS) and aarch64 support deferred to v1.1.
 
 #### REQ-BUILD-002: User Interface
 - **SHALL** provide rich TUI via Textual for guided setup
@@ -278,15 +281,18 @@ The runtime uses a **bundled Python interpreter** (`python-build-standalone`) ra
 - **SHALL** store embeddings in LanceDB format
 - **SHALL** support incremental ingestion (skip already processed)
 - **SHALL** display progress during ingestion in TUI with time estimates
-- **MAY** support downloading pre-computed vector indices for common ZIM files
 
 #### REQ-BUILD-007: Image Generator
 - **SHALL** assemble bootable ISO/IMG from components
-- **SHALL** support both Live and Installable image variants
+- **SHALL** support Live mode image variant
+- **SHALL** support multiple image types (Kiwix-only, AI-enabled)
 - **SHALL** include all selected models and data
-- **SHALL** configure autostart services and boot mode
+- **SHALL** configure autostart services and GRUB boot menu
+- **SHALL** include custom Doomsday OS branding (GRUB theme, boot logo)
 - **SHALL** produce reproducible images from same inputs
 - **SHALL** support output formats: ISO (hybrid), raw IMG
+
+> **Note:** Installable mode deferred to v1.1.
 
 ### 4.2 Configuration Schema
 
@@ -327,11 +333,14 @@ browse = [
 
 [build]
 output = "./doomsday-os.iso"
-image_mode = "live"        # "live" or "installable"
-default_interface = "tui"  # "tui" or "gui"
+image_variant = "ai-enabled"  # "kiwix-only" or "ai-enabled"
+default_interface = "tui"    # "tui" or "gui" (GRUB default selection)
 compression = "zstd"
 locale = "en_US.UTF-8"
 timezone = "UTC"
+
+[ai]
+tool_calling = true          # Enable LLM tool calling for Kiwix
 
 [tui]
 vim_bindings = true
@@ -399,11 +408,12 @@ EXAMPLES:
 
 ### 5.1 Requirements
 
-#### REQ-RUNTIME-001: Dual Boot Mode
+#### REQ-RUNTIME-001: Boot Mode
 - **SHALL** support Live mode with read-only root filesystem
-- **SHALL** support Installable mode with persistent writable storage
-- **SHALL** allow boot mode selection (TUI/GUI) via kernel parameter
-- **SHALL** provide installer (Calamares) in installable images
+- **SHALL** allow boot mode selection (TUI/GUI) via GRUB menu
+- **SHALL** display custom Doomsday OS branding in GRUB and boot splash
+
+> **Note:** Installable mode with Calamares installer deferred to v1.1 (high priority).
 
 #### REQ-RUNTIME-002: TUI Interface
 - **SHALL** provide Textual-based TUI as alternative to web UI
@@ -429,21 +439,43 @@ EXAMPLES:
 - **SHALL** prioritize RAM for LLM inference
 - **SHALL** support memory pressure handling
 
-### 5.2 Boot Sequence
+### 5.2 GRUB Configuration
+
+Custom GRUB theme with Doomsday branding and TUI/GUI selection:
+
+```bash
+# /boot/grub/grub.cfg (generated)
+set default=0
+set timeout=10
+
+# Load custom theme
+set theme=/boot/grub/themes/doomsday/theme.txt
+
+menuentry "Doomsday OS - Terminal Interface (TUI)" --class doomsday {
+    linux /boot/vmlinuz root=live:LABEL=DOOMSDAY ro rd.live.image doomsday.interface=tui
+    initrd /boot/initramfs.img
+}
+
+menuentry "Doomsday OS - Graphical Interface (GUI)" --class doomsday {
+    linux /boot/vmlinuz root=live:LABEL=DOOMSDAY ro rd.live.image doomsday.interface=gui
+    initrd /boot/initramfs.img
+}
+```
+
+### 5.3 Boot Sequence
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      BOOT SEQUENCE                          │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
-│  1. UEFI/BIOS → Bootloader (systemd-boot)                   │
+│  1. UEFI/BIOS → GRUB (custom Doomsday branding)             │
 │                      │                                      │
 │  2. Kernel + initramfs loaded                               │
-│     Parse: doomsday.mode=tui|gui                            │
+│     Mode selected from GRUB menu (TUI or GUI)               │
 │                      │                                      │
 │  3. Root filesystem mounted                                 │
 │     Live: SquashFS (read-only)                              │
-│     Installed: ext4/btrfs (read-write)                      │
 │                      │                                      │
 │  4. systemd initializes                                     │
 │         │                                                   │
@@ -466,7 +498,7 @@ EXAMPLES:
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 5.3 Directory Structure
+### 5.4 Directory Structure
 
 ```
 /
@@ -492,15 +524,12 @@ EXAMPLES:
     │       └── ms-marco-MiniLM-L-6-v2/ # ONNX cross-encoder
     ├── vectors/
     │   └── knowledge.lance/
-    ├── zim/
-    │   ├── wikipedia-medicine.zim
-    │   └── wikipedia-survival.zim
-    └── user/                # User data (installed mode only)
-        ├── history/         # Chat history
-        └── bookmarks/       # Saved articles
+    └── zim/
+        ├── wikipedia-medicine.zim
+        └── wikipedia-survival.zim
 ```
 
-### 5.4 Service Definitions
+### 5.5 Service Definitions
 
 All services run natively via systemd (no containers) for minimal boot time and RAM overhead.
 
@@ -546,6 +575,24 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
+#### WebUI Service
+```ini
+# /etc/systemd/system/webui.service
+[Unit]
+Description=Doomsday WebUI (FastAPI static server)
+After=rag.service
+
+[Service]
+Type=simple
+Environment=WEBUI_PATH=/opt/doomsday/webui
+ExecStart=/opt/doomsday/venv/bin/uvicorn doomsday.webui:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
 #### TUI Service
 ```ini
 # /etc/systemd/system/doomsday-tui.service
@@ -553,7 +600,7 @@ WantedBy=multi-user.target
 Description=Doomsday TUI Interface
 After=rag.service
 Requires=rag.service
-ConditionKernelCommandLine=doomsday.mode=tui
+ConditionKernelCommandLine=doomsday.interface=tui
 
 [Service]
 Type=simple
@@ -571,7 +618,7 @@ RestartSec=2
 WantedBy=multi-user.target
 ```
 
-### 5.5 Mode Switching
+### 5.6 Mode Switching
 
 From TUI, user can switch to GUI mode:
 - Press `F12` or type `:gui` command
@@ -582,7 +629,7 @@ From GUI, user can return to TUI:
 - Keyboard shortcut `Super+T` or terminal command
 - Triggers: `systemctl stop labwc-session.target`
 
-### 5.6 Graceful Degradation & Error Handling
+### 5.7 Graceful Degradation & Error Handling
 
 > **Core Principle:** The user must ALWAYS know what's happening. Silent failures are forbidden.
 
@@ -741,12 +788,13 @@ The RAG pipeline uses **hybrid search** combining semantic (vector) and lexical 
 
 ### 6.4 Kiwix Tools (Optional LLM Tool Calling)
 
-> **⚠️ OPTIONAL FEATURE:** Tool calling requires models with strong structured output capabilities. Small models (3B-7B) often produce malformed JSON or hallucinate tool calls. **Enable only if using a capable model.**
+> **Important Feature:** Tool calling allows the LLM to autonomously search Kiwix when RAG retrieval is insufficient or when running in "AI without pre-computed embeddings" mode. This is implemented using Python tool-calling libraries (e.g., `instructor`, `outlines`, or native Ollama tools).
 
-When enabled, the LLM can autonomously search and retrieve information from Kiwix when:
+The LLM can autonomously search and retrieve information from Kiwix when:
 - RAG retrieval doesn't find relevant results
 - User asks for something outside the vector store
 - LLM needs additional context during generation
+- Running in AI mode without pre-computed embeddings (tool calling is the primary retrieval method)
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
@@ -757,14 +805,16 @@ When enabled, the LLM can autonomously search and retrieve information from Kiwi
 **Configuration:**
 ```toml
 [ai]
-tool_calling = false  # Disabled by default
-# Enable only with models known to support reliable tool calling
-# e.g., Mistral 7B Instruct v0.3+, Llama 3.1+ function-calling variants
+tool_calling = true   # Enabled by default for AI modes
+# Recommended models: Mistral 7B Instruct v0.3+, Llama 3.2 3B+
 ```
 
-**When tool calling is disabled:** The system relies entirely on hybrid RAG retrieval. Users can manually browse Kiwix via `:kiwix` command or GUI.
+**Tool Calling Modes:**
+- **AI with RAG:** Tool calling supplements hybrid search when results are insufficient
+- **AI without RAG:** Tool calling is the PRIMARY retrieval method (no pre-computed embeddings)
+- **Kiwix-only:** No LLM, no tool calling (browse only)
 
-This provides a fallback for builds without RAG ingestion (Kiwix-only mode with AI).
+**Implementation:** Uses Python libraries (`instructor` or `outlines`) for structured output, with fallback to regex parsing if needed.
 
 ---
 
@@ -774,7 +824,7 @@ This provides a fallback for builds without RAG ingestion (Kiwix-only mode with 
 
 | Profile | RAM | GPU | Mode | LLM | Context | Use Case |
 |---------|-----|-----|------|-----|---------|----------|
-| **Kiwix Only** | 4-7 GB | None | kiwix-only | None | N/A | Old laptops, Raspberry Pi 5 |
+| **Kiwix Only** | 4-7 GB | None | kiwix-only | None | N/A | Old laptops, low-resource systems |
 | **AI Standard** | 8-12 GB | None | ai-standard | Llama 3.2 3B Q5_K_M | 4096 | Average laptop |
 | **AI Enhanced** | 16-24 GB | None | ai-enhanced | Mistral 7B Q4_K_M | 8192 | Modern laptop/desktop |
 | **AI Performance** | 16+ GB | NVIDIA 6GB+ | ai-enhanced | Mistral 7B Q5_K_M | 16384 | Gaming laptop/desktop |
@@ -888,14 +938,25 @@ Not all ZIM files need to be ingested into the vector store. Large archives like
 | Raw Image | `.img` | Direct USB write |
 | Compressed | `.iso.zst` | Distribution |
 
-### 9.2 Image Layout
+### 9.2 Image Variants
+
+| Variant | Contents | Size (est.) | Use Case |
+|---------|----------|-------------|----------|
+| **Kiwix-Only** | Base OS + ZIM files | ~10-100 GB | Low-RAM systems, pure browsing |
+| **AI-Enabled** | Base OS + ZIM + LLM + Embedder + Vectors | ~60-150 GB | Full AI experience |
+
+### 9.3 Image Layout
 
 ```
 doomsday-os.iso
 ├── EFI/
 │   └── BOOT/
-│       └── BOOTX64.EFI      # systemd-boot
+│       └── BOOTX64.EFI      # GRUB EFI binary
 ├── boot/
+│   ├── grub/                # GRUB bootloader
+│   │   ├── grub.cfg         # Boot menu (TUI/GUI selection)
+│   │   ├── themes/          # Custom Doomsday branding
+│   │   └── fonts/
 │   ├── vmlinuz              # Linux kernel
 │   └── initramfs.img        # Initial ramdisk
 ├── LiveOS/
@@ -907,7 +968,7 @@ doomsday-os.iso
     └── zim/                 # Knowledge ZIM files
 ```
 
-### 9.3 Integrity Verification
+### 9.4 Integrity Verification
 
 ```
 doomsday-os.iso.blake3       # BLAKE3 checksum
@@ -1086,7 +1147,17 @@ The web UI provides a richer graphical experience via SvelteKit.
 
 ---
 
-## Appendix Z: Future Features (Next Release)
+## Appendix Y: Deferred to v1.1 (High Priority)
+
+| Feature | Description | Priority |
+|---------|-------------|----------|
+| **Calamares Installer** | Installable mode with persistent storage, user data persistence | HIGH |
+| **Cross-Platform Builder** | Windows/macOS support for the builder utility | MEDIUM |
+| **aarch64 Support** | ARM64 (Raspberry Pi 5, Apple Silicon) support | MEDIUM |
+
+---
+
+## Appendix Z: Future Features (v2.0+)
 
 Features intentionally deferred from v1.0 to maintain scope:
 
