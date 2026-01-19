@@ -14,7 +14,7 @@ doomsday-os/
 │   └── doomsday/                 # Main Python package
 │       ├── __init__.py
 │       ├── __main__.py           # Entry point
-│       ├── cli/                  # CLI commands (Typer)
+│       ├── cli/                  # CLI commands (Typer + Rich)
 │       │   ├── __init__.py
 │       │   ├── main.py           # Main CLI app
 │       │   ├── init.py
@@ -24,25 +24,6 @@ doomsday-os/
 │       │   ├── ingest.py
 │       │   ├── build.py
 │       │   └── verify.py
-│       ├── tui/                  # TUI interface (Textual)
-│       │   ├── __init__.py
-│       │   ├── app.py            # Main TUI application
-│       │   ├── screens/
-│       │   │   ├── __init__.py
-│       │   │   ├── home.py
-│       │   │   ├── profile.py
-│       │   │   ├── catalog.py
-│       │   │   ├── download.py
-│       │   │   ├── ingest.py
-│       │   │   └── build.py
-│       │   ├── widgets/
-│       │   │   ├── __init__.py
-│       │   │   ├── progress.py
-│       │   │   ├── module_list.py
-│       │   │   └── status_bar.py
-│       │   ├── styles/
-│       │   │   └── app.tcss      # Textual CSS
-│       │   └── bindings.py       # Vim-like keybindings
 │       ├── config/               # Configuration handling
 │       │   ├── __init__.py
 │       │   ├── schema.py         # Pydantic models
@@ -191,8 +172,7 @@ doomsday-os/
 |----------|-------------|----------|
 | 🧪 **Vertical Slice** | Prove the data pipeline first | P0 (IMMEDIATE) |
 | 🏗️ **Infrastructure** | Project setup, CI/CD, tooling | P0 |
-| 🔧 **Builder Core** | Python CLI/TUI foundation | P0 |
-| 🖥️ **Builder TUI** | Textual interface for builder | P0 |
+| 🔧 **Builder CLI** | Python CLI with Rich output | P0 |
 | 📥 **Builder Download** | Download management | P1 |
 | 🧠 **Builder Ingest** | ZIM + embedding pipeline | P1 |
 | 💿 **Builder Image** | ISO/IMG generation | P2 |
@@ -263,7 +243,7 @@ This is a standalone prototype to prove the concept works:
   [project]
   dependencies = [
       "typer[all]>=0.9.0",
-      "textual>=0.47.0",
+      "rich>=13.7.0",
       "httpx>=0.26.0",
       "aiofiles>=23.2.0",
       "blake3>=0.4.0",
@@ -273,39 +253,28 @@ This is a standalone prototype to prove the concept works:
       "libzim>=3.4.0",
       "fastembed>=0.2.0",
       "lancedb>=0.4.0",
-      "rich>=13.7.0",
       "psutil>=5.9.0",
   ]
   ```
 - [ ] **INFRA-006**: Configure uv for dependency management
 
-### 🔧 Builder Core — Project Setup
+### 🔧 Builder CLI — Project Setup
 
-- [ ] **BUILD-001**: Create package structure (`src/doomsday/`)
-- [ ] **BUILD-002**: Implement `__main__.py` entry point
-- [ ] **BUILD-003**: Create Typer CLI app with commands:
-  - `doomsday tui` (default)
-  - `doomsday init`
+- [ ] **CLI-001**: Create package structure (`src/doomsday/`)
+- [ ] **CLI-002**: Implement `__main__.py` entry point
+- [ ] **CLI-003**: Create Typer CLI app with commands:
+  - `doomsday init` (interactive config creation)
   - `doomsday profile`
   - `doomsday catalog`
   - `doomsday download`
   - `doomsday ingest`
   - `doomsday build`
   - `doomsday verify`
-- [ ] **BUILD-004**: Implement Pydantic configuration schema
-- [ ] **BUILD-005**: Create TOML config loader/writer
-- [ ] **BUILD-006**: Set up logging with Rich
-
-### 🖥️ Builder TUI — Foundation
-
-- [ ] **TUI-001**: Create Textual app shell (`tui/app.py`)
-- [ ] **TUI-002**: Design CSS theme (`tui/styles/app.tcss`)
-- [ ] **TUI-003**: Implement vim-like keybinding system
-- [ ] **TUI-004**: Create base screen class with common bindings
-- [ ] **TUI-005**: Implement home/dashboard screen
-- [ ] **TUI-006**: Create reusable status bar widget
-- [ ] **TUI-007**: Create progress bar widget for operations
-- [ ] **TUI-008**: Implement help overlay (triggered by `?`)
+- [ ] **CLI-004**: Implement Pydantic configuration schema
+- [ ] **CLI-005**: Create TOML config loader/writer
+- [ ] **CLI-006**: Set up logging and console output with Rich
+- [ ] **CLI-007**: Create Rich progress bar utilities
+- [ ] **CLI-008**: Create Rich table utilities for catalog display
 
 ---
 
@@ -324,13 +293,8 @@ This is a standalone prototype to prove the concept works:
   - 8-15GB → recommend "ai-standard"
   - 16GB+ → recommend "ai-enhanced"
 - [ ] **PROF-008**: Detect host GPU for builder ingestion acceleration
-
-### 🖥️ Builder TUI — Profile Screen
-
-- [ ] **TUI-PROF-001**: Create profile screen with detected hardware
-- [ ] **TUI-PROF-002**: Add manual override inputs
-- [ ] **TUI-PROF-003**: Show recommended models based on hardware
-- [ ] **TUI-PROF-004**: Save profile to config
+- [ ] **PROF-009**: Display hardware profile with Rich table
+- [ ] **PROF-010**: Show recommended models based on hardware
 
 ### 📚 Knowledge Catalog
 
@@ -347,17 +311,8 @@ This is a standalone prototype to prove the concept works:
 - [ ] **CAT-005**: Add filtering by type (RAG-recommended/Browse-only), size, category
 - [ ] **CAT-006**: Calculate total storage requirements (separate RAG vs browse totals)
 - [ ] **CAT-007**: Estimate vector store size based on RAG selections (~1GB per 10GB ZIM)
-
-### 🖥️ Builder TUI — Catalog Screen
-
-- [ ] **TUI-CAT-001**: Create module selection screen with two columns:
-  - Left: "Browse (Kiwix)" - all modules can be selected
-  - Right: "RAG Ingest" - only RAG-recommended modules, user chooses which to ingest
-- [ ] **TUI-CAT-002**: Implement filterable/searchable list (`/` to search)
-- [ ] **TUI-CAT-003**: Show size, type, and RAG recommendation for each module
-- [ ] **TUI-CAT-004**: Toggle browse selection with `Space`, toggle RAG with `r`
-- [ ] **TUI-CAT-005**: Display running totals: Browse ZIMs, RAG ZIMs, estimated vector store
-- [ ] **TUI-CAT-006**: Navigate with `j/k`, select all with `a`
+- [ ] **CAT-008**: Display catalog with Rich table (filterable)
+- [ ] **CAT-009**: Interactive module selection with Rich prompts
 
 ---
 
@@ -380,15 +335,9 @@ This is a standalone prototype to prove the concept works:
 - [ ] **DL-010**: Add `--resume` flag for continuing
 - [ ] **DL-011**: Add `--verify` flag for integrity checking
 - [ ] **DL-012**: Implement download queue management
-
-### 🖥️ Builder TUI — Download Screen
-
-- [ ] **TUI-DL-001**: Create download screen with queue
-- [ ] **TUI-DL-002**: Show per-file progress bars
-- [ ] **TUI-DL-003**: Display overall progress and ETA
-- [ ] **TUI-DL-004**: Show transfer speeds
-- [ ] **TUI-DL-005**: Allow pause/resume with keybindings
-- [ ] **TUI-DL-006**: Handle errors gracefully with retry option
+- [ ] **DL-013**: Display download progress with Rich progress bars
+- [ ] **DL-014**: Show per-file and overall progress with ETA
+- [ ] **DL-015**: Display transfer speeds and errors inline
 
 ### 📥 Model Downloads
 
@@ -442,15 +391,14 @@ This is a standalone prototype to prove the concept works:
 - [ ] **ING-023**: Add incremental ingestion (skip processed files)
 - [ ] **ING-024**: Implement hybrid search method (vector + BM25 merge)
 
-### 🧠 Ingestion Command & TUI
+### 🧠 Ingestion Command
 
 - [ ] **ING-025**: Implement `doomsday ingest` command
 - [ ] **ING-026**: Add `--incremental` flag for updates
 - [ ] **ING-027**: Add `--skip` flag to skip ingestion entirely
-- [ ] **TUI-ING-001**: Create ingestion screen with pipeline visualization
-- [ ] **TUI-ING-002**: Show per-ZIM progress with time estimates
-- [ ] **TUI-ING-003**: Display chunks/embeddings statistics
-- [ ] **TUI-ING-004**: Warn about long ingestion times for large datasets
+- [ ] **ING-028**: Display ingestion progress with Rich (per-ZIM, chunks, embeddings)
+- [ ] **ING-029**: Show time estimates and statistics
+- [ ] **ING-030**: Warn about long ingestion times for large datasets
 
 ---
 
@@ -706,16 +654,15 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 - [ ] **IMG-010**: Add boot menu (TUI/GUI selection with branding)
 - [ ] **IMG-011**: Create custom boot splash/logo
 
-### 💿 Builder Commands & TUI
+### 💿 Builder Commands
 
 - [ ] **IMG-012**: Implement `doomsday build` command
 - [ ] **IMG-013**: Add compression options (zstd)
 - [ ] **IMG-014**: Generate BLAKE3 checksum file
 - [ ] **IMG-015**: Generate manifest with all hashes
 - [ ] **IMG-016**: Implement `doomsday verify` command
-- [ ] **TUI-IMG-001**: Create build screen with progress
-- [ ] **TUI-IMG-002**: Show component assembly status
-- [ ] **TUI-IMG-003**: Display final image info and path
+- [ ] **IMG-017**: Display build progress with Rich (component assembly status)
+- [ ] **IMG-018**: Show final image info and path
 
 ---
 
@@ -727,7 +674,7 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 - [ ] **TEST-002**: Unit tests for chunking algorithm
 - [ ] **TEST-003**: Integration tests for download manager
 - [ ] **TEST-004**: Integration tests for ingestion pipeline
-- [ ] **TEST-005**: TUI component tests
+- [ ] **TEST-005**: CLI command tests
 
 ### ✅ Runtime Testing
 
@@ -776,11 +723,11 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 | Milestone | Target | Deliverable |
 |-----------|--------|-------------|
 | **M0: Vertical Slice** | ✅ COMPLETED | Prove data pipeline works (ZIM→embed→query→LLM) |
-| **M1: CLI + TUI Foundation** | Week 4 | Working CLI and TUI shell with profile/catalog |
-| **M2: Download MVP** | Week 6 | Can download models and ZIM files with TUI progress |
-| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM via TUI (GPU-accelerated) |
+| **M1: CLI Foundation** | Week 4 | Working CLI with profile/catalog commands |
+| **M2: Download MVP** | Week 6 | Can download models and ZIM files with progress |
+| **M3: Ingestion MVP** | Week 9 | Can generate vector store from ZIM (GPU-accelerated) |
 | **M4: Runtime MVP** | Week 15 | Bootable image with native services (no containers) |
-| **M5: TUI Complete** | Week 17 | Full runtime TUI with vim bindings |
+| **M5: Runtime TUI Complete** | Week 17 | Full runtime TUI with vim bindings |
 | **M6: Web UI Complete** | Week 20 | Full web interface working |
 | **M7: Alpha Release** | Week 25 | End-to-end working system |
 | **M8: Beta Release** | Week 30 | Tested, documented, distributable |
@@ -791,8 +738,7 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 
 | Component | Depends On | Python Package |
 |-----------|------------|----------------|
-| CLI | - | `typer` |
-| TUI | - | `textual` |
+| CLI | - | `typer`, `rich` |
 | Config | - | `pydantic`, `tomli` |
 | Hardware Profiler | - | `psutil` |
 | Download Manager | Config | `httpx`, `aiofiles` |
@@ -805,6 +751,7 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 | Tool Calling | RAG Service | `instructor` or `outlines` |
 | RAG Service | Hybrid Search | `fastapi`, `lancedb`, `fastembed`, `uvicorn` |
 | Kiwix Tools | RAG Service | `httpx` (Kiwix API client), `instructor` |
+| Runtime TUI | RAG Service | `textual` |
 | WebUI | RAG Service | SvelteKit (static), served via FastAPI |
 | Image Builder | All above | `mkosi` (external), `grub` |
 
@@ -859,7 +806,8 @@ The runtime TUI is a Textual app that connects to the RAG API. It's for chat int
 ### Framework Choices
 
 - Python stack for mature ZIM support (official libzim bindings)
-- Textual for TUI (builder + runtime + first-boot init)
+- Typer + Rich for builder CLI (beautiful output without TUI complexity)
+- Textual for runtime TUI only (first-boot init + chat interface)
 - LanceDB for vector storage with built-in Tantivy FTS
 - fastembed for ONNX embeddings (not GGUF)
 - Ollama for LLM inference (GGUF format)

@@ -51,7 +51,7 @@
 │           │                              │                      │
 │           ▼                              ▼                      │
 │  ┌──────────────────────┐      ┌──────────────────────────────┐ │
-│  │ • TUI Interface      │      │ • Immutable/Persistent OS    │ │
+│  │ • CLI Interface      │      │ • Immutable/Persistent OS    │ │
 │  │ • Hardware Profiler  │      │ • Native systemd Services    │ │
 │  │ • Content Selector   │      │ • LLM Inference Engine       │ │
 │  │ • Download Manager   │      │ • RAG Service + Kiwix Tools  │ │
@@ -70,7 +70,7 @@
 
 The builder runs on the user's current machine pre-event. It provides:
 
-1. **TUI Interface** — Rich terminal interface for guided setup (Textual)
+1. **CLI Interface** — Command-line tool with Rich output for progress and status
 2. **Configuration** — Hardware profiling and model selection
 3. **Acquisition** — Downloading models, knowledge bases, and OS components
 4. **Processing** — ZIM extraction, embedding generation, vector store creation
@@ -242,9 +242,9 @@ The runtime uses a **bundled Python interpreter** (`python-build-standalone`) ra
 > **Note:** Cross-platform (Windows/macOS) and aarch64 support deferred to v1.1.
 
 #### REQ-BUILD-002: User Interface
-- **SHALL** provide rich TUI via Textual for guided setup
-- **SHALL** support vim-like keybindings (`j/k` navigation, `/` search, `q` quit)
-- **SHALL** support CLI-only mode for scripting/automation
+- **SHALL** provide CLI with Rich output (progress bars, tables, panels)
+- **SHALL** support interactive prompts for guided setup
+- **SHALL** be fully scriptable with CLI flags (no interactivity required)
 - **SHALL** display real-time progress for long operations
 
 #### REQ-BUILD-003: Hardware Profiler
@@ -341,10 +341,6 @@ timezone = "UTC"
 
 [ai]
 tool_calling = true          # Enable LLM tool calling for Kiwix
-
-[tui]
-vim_bindings = true
-theme = "dark"
 ```
 
 ### 4.3 CLI Interface
@@ -357,8 +353,7 @@ USAGE:
     doomsday [OPTIONS] <COMMAND>
 
 COMMANDS:
-    tui         Launch interactive TUI (default)
-    init        Create a new configuration file
+    init        Create a new configuration file (interactive)
     profile     Detect or configure target hardware
     catalog     List available knowledge modules
     download    Download selected assets
@@ -372,35 +367,31 @@ OPTIONS:
     -v, --verbose          Increase logging verbosity
     -q, --quiet            Suppress non-error output
     -j, --jobs <N>         Parallel job count [default: 4]
-    --no-tui               Run in CLI-only mode (no interactive TUI)
+    -y, --yes              Skip confirmation prompts
     -h, --help             Print help
     -V, --version          Print version
 
 EXAMPLES:
-    doomsday                         # Launch TUI
     doomsday init                    # Create config via prompts
+    doomsday profile --ram 16        # Set target RAM manually
+    doomsday catalog --rag           # Show RAG-recommended modules
     doomsday download --resume       # Download with resume
     doomsday build --output my.iso   # Build image
 ```
 
-### 4.4 TUI Keybindings
+### 4.4 Interactive Prompts
 
-| Key | Action |
-|-----|--------|
-| `j` / `↓` | Move down |
-| `k` / `↑` | Move up |
-| `h` / `←` | Go back / collapse |
-| `l` / `→` | Enter / expand |
-| `g` / `Home` | Go to top |
-| `G` / `End` | Go to bottom |
-| `/` | Search |
-| `n` | Next search result |
-| `N` | Previous search result |
-| `Space` | Toggle selection |
-| `Enter` | Confirm / activate |
-| `q` | Quit / back |
-| `?` | Help |
-| `Ctrl+C` | Force quit |
+The CLI uses Rich prompts for interactive mode:
+
+| Prompt Type | Use Case |
+|-------------|----------|
+| **Confirm** | Yes/no decisions (overwrite file, start download) |
+| **Select** | Choose from list (model selection, hardware profile) |
+| **Multi-select** | Toggle multiple items (knowledge modules) |
+| **Input** | Free-form text (output path, custom values) |
+| **Progress** | Long operations (download, ingestion, build) |
+
+All prompts can be bypassed with CLI flags for scripted/automated builds.
 
 ---
 
