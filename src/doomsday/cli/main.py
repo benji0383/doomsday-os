@@ -70,15 +70,23 @@ def init(
     - LLM model based on hardware
     - Knowledge bases (ZIM files) to include
     """
-    console.print(
-        Panel(
-            "[bold yellow]⚠️ Not yet implemented[/bold yellow]\n\n"
-            "The interactive configuration wizard is coming soon.\n"
-            "For now, create a [cyan]doomsday.toml[/cyan] file manually.",
-            title="[bold]doomsday init[/bold]",
-            border_style="yellow",
-        )
-    )
+    from pathlib import Path
+    from doomsday.cli.init import run_init_wizard
+    
+    output_path = Path(output)
+    
+    # Check if file already exists
+    if output_path.exists():
+        from rich.prompt import Confirm
+        if not Confirm.ask(
+            f"[yellow]File {output} already exists. Overwrite?[/yellow]",
+            default=False,
+            console=console,
+        ):
+            console.print("[dim]Cancelled.[/dim]")
+            raise typer.Exit()
+    
+    run_init_wizard(output_path)
 
 
 @app.command()

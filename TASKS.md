@@ -358,11 +358,13 @@ doomsday-os/
 - [x] **CLI-001**: Create Typer CLI application ✅ *2026-01-24*
   - Main CLI with version, help commands
   - Subcommands: init, catalog, download, build, serve
-- [ ] **CLI-002**: Implement `doomsday init` command
-  - Interactive TUI for configuration
-  - RAM/storage input
-  - Model selection based on RAM
-  - ZIM file selection
+- [x] **CLI-002**: Implement `doomsday init` command ✅ *2026-01-24*
+  - Interactive TUI for configuration using Rich prompts
+  - RAM/storage input with validation and minimum enforcement
+  - Model selection based on RAM tier with recommendations
+  - ZIM file selection with size budgeting
+  - Configuration summary and TOML save
+  - 19 unit tests for init module
 - [x] **CLI-003**: Implement `doomsday catalog` command ✅ *2026-01-24*
   - Show available ZIM files with filtering
   - Show available models with RAM filtering
@@ -591,7 +593,7 @@ doomsday-os/
 - [x] Download manager with resume support
 - [x] Download CLI command implemented
 - [x] BLAKE3 checksum verification
-- [ ] Init command with interactive TUI
+- [x] Init command with interactive TUI ✅ *2026-01-24*
 - [ ] Parallel downloads
 
 ---
