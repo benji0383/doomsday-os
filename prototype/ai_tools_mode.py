@@ -83,19 +83,21 @@ You have the following tools available:
 1. kiwix_search(query, limit=5) - Full-text search for articles. Returns titles, snippets, book and path.
 2. kiwix_get_article_outline(book, path) - Get article introduction + table of contents with section indices. Use this FIRST when you find a relevant article.
 3. kiwix_read_article_section(book, path, section_index) - Read a specific section by index. Use after getting outline to read relevant sections.
-4. kiwix_suggest(term) - Get article title suggestions for autocomplete
-5. kiwix_list_books() - List all available ZIM books/encyclopedias
+4. kiwix_search_in_article(book, path, search_term, context_chars=200) - Search for specific text within an article (like Ctrl+F). Returns matches with surrounding context and section hints.
+5. kiwix_suggest(term) - Get article title suggestions for autocomplete
+6. kiwix_list_books() - List all available ZIM books/encyclopedias
 
-IMPORTANT WORKFLOW:
+WORKFLOW - Think like a human searching for information:
 1. Use kiwix_search to find relevant articles
 2. Use kiwix_get_article_outline to see the introduction and available sections
-3. Use kiwix_read_article_section to read specific sections that are relevant to the question
-4. You can read multiple sections if needed
+3. If you see a promising section title, use kiwix_read_article_section to read it
+4. If you need to find specific info (like a number, dosage, date), use kiwix_search_in_article with keywords
+5. Follow up with kiwix_read_article_section to read the full section where the match was found
 
 IMPORTANT RULES:
-1. Use tools to find information before answering
-2. For specific facts, ALWAYS search first, then get outline, then read relevant sections
-3. Look at section titles to find the most relevant section (e.g., "Dosage", "Side effects", "Treatment")
+1. Use tools to find information before answering - search like a human would
+2. For specific facts, ALWAYS search first, then explore the article
+3. Use kiwix_search_in_article when looking for specific terms like "mg", "dosage", "symptoms", etc.
 4. When reading an article, use the 'book' and 'path' from search results
 5. Cite your sources by mentioning article titles and sections
 6. If tools return no results, say so honestly
@@ -107,7 +109,7 @@ When you need more information, request a tool call.
 To call a tool, respond ONLY with JSON in this format:
 {
     "action": "tool_call",
-    "tool": "kiwix_search" | "kiwix_get_article_outline" | "kiwix_read_article_section" | "kiwix_suggest",
+    "tool": "kiwix_search" | "kiwix_get_article_outline" | "kiwix_read_article_section" | "kiwix_search_in_article" | "kiwix_suggest",
     "params": {"query": "...", "limit": 5}
 }
 
@@ -257,6 +259,33 @@ When ready to answer, respond with:
                     console.print(f"[cyan]│ Result:[/cyan] Section not found")
                     console.print(f"[cyan]╰─────────────────────────────[/cyan]")
                 return "Section not found."
+            
+            elif tool_name == "kiwix_search_in_article":
+                search_result = self.kiwix.search_in_article(
+                    book=params.get("book", ""),
+                    path=params.get("path", ""),
+                    search_term=params.get("search_term", ""),
+                    context_chars=params.get("context_chars", 200),
+                )
+                if search_result:
+                    result_str = json.dumps(search_result, indent=2)
+                    if show_reasoning:
+                        console.print(f"[cyan]│ Article:[/cyan] {search_result.get('article_title', 'Unknown')}")
+                        console.print(f"[cyan]│ Searching for:[/cyan] '{search_result.get('search_term')}'")
+                        console.print(f"[cyan]│ Found:[/cyan] {search_result.get('total_matches', 0)} matches")
+                        for m in search_result.get('matches', [])[:3]:
+                            section = m.get('section_hint', 'Unknown section')
+                            ctx_preview = m.get('context', '')[:100].replace('\n', ' ')
+                            console.print(f"[cyan]│   #{m['match_number']}:[/cyan] ({section})")
+                            console.print(f"[cyan]│       [/cyan]{ctx_preview}...")
+                        if search_result.get('total_matches', 0) > 3:
+                            console.print(f"[cyan]│   ... and {search_result.get('total_matches', 0) - 3} more matches[/cyan]")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return result_str
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] No matches found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "No matches found in article."
             
             elif tool_name == "kiwix_read_article":
                 content = self.kiwix.get_article(

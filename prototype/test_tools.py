@@ -245,6 +245,39 @@ def test_suggest(client: KiwixClient, term: str, book: str = None) -> list:
     return suggestions
 
 
+def test_search_in_article(client: KiwixClient, book: str, path: str, search_term: str) -> dict:
+    """Test searching for text within an article (like Ctrl+F)."""
+    console.print(f"\n[bold cyan]═══ Test 6: Search in Article for '{search_term}' ═══[/bold cyan]")
+    console.print(f"[dim]Book: {book}[/dim]")
+    console.print(f"[dim]Path: {path}[/dim]")
+    
+    result = client.search_in_article(book=book, path=path, search_term=search_term, context_chars=200)
+    
+    if not result:
+        console.print("[yellow]⚠ Article not found[/yellow]")
+        return {}
+    
+    console.print(f"[green]✓ Article: {result.get('article_title', 'Unknown')}[/green]")
+    console.print(f"[green]✓ Found: {result.get('total_matches', 0)} matches for '{search_term}'[/green]")
+    
+    matches = result.get('matches', [])
+    if matches:
+        console.print(f"\n[bold]Match Results ({len(matches)} shown):[/bold]")
+        for m in matches:
+            section = m.get('section_hint', 'Unknown section')
+            console.print(f"\n  [cyan]Match #{m['match_number']}[/cyan] - [dim]{section}[/dim]")
+            # Show context with highlighting preserved
+            context = m.get('context', '')
+            console.print(Panel(context, title=f"Context", border_style="dim"))
+    else:
+        console.print("[yellow]No matches found in article[/yellow]")
+    
+    if result.get('hint'):
+        console.print(f"\n[dim]Hint: {result.get('hint')}[/dim]")
+    
+    return result
+
+
 def main():
     """Run all tests."""
     console.print(Panel.fit(
@@ -344,6 +377,15 @@ def main():
                 # Also test legacy method for comparison
                 console.print("\n[dim]--- Legacy method comparison ---[/dim]")
                 test_read_article(client, article_book, article_path)
+                
+                # Test NEW: Search within article (like Ctrl+F)
+                console.print("\n[dim]--- NEW: Search in article (Ctrl+F style) ---[/dim]")
+                # Try searching for relevant terms
+                search_terms = ["mg", "dose", "dosage", "adult", "maximum"]
+                for term in search_terms:
+                    result = test_search_in_article(client, article_book, article_path, term)
+                    if result and result.get('total_matches', 0) > 0:
+                        break  # Found matches, no need to try more terms
         
         # Test 5: Suggestions
         suggest_term = test_query.split()[0] if " " in test_query else test_query
@@ -373,19 +415,22 @@ def main():
         
         # Final summary
         console.print("\n" + "═" * 60)
-        console.print("[bold]NEW TOOL WORKFLOW:[/bold]")
-        console.print("┌─────────────────────────────────────────────────────────┐")
-        console.print("│ 1. kiwix_search(query) → Find relevant articles         │")
-        console.print("│ 2. kiwix_get_article_outline(book, path)                │")
-        console.print("│    → Get intro + section index (no truncation!)         │")
-        console.print("│ 3. kiwix_read_article_section(book, path, index)        │")
-        console.print("│    → Read specific section fully (no truncation!)       │")
-        console.print("│                                                         │")
-        console.print("│ The LLM can now:                                        │")
-        console.print("│ • See all section titles to find 'Dosage', 'Uses', etc. │")
-        console.print("│ • Read only the sections it needs                       │")
-        console.print("│ • Get FULL content without truncation                   │")
-        console.print("└─────────────────────────────────────────────────────────┘")
+        console.print("[bold]TOOL WORKFLOW (think like a human):[/bold]")
+        console.print("┌───────────────────────────────────────────────────────────────┐")
+        console.print("│ 1. kiwix_search(query) → Find relevant articles              │")
+        console.print("│ 2. kiwix_get_article_outline(book, path)                     │")
+        console.print("│    → Get intro + section index (no truncation!)              │")
+        console.print("│ 3. kiwix_read_article_section(book, path, index)             │")
+        console.print("│    → Read specific section fully (no truncation!)            │")
+        console.print("│ 4. kiwix_search_in_article(book, path, term)                 │")
+        console.print("│    → Find specific text like Ctrl+F (shows context!)         │")
+        console.print("│                                                              │")
+        console.print("│ The LLM can now reason like a human:                         │")
+        console.print("│ • Browse section titles to find relevant info                │")
+        console.print("│ • Use Ctrl+F style search for specific terms (mg, dose...)   │")
+        console.print("│ • Read full sections with NO truncation                      │")
+        console.print("│ • Follow section hints from search matches                   │")
+        console.print("└───────────────────────────────────────────────────────────────┘")
         
         return 0
         

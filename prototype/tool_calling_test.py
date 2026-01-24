@@ -29,7 +29,7 @@ from rich.syntax import Syntax
 console = Console()
 
 # Configuration
-DEFAULT_MODEL = "qwen3:0.6b"  # Models with good tool calling: mistral, llama3.2
+DEFAULT_MODEL = "qwen3:1.7b"  # Models with good tool calling: mistral, llama3.2
 KIWIX_URL = "http://localhost:8080"
 
 
@@ -43,6 +43,7 @@ class ToolName(str, Enum):
     READ_ARTICLE = "kiwix_read_article"
     GET_ARTICLE_OUTLINE = "kiwix_get_article_outline"
     READ_ARTICLE_SECTION = "kiwix_read_article_section"
+    SEARCH_IN_ARTICLE = "kiwix_search_in_article"
     SUGGEST = "kiwix_suggest"
     NO_TOOL = "no_tool_needed"
 
@@ -70,6 +71,14 @@ class KiwixReadArticleSectionParams(BaseModel):
     book: str = Field(description="The book/ZIM identifier")
     path: str = Field(description="The article path within the ZIM")
     section_index: int = Field(description="The section index to read (0 for intro, 1+ for sections)")
+
+
+class KiwixSearchInArticleParams(BaseModel):
+    """Parameters for kiwix_search_in_article tool."""
+    book: str = Field(description="The book/ZIM identifier")
+    path: str = Field(description="The article path within the ZIM")
+    search_term: str = Field(description="The text to search for within the article (like Ctrl+F)")
+    context_chars: int = Field(default=200, ge=50, le=500, description="Characters of context around each match")
 
 
 class KiwixSuggestParams(BaseModel):
@@ -483,6 +492,118 @@ class KiwixClient:
             "content": content,
             "char_count": len(content),
             "next_section": next_section
+        }
+    
+    def search_in_article(self, book: str, path: str, search_term: str, context_chars: int = 200) -> Optional[dict]:
+        """
+        Search for text within an article and return matches with surrounding context.
+        Like Ctrl+F - helps the LLM find specific information within a large article.
+        
+        Args:
+            book: Book identifier
+            path: Article path
+            search_term: Text to search for (case-insensitive)
+            context_chars: Characters of context around each match
+            
+        Returns:
+            {
+                "article_title": "Article Name",
+                "search_term": "dosage",
+                "matches": [
+                    {
+                        "match_number": 1,
+                        "context": "...text before MATCH text after...",
+                        "section_hint": "Found near: Section Name" or null
+                    },
+                    ...
+                ],
+                "total_matches": 5,
+                "hint": "Use kiwix_read_article_section to read the full section"
+            }
+        """
+        import re
+        
+        # Fetch and parse article
+        cache_key = f"{book}:{path}"
+        
+        if hasattr(self, '_article_cache') and cache_key in self._article_cache:
+            parsed = self._article_cache[cache_key]
+        else:
+            html = self._fetch_article_html(book, path)
+            if not html:
+                return None
+            parsed = self._parse_article_sections(html)
+            if not hasattr(self, '_article_cache'):
+                self._article_cache = {}
+            self._article_cache[cache_key] = parsed
+        
+        # Get full text with section markers for context
+        full_sections = parsed.get("_full_sections", [])
+        
+        # Build a combined text with section info
+        combined_parts = []
+        section_positions = []  # Track (start_pos, section_info) for each section
+        
+        current_pos = 0
+        for section in full_sections:
+            section_text = "\n".join(section["content"])
+            section_positions.append({
+                "start": current_pos,
+                "end": current_pos + len(section_text),
+                "index": section["index"],
+                "title": section["title"]
+            })
+            combined_parts.append(section_text)
+            current_pos += len(section_text) + 1  # +1 for the join newline
+        
+        combined_text = "\n".join(combined_parts)
+        
+        # Find all matches (case-insensitive)
+        matches = []
+        pattern = re.compile(re.escape(search_term), re.IGNORECASE)
+        
+        for match in pattern.finditer(combined_text):
+            match_start = match.start()
+            match_end = match.end()
+            
+            # Calculate context window
+            ctx_start = max(0, match_start - context_chars)
+            ctx_end = min(len(combined_text), match_end + context_chars)
+            
+            # Extract context and highlight match
+            before = combined_text[ctx_start:match_start]
+            matched_text = combined_text[match_start:match_end]
+            after = combined_text[match_end:ctx_end]
+            
+            # Add ellipsis if truncated
+            if ctx_start > 0:
+                before = "..." + before.lstrip()
+            if ctx_end < len(combined_text):
+                after = after.rstrip() + "..."
+            
+            # Find which section this match is in
+            section_hint = None
+            for sp in section_positions:
+                if sp["start"] <= match_start < sp["end"]:
+                    section_hint = f"Section {sp['index']}: {sp['title']}"
+                    break
+            
+            matches.append({
+                "match_number": len(matches) + 1,
+                "context": f"{before}**{matched_text}**{after}",
+                "section_hint": section_hint
+            })
+            
+            # Limit to 10 matches to avoid overwhelming
+            if len(matches) >= 10:
+                break
+        
+        return {
+            "article_title": parsed.get("title", "Unknown"),
+            "search_term": search_term,
+            "matches": matches,
+            "total_matches": len(list(pattern.finditer(combined_text))),
+            "hint": "Use kiwix_read_article_section(book, path, section_index) to read the full section containing a match"
         }
     
     def get_article(self, book: str, path: str) -> Optional[str]:
