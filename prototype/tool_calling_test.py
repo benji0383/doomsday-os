@@ -29,7 +29,7 @@ from rich.syntax import Syntax
 console = Console()
 
 # Configuration
-DEFAULT_MODEL = "mistral:7b"  # Models with good tool calling: mistral, llama3.2
+DEFAULT_MODEL = "qwen3:1.7b"  # Models with good tool calling: mistral, llama3.2
 KIWIX_URL = "http://localhost:8080"
 
 
@@ -600,6 +600,7 @@ def interactive_mode():
 
 def main():
     import argparse
+    global DEFAULT_MODEL, KIWIX_URL
     
     parser = argparse.ArgumentParser(description="Tool Calling Test (VS-014)")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Ollama model name")
@@ -608,8 +609,6 @@ def main():
     parser.add_argument("--query", help="Single query to process")
     
     args = parser.parse_args()
-    
-    global DEFAULT_MODEL, KIWIX_URL
     DEFAULT_MODEL = args.model
     KIWIX_URL = args.kiwix_url
     
