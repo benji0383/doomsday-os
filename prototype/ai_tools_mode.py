@@ -151,10 +151,15 @@ When ready to answer, respond with:
             "answer": content,
         }
     
-    def _execute_tool(self, tool_name: str, params: dict) -> str:
+    def _execute_tool(self, tool_name: str, params: dict, show_reasoning: bool = True) -> str:
         """Execute a tool and return the result as string."""
-        console.print(f"[cyan]→ Calling tool:[/cyan] {tool_name}")
-        console.print(f"[dim]  Params: {params}[/dim]")
+        if show_reasoning:
+            console.print(f"\n[cyan]╭─ Tool Call ─────────────────[/cyan]")
+            console.print(f"[cyan]│ Tool:[/cyan] {tool_name}")
+            console.print(f"[cyan]│ Params:[/cyan] {json.dumps(params, indent=2).replace(chr(10), chr(10) + '  ')}")
+        else:
+            console.print(f"[cyan]→ Calling tool:[/cyan] {tool_name}")
+            console.print(f"[dim]  Params: {params}[/dim]")
         
         try:
             if tool_name == "kiwix_search":
@@ -163,7 +168,20 @@ When ready to answer, respond with:
                     limit=params.get("limit", 5),
                 )
                 if results:
-                    return json.dumps(results, indent=2)
+                    result_str = json.dumps(results, indent=2)
+                    if show_reasoning:
+                        # Show titles found
+                        titles = [r.get('title', 'Unknown') for r in results]
+                        console.print(f"[cyan]│ Found:[/cyan] {len(titles)} articles")
+                        for i, title in enumerate(titles[:3], 1):
+                            console.print(f"[cyan]│   {i}.[/cyan] {title}")
+                        if len(titles) > 3:
+                            console.print(f"[cyan]│   ...[/cyan] and {len(titles) - 3} more")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return result_str
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] No articles found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
                 return "No results found."
             
             elif tool_name == "kiwix_read_article":
@@ -171,19 +189,45 @@ When ready to answer, respond with:
                     book=params.get("book", ""),
                     path=params.get("path", ""),
                 )
-                return content or "Article not found."
+                if content:
+                    if show_reasoning:
+                        console.print(f"[cyan]│ Content:[/cyan] {len(content)} chars")
+                        preview = content[:150].replace('\n', ' ')
+                        console.print(f"[cyan]│ Preview:[/cyan] {preview}...")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return content
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] Article not found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "Article not found."
             
             elif tool_name == "kiwix_suggest":
                 suggestions = self.kiwix.suggest(
                     term=params.get("term", ""),
                 )
-                return json.dumps(suggestions) if suggestions else "No suggestions."
+                if suggestions:
+                    if show_reasoning:
+                        console.print(f"[cyan]│ Found:[/cyan] {len(suggestions)} suggestions")
+                        for i, s in enumerate(suggestions[:3], 1):
+                            console.print(f"[cyan]│   {i}.[/cyan] {s}")
+                        if len(suggestions) > 3:
+                            console.print(f"[cyan]│   ...[/cyan] and {len(suggestions) - 3} more")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return json.dumps(suggestions)
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] No suggestions")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "No suggestions."
             
             else:
                 return f"Unknown tool: {tool_name}"
                 
         except Exception as e:
-            return f"Tool error: {str(e)}"
+            error_msg = f"Tool error: {str(e)}"
+            if show_reasoning:
+                console.print(f"[cyan]│ [red]Error:[/red] {str(e)}")
+                console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+            return error_msg
     
     def query(self, question: str, show_reasoning: bool = True) -> str:
         """
@@ -213,16 +257,16 @@ When ready to answer, respond with:
             iterations += 1
             
             if show_reasoning:
-                console.print(f"[dim]── Iteration {iterations} ──[/dim]")
+                console.print(f"\n[bold blue]╭─ Iteration {iterations} {'─' * 50}[/bold blue]")
+                console.print(f"[blue]│[/blue] [dim]Model is thinking...[/dim]")
             else:
                 console.print(f"[dim]→ Iteration {iterations}...[/dim]")
             
             # Get LLM response (streaming)
-            if show_reasoning:
-                console.print("[dim]→ Thinking...[/dim]")
-            
             import sys
             content = ""
+            displayed_content = ""
+            
             for chunk in ollama.chat(
                 model=self.model,
                 messages=messages,
@@ -231,9 +275,14 @@ When ready to answer, respond with:
             ):
                 chunk_content = chunk["message"]["content"]
                 content += chunk_content
+                
                 if show_reasoning:
-                    sys.stdout.write(chunk_content)
-                    sys.stdout.flush()
+                    # Display JSON in a readable way
+                    displayed_content += chunk_content
+                    # Only show non-whitespace chunks
+                    if chunk_content.strip():
+                        sys.stdout.write(chunk_content)
+                        sys.stdout.flush()
             
             if show_reasoning:
                 sys.stdout.write("\n")
@@ -254,11 +303,11 @@ When ready to answer, respond with:
                 action = "tool_call"  # Normalize to tool_call
                 
                 # Execute tool
-                tool_result = self._execute_tool(tool_name, params)
+                tool_result = self._execute_tool(tool_name, params, show_reasoning=show_reasoning)
                 tools_used.append(tool_name)
                 
-                # Show result preview
-                if show_reasoning:
+                # Show result preview if not in reasoning mode
+                if not show_reasoning:
                     preview = tool_result[:200] + "..." if len(tool_result) > 200 else tool_result
                     console.print(f"[dim]  Result: {preview}[/dim]")
                 
@@ -269,10 +318,17 @@ When ready to answer, respond with:
                     "content": f"Tool result:\n{tool_result}\n\nContinue answering the original question, or call another tool if needed.",
                 })
                 
+                if show_reasoning:
+                    console.print(f"[blue]╰{'─' * 60}[/blue]")
+                
             elif action == "final_answer":
                 answer = action_data.get("answer", content)
                 
                 elapsed = time.time() - total_start
+                
+                if show_reasoning:
+                    console.print(f"[blue]│[/blue] [green]✓ Final answer ready[/green]")
+                    console.print(f"[blue]╰{'─' * 60}[/blue]")
                 
                 # Show answer
                 console.print("\n[bold green]Answer:[/bold green]")
@@ -291,7 +347,11 @@ When ready to answer, respond with:
             
             else:
                 # Unknown action, treat as final answer
-                console.print(f"[yellow]Unknown action: {action}, treating as answer[/yellow]")
+                if show_reasoning:
+                    console.print(f"[blue]│[/blue] [yellow]Unknown action: {action}, treating as answer[/yellow]")
+                    console.print(f"[blue]╰{'─' * 60}[/blue]")
+                else:
+                    console.print(f"[yellow]Unknown action: {action}, treating as answer[/yellow]")
                 return content
         
         # Max iterations reached
@@ -355,7 +415,7 @@ When ready to answer, respond with:
         console.print("\n[bold green]2. Tool-Assisted (AI Tools Mode)[/bold green]")
         console.print(f"[dim]→ Starting agentic tool loop...[/dim]")
         start = time.time()
-        tools_answer = self.query(question, show_reasoning=False)
+        tools_answer = self.query(question, show_reasoning=True)  # Changed to True for better visibility
         tools_time = time.time() - start
         
         # Summary
