@@ -376,17 +376,32 @@ doomsday-os/
 
 ### 📥 Download Manager
 
-- [ ] **DL-001**: Create async httpx download client
-- [ ] **DL-002**: Implement HTTP Range request support (resume)
-- [ ] **DL-003**: Implement download state persistence
+- [x] **DL-001**: Create async httpx download client ✅ *2026-01-24*
+  - `DownloadClient` class with async context manager
+  - Configurable chunk size, timeout, retries
+  - Connection pooling via httpx.Limits
+- [x] **DL-002**: Implement HTTP Range request support (resume) ✅ *2026-01-24*
+  - Automatic resume from partial downloads
+  - Server capability detection via Accept-Ranges header
+  - Handles 206 Partial Content responses
+- [x] **DL-003**: Implement download state persistence ✅ *2026-01-24*
+  - `DownloadState` dataclass with JSON serialization
+  - State files saved alongside partial downloads
+  - Tracks URL, progress, timestamps, errors
 - [ ] **DL-004**: Implement BLAKE3 checksum verification
-- [ ] **DL-005**: Create Rich progress bar integration
+- [x] **DL-005**: Create Rich progress bar integration ✅ *2026-01-24*
+  - `DownloadProgress` class for real-time progress
+  - Shows filename, progress bar, size, speed, ETA
+  - `DownloadSummary` for multi-file status display
 - [ ] **DL-006**: Implement parallel downloads with semaphore
-- [ ] **DL-007**: Implement `doomsday download` command
-  - Download ZIM files
-  - Download Ollama model
+- [x] **DL-007**: Implement `doomsday download` command ✅ *2026-01-24*
+  - Download ZIM files from config
   - Resume interrupted downloads
-  - Verify checksums
+  - Progress display with Rich
+  - Options: --force, --zim-only, --model-only
+- [x] **DL-008**: Write download module tests ✅ *2026-01-24*
+  - 22 unit tests for DownloadClient, DownloadState, DownloadResult
+  - Tests for progress display components
 
 ### 📥 Catalog Management
 
@@ -566,8 +581,11 @@ doomsday-os/
 - [x] Catalog command with rich tables
 - [x] Catalog schema (Pydantic models)
 - [x] Default catalog.toml with ZIMs and models
-- [ ] Download manager with resume support
+- [x] Download manager with resume support
+- [x] Download CLI command implemented
 - [ ] Init command with interactive TUI
+- [ ] BLAKE3 checksum verification
+- [ ] Parallel downloads
 
 ---
 
