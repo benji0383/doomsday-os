@@ -1,11 +1,124 @@
-.piemme
+# =============================================================================
+# Doomsday OS .gitignore
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Python
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+.env
+
+# Type checkers
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# -----------------------------------------------------------------------------
+# Project-specific
+# -----------------------------------------------------------------------------
+
+# Prototype (development reference)
 prototype/.venv
 prototype/doomsday_vectors
 prototype/*.zim
 prototype/__pycache__
 prototype/kiwix/
-/doomsday_vectors
+prototype/llama.cpp
+prototype/ollama
 
+# Large model files
 *.gguf
-/prototype/llama.cpp
-/prototype/ollama
+
+# Vector databases (generated at build time)
+/doomsday_vectors
+doomsday_vectors/
+*.lance/
+
+# ZIM files (downloaded separately)
+*.zim
+
+# Build outputs
+/output/
+*.iso
+*.img
+
+# Configuration with secrets
+doomsday.local.toml
+
+# Download cache
+.download_cache/
+.cache/
+
+# -----------------------------------------------------------------------------
+# IDE & Editor
+# -----------------------------------------------------------------------------
+.piemme
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# -----------------------------------------------------------------------------
+# Node.js (for web UI)
+# -----------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# SvelteKit
+webui/.svelte-kit/
+webui/build/
+
+# -----------------------------------------------------------------------------
+# OS
+# -----------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# -----------------------------------------------------------------------------
+# Misc
+# -----------------------------------------------------------------------------
+*.log
+*.bak
+*.tmp
+*.temp

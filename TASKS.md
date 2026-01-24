@@ -145,7 +145,7 @@ doomsday-os/
 
 ### 🏗️ Infrastructure Setup
 
-- [ ] **INFRA-001**: Initialize project with pyproject.toml
+- [x] **INFRA-001**: Initialize project with pyproject.toml ✅ *2026-01-24*
   ```toml
   [project]
   name = "doomsday"
@@ -163,22 +163,22 @@ doomsday-os/
       "aiosqlite>=0.19.0",
   ]
   ```
-- [ ] **INFRA-002**: Create package structure (`src/doomsday/`)
-- [ ] **INFRA-003**: Set up `__main__.py` entry point
+- [x] **INFRA-002**: Create package structure (`src/doomsday/`) ✅ *2026-01-24*
+- [x] **INFRA-003**: Set up `__main__.py` entry point ✅ *2026-01-24*
 - [ ] **INFRA-004**: Configure uv for dependency management
-- [ ] **INFRA-005**: Create comprehensive .gitignore
+- [x] **INFRA-005**: Create comprehensive .gitignore ✅ *2026-01-24*
 - [ ] **INFRA-006**: Set up basic CI with GitHub Actions
 
 ### 🔧 Tool Framework
 
-- [ ] **TOOL-001**: Define `ToolContext` class
+- [x] **TOOL-001**: Define `ToolContext` class ✅ *2026-01-24*
   ```python
   @dataclass
   class ToolContext:
       kiwix: KiwixClient
       config: ToolConfig
   ```
-- [ ] **TOOL-002**: Define `ToolResult` class
+- [x] **TOOL-002**: Define `ToolResult` class ✅ *2026-01-24*
   ```python
   @dataclass
   class ToolResult:
@@ -187,10 +187,10 @@ doomsday-os/
       summary: str
       error: str | None = None
   ```
-- [ ] **TOOL-003**: Create `Tool` base protocol
-- [ ] **TOOL-004**: Implement tool manifest JSON schema
-- [ ] **TOOL-005**: Create `ToolRegistry` for tool discovery
-- [ ] **TOOL-006**: Implement dynamic tool loading from directories
+- [x] **TOOL-003**: Create `Tool` base protocol ✅ *2026-01-24*
+- [x] **TOOL-004**: Implement tool manifest JSON schema ✅ *2026-01-24*
+- [x] **TOOL-005**: Create `ToolRegistry` for tool discovery ✅ *2026-01-24*
+- [x] **TOOL-006**: Implement dynamic tool loading from directories ✅ *2026-01-24*
 
 ### 🔧 Built-in Tools
 
@@ -211,7 +211,7 @@ doomsday-os/
 
 ### 🤖 Agent Base Classes
 
-- [ ] **AGENT-001**: Define `Conversation` model
+- [x] **AGENT-001**: Define `Conversation` model ✅ *2026-01-24*
   ```python
   @dataclass
   class Conversation:
@@ -221,7 +221,7 @@ doomsday-os/
       created_at: datetime
       updated_at: datetime
   ```
-- [ ] **AGENT-002**: Define `Message` model
+- [x] **AGENT-002**: Define `Message` model ✅ *2026-01-24*
   ```python
   @dataclass
   class Message:
@@ -231,7 +231,7 @@ doomsday-os/
       tool_result: str | None = None
       citations: list[Citation] = field(default_factory=list)
   ```
-- [ ] **AGENT-003**: Create `BaseAgent` abstract class
+- [x] **AGENT-003**: Create `BaseAgent` abstract class ✅ *2026-01-24*
   ```python
   class BaseAgent(ABC):
       id: str
@@ -244,9 +244,9 @@ doomsday-os/
           ...
   ```
 - [ ] **AGENT-004**: Create `SimpleAgent` for YAML-defined agents
-- [ ] **AGENT-005**: Create agent manifest YAML schema
-- [ ] **AGENT-006**: Implement `AgentRegistry` for agent discovery
-- [ ] **AGENT-007**: Implement agent loading from YAML
+- [x] **AGENT-005**: Create agent manifest YAML schema ✅ *2026-01-24*
+- [x] **AGENT-006**: Implement `AgentRegistry` for agent discovery ✅ *2026-01-24*
+- [x] **AGENT-007**: Implement agent loading from YAML ✅ *2026-01-24*
 - [ ] **AGENT-008**: Implement agent loading from Python modules
 
 ### 🤖 Built-in Agents
