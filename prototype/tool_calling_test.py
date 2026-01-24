@@ -29,7 +29,7 @@ from rich.syntax import Syntax
 console = Console()
 
 # Configuration
-DEFAULT_MODEL = "qwen3:1.7b"  # Models with good tool calling: mistral, llama3.2
+DEFAULT_MODEL = "qwen3:0.6b"  # Models with good tool calling: mistral, llama3.2
 KIWIX_URL = "http://localhost:8080"
 
 

@@ -214,15 +214,30 @@ When ready to answer, respond with:
             
             if show_reasoning:
                 console.print(f"[dim]── Iteration {iterations} ──[/dim]")
+            else:
+                console.print(f"[dim]→ Iteration {iterations}...[/dim]")
             
-            # Get LLM response
-            response = ollama.chat(
+            # Get LLM response (streaming)
+            if show_reasoning:
+                console.print("[dim]→ Thinking...[/dim]")
+            
+            import sys
+            content = ""
+            for chunk in ollama.chat(
                 model=self.model,
                 messages=messages,
                 format="json",
-            )
+                stream=True,
+            ):
+                chunk_content = chunk["message"]["content"]
+                content += chunk_content
+                if show_reasoning:
+                    sys.stdout.write(chunk_content)
+                    sys.stdout.flush()
             
-            content = response["message"]["content"]
+            if show_reasoning:
+                sys.stdout.write("\n")
+                sys.stdout.flush()
             
             # Parse the action
             action_data = self._parse_llm_response(content)
@@ -282,12 +297,15 @@ When ready to answer, respond with:
             "content": "Please provide your final answer now based on the information gathered.",
         })
         
-        response = ollama.chat(
+        content = ""
+        for chunk in ollama.chat(
             model=self.model,
             messages=messages,
-        )
+            stream=True,
+        ):
+            content += chunk["message"]["content"]
         
-        return response["message"]["content"]
+        return content
     
     def compare_with_direct(self, question: str):
         """Compare tool-assisted answer with direct LLM answer."""
@@ -300,13 +318,25 @@ When ready to answer, respond with:
         
         # Direct answer (no tools)
         console.print("\n[bold yellow]1. Direct LLM (No Tools)[/bold yellow]")
+        console.print(f"[dim]→ Calling {self.model}...[/dim]")
         start = time.time()
-        direct_response = ollama.chat(
+        
+        import sys
+        direct_answer = ""
+        for chunk in ollama.chat(
             model=self.model,
             messages=[{"role": "user", "content": question}],
-        )
+            stream=True,
+        ):
+            chunk_content = chunk["message"]["content"]
+            direct_answer += chunk_content
+            sys.stdout.write(chunk_content)
+            sys.stdout.flush()
+        
+        sys.stdout.write("\n")
+        sys.stdout.flush()
         direct_time = time.time() - start
-        direct_answer = direct_response["message"]["content"]
+        console.print(f"[dim]✓ Response received[/dim]")
         
         console.print(Panel(
             direct_answer[:500] + "..." if len(direct_answer) > 500 else direct_answer,
@@ -317,6 +347,7 @@ When ready to answer, respond with:
         
         # Tool-assisted answer
         console.print("\n[bold green]2. Tool-Assisted (AI Tools Mode)[/bold green]")
+        console.print(f"[dim]→ Starting agentic tool loop...[/dim]")
         start = time.time()
         tools_answer = self.query(question, show_reasoning=False)
         tools_time = time.time() - start
