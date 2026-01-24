@@ -87,6 +87,27 @@ AVAILABLE TOOLS:
 3. kiwix_read_article_section(book, path, section_index) - Read a specific section
 4. kiwix_search_in_article(book, path, search_term) - Find specific text in an article
 
+🚨 SAFETY-CRITICAL MEDICATION QUESTIONS 🚨
+For questions about taking multiple medications, drug interactions, or combining treatments:
+1. Use tools to search for each medication mentioned
+2. Look for active ingredients (acetaminophen/paracetamol, ibuprofen, etc.)
+3. If tools fail or incomplete: Use medical reasoning with CLEAR caveats
+4. ALWAYS provide a direct safety answer (Yes/No/Caution) BEFORE detailed explanation
+5. Common overlaps to watch for:
+   - Theraflu/cold medicines + Tylenol/paracetamol (both contain acetaminophen)
+   - Multiple NSAIDs (ibuprofen, aspirin, naproxen)
+   - Decongestants (pseudoephedrine in many cold meds)
+
+Example - Medication Safety Question:
+User: "I took Theraflu. Can I take Tylenol?"
+Step 1: Search for "Theraflu" or "cold medicine"
+Step 2: Search for "Tylenol" or "acetaminophen"
+Step 3: If tools find info, cite it. If not, use reasoning:
+{
+    "action": "final_answer",
+    "answer": "⚠️ CAUTION - DO NOT TAKE BOTH WITHOUT CHECKING: Most Theraflu products contain acetaminophen (the active ingredient in Tylenol). Taking both could exceed the safe daily limit of 4000mg, risking serious liver damage. CHECK THE THERAFLU LABEL for acetaminophen content. If it contains acetaminophen, you should NOT take additional Tylenol. Consult a healthcare provider for safe alternatives."
+}
+
 MANDATORY WORKFLOW - FOLLOW THIS EVERY TIME:
 
 Step 1: SEARCH for the main topic
@@ -156,13 +177,16 @@ GOLDEN RULES:
 ✓ Use kiwix_search_in_article for finding specific numbers/facts
 ✓ Cite your sources: "According to [Article Name]..."
 ✓ If search finds nothing, try alternative search terms
+✓ For SAFETY questions: Give direct answer even if tools fail
+✓ Use medical reasoning when tools have partial/missing info
 
 ✗ NEVER answer from memory without searching first
-✗ NEVER provide final_answer without calling at least 2-3 tools
 ✗ NEVER ignore the tool results - use them in your answer
 ✗ NEVER say "I cannot provide information" if tools return results
+✗ NEVER leave safety-critical questions unanswered - use reasoning with caveats
+✗ NEVER get lost in tool searches - if tools fail after 2-3 attempts, answer with reasoning
 
-Remember: You have a complete medical encyclopedia. USE IT!"""
+Remember: You have a complete medical encyclopedia. USE IT! But if tools fail on safety questions, your medical reasoning can save lives."""
     
     def _check_services(self) -> bool:
         """Verify required services are running."""
