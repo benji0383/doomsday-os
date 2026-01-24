@@ -3,3 +3,4 @@ prototype/.venv
 prototype/doomsday_vectors
 prototype/*.zim
 prototype/__pycache__
+prototype/kiwix/
