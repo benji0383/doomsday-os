@@ -78,6 +78,63 @@ class DownloadResult:
         return self.resumed
 
 
+@dataclass
+class DownloadTask:
+    """
+    A download task for parallel downloads.
+    
+    Attributes:
+        url: URL to download from
+        output_path: Local path to save the file
+        checksum: Optional expected checksum (format: "blake3:...")
+        name: Optional human-readable name for progress display
+    """
+    
+    url: str
+    output_path: Path
+    checksum: str | None = None
+    name: str | None = None
+    
+    def __post_init__(self):
+        self.output_path = Path(self.output_path)
+
+
+@dataclass 
+class ParallelDownloadResults:
+    """
+    Results from a parallel download operation.
+    
+    Attributes:
+        results: Dictionary mapping output paths to DownloadResult
+        succeeded: Number of successful downloads
+        failed: Number of failed downloads
+        skipped: Number of skipped (already completed) downloads
+    """
+    
+    results: dict[Path, DownloadResult] = field(default_factory=dict)
+    succeeded: int = 0
+    failed: int = 0
+    skipped: int = 0
+    
+    @property
+    def total(self) -> int:
+        """Total number of downloads."""
+        return self.succeeded + self.failed + self.skipped
+    
+    @property
+    def all_successful(self) -> bool:
+        """Whether all downloads succeeded or were skipped."""
+        return self.failed == 0
+    
+    def get_errors(self) -> dict[Path, str]:
+        """Get all download errors."""
+        return {
+            path: result.error or "Unknown error"
+            for path, result in self.results.items()
+            if not result.success and result.error
+        }
+
+
 class DownloadClient:
     """
     Async HTTP download client with resume support.
@@ -522,3 +579,113 @@ class DownloadClient:
         # Compare
         is_valid = computed_hash.lower() == expected_hash.lower()
         return is_valid, computed_hash
+
+    async def download_parallel(
+        self,
+        tasks: list[DownloadTask],
+        max_concurrent: int = 3,
+        progress_callback: Callable[[str, int, int, float], None] | None = None,
+        skip_completed: bool = True,
+    ) -> ParallelDownloadResults:
+        """
+        Download multiple files in parallel with semaphore control.
+        
+        Downloads are limited to max_concurrent simultaneous connections
+        to avoid overwhelming the network or server.
+        
+        Args:
+            tasks: List of DownloadTask objects to download
+            max_concurrent: Maximum number of concurrent downloads (default 3)
+            progress_callback: Optional callback for per-file progress updates.
+                              Signature: (name_or_path, downloaded, total, speed)
+            skip_completed: Whether to skip files that are already downloaded
+        
+        Returns:
+            ParallelDownloadResults with results for each task
+            
+        Example:
+            tasks = [
+                DownloadTask(
+                    url="https://example.com/file1.zim",
+                    output_path=Path("downloads/file1.zim"),
+                    name="Wikipedia Medicine",
+                ),
+                DownloadTask(
+                    url="https://example.com/file2.zim", 
+                    output_path=Path("downloads/file2.zim"),
+                    name="WikiHow",
+                ),
+            ]
+            async with DownloadClient() as client:
+                results = await client.download_parallel(tasks, max_concurrent=2)
+        """
+        if not self._client:
+            raise RuntimeError("Client not initialized. Use 'async with' context.")
+        
+        semaphore = asyncio.Semaphore(max_concurrent)
+        results = ParallelDownloadResults()
+        
+        async def download_with_semaphore(task: DownloadTask) -> tuple[Path, DownloadResult]:
+            """Download a single task with semaphore control."""
+            display_name = task.name or str(task.output_path.name)
+            
+            # Check if already completed
+            if skip_completed:
+                state = await self.get_download_state(task.output_path)
+                if state and state.completed and task.output_path.exists():
+                    return task.output_path, DownloadResult(
+                        success=True,
+                        local_path=task.output_path,
+                        total_size=state.total_size,
+                        downloaded_size=state.downloaded_size,
+                        resumed=True,
+                    )
+            
+            async with semaphore:
+                # Create per-task progress callback that includes the task name
+                task_callback: ProgressCallback | None = None
+                if progress_callback:
+                    def task_callback(downloaded: int, total: int, speed: float):
+                        progress_callback(display_name, downloaded, total, speed)
+                
+                result = await self.download(
+                    url=task.url,
+                    output_path=task.output_path,
+                    progress_callback=task_callback,
+                    verify_checksum=task.checksum,
+                )
+                
+                return task.output_path, result
+        
+        # Create tasks for all downloads
+        download_coroutines = [
+            download_with_semaphore(task) for task in tasks
+        ]
+        
+        # Run all downloads concurrently (semaphore limits actual concurrency)
+        completed = await asyncio.gather(*download_coroutines, return_exceptions=True)
+        
+        # Process results
+        for item in completed:
+            if isinstance(item, Exception):
+                # Handle exception - need to find which task it was
+                # This is a fallback; ideally exceptions are caught in download()
+                results.failed += 1
+            else:
+                path, result = item
+                results.results[path] = result
+                
+                if result.success:
+                    if result.resumed and skip_completed:
+                        # Was already completed before this run
+                        state = await self.get_download_state(path)
+                        if state and state.completed:
+                            results.skipped += 1
+                        else:
+                            results.succeeded += 1
+                    else:
+                        results.succeeded += 1
+                else:
+                    results.failed += 1
+        
+        return results

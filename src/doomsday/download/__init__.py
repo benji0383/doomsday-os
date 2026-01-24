@@ -4,6 +4,8 @@ from doomsday.download.client import (
     DownloadClient,
     DownloadResult,
     DownloadState,
+    DownloadTask,
+    ParallelDownloadResults,
 )
 from doomsday.download.progress import (
     DownloadProgress,
@@ -14,6 +16,8 @@ __all__ = [
     "DownloadClient",
     "DownloadResult",
     "DownloadState",
+    "DownloadTask",
+    "ParallelDownloadResults",
     "DownloadProgress",
     "DownloadSummary",
 ]

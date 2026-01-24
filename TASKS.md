@@ -401,16 +401,25 @@ doomsday-os/
   - `DownloadProgress` class for real-time progress
   - Shows filename, progress bar, size, speed, ETA
   - `DownloadSummary` for multi-file status display
-- [ ] **DL-006**: Implement parallel downloads with semaphore
+- [x] **DL-006**: Implement parallel downloads with semaphore ✅ *2026-01-24*
+  - `DownloadTask` dataclass for download specifications
+  - `ParallelDownloadResults` for aggregated results
+  - `download_parallel()` method with configurable concurrency
+  - Semaphore-controlled concurrent downloads (default: 3)
+  - Skip already-completed downloads
+  - Per-file progress callback support
+  - 11 new unit tests for parallel download functionality
 - [x] **DL-007**: Implement `doomsday download` command ✅ *2026-01-24*
   - Download ZIM files from config
   - Resume interrupted downloads
   - Progress display with Rich
   - Options: --force, --zim-only, --model-only
 - [x] **DL-008**: Write download module tests ✅ *2026-01-24*
-  - 30 unit tests for DownloadClient, DownloadState, DownloadResult
+  - 41 unit tests for DownloadClient, DownloadState, DownloadResult
+  - Tests for DownloadTask, ParallelDownloadResults
   - Tests for progress display components
   - Tests for BLAKE3 checksum verification
+  - Tests for parallel downloads with semaphore control
 
 ### 📥 Catalog Management
 
@@ -579,7 +588,7 @@ doomsday-os/
 | **M1: Tool Framework** | ✅ Done | Working tool system |
 | **M2: Agent Framework** | ✅ Done | Working agent system |
 | **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
-| **M4: CLI + Download** | 🔄 In Progress | Can download ZIMs and models |
+| **M4: CLI + Download** | ✅ Done | Can download ZIMs and models |
 | **M5: TUI Client** | Week 10 | Working TUI chat interface |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
 | **M7: Web UI** | Week 15 | Working web interface |
@@ -594,7 +603,7 @@ doomsday-os/
 - [x] Download CLI command implemented
 - [x] BLAKE3 checksum verification
 - [x] Init command with interactive TUI ✅ *2026-01-24*
-- [ ] Parallel downloads
+- [x] Parallel downloads ✅ *2026-01-24*
 
 ---
 

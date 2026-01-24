@@ -17,6 +17,8 @@ from doomsday.download.client import (
     DownloadClient,
     DownloadResult,
     DownloadState,
+    DownloadTask,
+    ParallelDownloadResults,
 )
 from doomsday.download.progress import (
     DownloadProgress,
@@ -550,3 +552,344 @@ class TestChecksumVerification:
                 
                 assert result.success is False
                 assert "Checksum mismatch" in result.error
+
+
+# ============================================================================
+# Parallel Download Tests
+# ============================================================================
+
+
+class TestDownloadTask:
+    """Tests for DownloadTask dataclass."""
+    
+    def test_basic_task(self):
+        """Test creating a basic download task."""
+        from doomsday.download.client import DownloadTask
+        
+        task = DownloadTask(
+            url="https://example.com/file.zim",
+            output_path=Path("/tmp/file.zim"),
+        )
+        
+        assert task.url == "https://example.com/file.zim"
+        assert task.output_path == Path("/tmp/file.zim")
+        assert task.checksum is None
+        assert task.name is None
+    
+    def test_task_with_name_and_checksum(self):
+        """Test task with optional fields."""
+        from doomsday.download.client import DownloadTask
+        
+        task = DownloadTask(
+            url="https://example.com/file.zim",
+            output_path="/tmp/file.zim",  # String should be converted to Path
+            checksum="blake3:abc123",
+            name="Wikipedia Medicine",
+        )
+        
+        assert task.output_path == Path("/tmp/file.zim")
+        assert task.checksum == "blake3:abc123"
+        assert task.name == "Wikipedia Medicine"
+
+
+class TestParallelDownloadResults:
+    """Tests for ParallelDownloadResults dataclass."""
+    
+    def test_empty_results(self):
+        """Test empty results."""
+        from doomsday.download.client import ParallelDownloadResults
+        
+        results = ParallelDownloadResults()
+        
+        assert results.total == 0
+        assert results.succeeded == 0
+        assert results.failed == 0
+        assert results.skipped == 0
+        assert results.all_successful is True
+    
+    def test_mixed_results(self):
+        """Test results with mixed outcomes."""
+        from doomsday.download.client import ParallelDownloadResults
+        
+        results = ParallelDownloadResults(
+            succeeded=3,
+            failed=1,
+            skipped=2,
+        )
+        
+        assert results.total == 6
+        assert results.all_successful is False
+    
+    def test_all_successful(self):
+        """Test all successful results."""
+        from doomsday.download.client import ParallelDownloadResults
+        
+        results = ParallelDownloadResults(
+            succeeded=5,
+            failed=0,
+            skipped=2,
+        )
+        
+        assert results.all_successful is True
+    
+    def test_get_errors(self):
+        """Test getting errors from results."""
+        from doomsday.download.client import ParallelDownloadResults
+        
+        results = ParallelDownloadResults()
+        results.results = {
+            Path("/tmp/good.zim"): DownloadResult(success=True, local_path=Path("/tmp/good.zim")),
+            Path("/tmp/bad.zim"): DownloadResult(success=False, error="Connection failed"),
+            Path("/tmp/other.zim"): DownloadResult(success=False, error="Timeout"),
+        }
+        
+        errors = results.get_errors()
+        
+        assert len(errors) == 2
+        assert Path("/tmp/bad.zim") in errors
+        assert errors[Path("/tmp/bad.zim")] == "Connection failed"
+
+
+class TestParallelDownloads:
+    """Tests for parallel download functionality."""
+    
+    @pytest.mark.asyncio
+    async def test_parallel_download_single_file(self, tmp_path: Path):
+        """Test parallel download with a single file."""
+        from doomsday.download.client import DownloadTask
+        
+        async with DownloadClient() as client:
+            test_content = b"Test file content"
+            
+            with patch.object(client, "_client") as mock_client:
+                mock_head_response = MagicMock()
+                mock_head_response.headers = {
+                    "content-length": str(len(test_content)),
+                    "accept-ranges": "bytes",
+                }
+                mock_head_response.raise_for_status = MagicMock()
+                mock_client.head = AsyncMock(return_value=mock_head_response)
+                
+                mock_get_response = MagicMock()
+                mock_get_response.status_code = 200
+                mock_get_response.headers = {"content-length": str(len(test_content))}
+                mock_get_response.raise_for_status = MagicMock()
+                
+                async def mock_aiter_bytes(chunk_size):
+                    yield test_content
+                
+                mock_get_response.aiter_bytes = mock_aiter_bytes
+                
+                mock_stream_context = MagicMock()
+                mock_stream_context.__aenter__ = AsyncMock(return_value=mock_get_response)
+                mock_stream_context.__aexit__ = AsyncMock(return_value=None)
+                mock_client.stream = MagicMock(return_value=mock_stream_context)
+                
+                tasks = [
+                    DownloadTask(
+                        url="https://example.com/file.zim",
+                        output_path=tmp_path / "file.zim",
+                        name="Test File",
+                    ),
+                ]
+                
+                results = await client.download_parallel(tasks)
+                
+                assert results.total == 1
+                assert results.succeeded == 1
+                assert results.failed == 0
+                assert results.all_successful is True
+    
+    @pytest.mark.asyncio
+    async def test_parallel_download_multiple_files(self, tmp_path: Path):
+        """Test parallel download with multiple files."""
+        from doomsday.download.client import DownloadTask
+        
+        async with DownloadClient() as client:
+            test_content = b"Test file content"
+            
+            with patch.object(client, "_client") as mock_client:
+                mock_head_response = MagicMock()
+                mock_head_response.headers = {
+                    "content-length": str(len(test_content)),
+                    "accept-ranges": "bytes",
+                }
+                mock_head_response.raise_for_status = MagicMock()
+                mock_client.head = AsyncMock(return_value=mock_head_response)
+                
+                mock_get_response = MagicMock()
+                mock_get_response.status_code = 200
+                mock_get_response.headers = {"content-length": str(len(test_content))}
+                mock_get_response.raise_for_status = MagicMock()
+                
+                async def mock_aiter_bytes(chunk_size):
+                    yield test_content
+                
+                mock_get_response.aiter_bytes = mock_aiter_bytes
+                
+                mock_stream_context = MagicMock()
+                mock_stream_context.__aenter__ = AsyncMock(return_value=mock_get_response)
+                mock_stream_context.__aexit__ = AsyncMock(return_value=None)
+                mock_client.stream = MagicMock(return_value=mock_stream_context)
+                
+                tasks = [
+                    DownloadTask(
+                        url="https://example.com/file1.zim",
+                        output_path=tmp_path / "file1.zim",
+                        name="File 1",
+                    ),
+                    DownloadTask(
+                        url="https://example.com/file2.zim",
+                        output_path=tmp_path / "file2.zim",
+                        name="File 2",
+                    ),
+                    DownloadTask(
+                        url="https://example.com/file3.zim",
+                        output_path=tmp_path / "file3.zim",
+                        name="File 3",
+                    ),
+                ]
+                
+                results = await client.download_parallel(tasks, max_concurrent=2)
+                
+                assert results.total == 3
+                assert results.succeeded == 3
+                assert results.failed == 0
+    
+    @pytest.mark.asyncio
+    async def test_parallel_download_skip_completed(self, tmp_path: Path):
+        """Test that parallel download skips already completed files."""
+        from doomsday.download.client import DownloadTask
+        
+        # Create a completed download state
+        output_path = tmp_path / "completed.zim"
+        output_path.write_bytes(b"Completed file content")
+        state = DownloadState(
+            url="https://example.com/completed.zim",
+            local_path=str(output_path),
+            total_size=22,
+            downloaded_size=22,
+            completed=True,
+        )
+        state_path = output_path.with_suffix(output_path.suffix + ".download_state")
+        state.save(state_path)
+        
+        async with DownloadClient() as client:
+            with patch.object(client, "_client") as mock_client:
+                # HEAD should not be called for completed files
+                mock_client.head = AsyncMock()
+                mock_client.stream = MagicMock()
+                
+                tasks = [
+                    DownloadTask(
+                        url="https://example.com/completed.zim",
+                        output_path=output_path,
+                        name="Completed File",
+                    ),
+                ]
+                
+                results = await client.download_parallel(tasks, skip_completed=True)
+                
+                assert results.total == 1
+                assert results.skipped == 1
+                assert results.succeeded == 0
+                # HEAD should not have been called since file is complete
+                # (technically download() isn't called at all)
+    
+    @pytest.mark.asyncio 
+    async def test_parallel_download_with_progress_callback(self, tmp_path: Path):
+        """Test parallel download invokes progress callback."""
+        from doomsday.download.client import DownloadTask
+        
+        async with DownloadClient() as client:
+            test_content = b"X" * 1024  # 1KB
+            
+            with patch.object(client, "_client") as mock_client:
+                mock_head_response = MagicMock()
+                mock_head_response.headers = {
+                    "content-length": str(len(test_content)),
+                    "accept-ranges": "bytes",
+                }
+                mock_head_response.raise_for_status = MagicMock()
+                mock_client.head = AsyncMock(return_value=mock_head_response)
+                
+                mock_get_response = MagicMock()
+                mock_get_response.status_code = 200
+                mock_get_response.headers = {"content-length": str(len(test_content))}
+                mock_get_response.raise_for_status = MagicMock()
+                
+                async def mock_aiter_bytes(chunk_size):
+                    # Yield in two chunks
+                    yield test_content[:512]
+                    yield test_content[512:]
+                
+                mock_get_response.aiter_bytes = mock_aiter_bytes
+                
+                mock_stream_context = MagicMock()
+                mock_stream_context.__aenter__ = AsyncMock(return_value=mock_get_response)
+                mock_stream_context.__aexit__ = AsyncMock(return_value=None)
+                mock_client.stream = MagicMock(return_value=mock_stream_context)
+                
+                progress_calls = []
+                def progress_callback(name: str, downloaded: int, total: int, speed: float):
+                    progress_calls.append((name, downloaded, total))
+                
+                tasks = [
+                    DownloadTask(
+                        url="https://example.com/file.zim",
+                        output_path=tmp_path / "file.zim",
+                        name="Test File",
+                    ),
+                ]
+                
+                results = await client.download_parallel(
+                    tasks,
+                    progress_callback=progress_callback,
+                )
+                
+                # Progress callback should have been called
+                assert len(progress_calls) > 0
+                # All calls should have the correct name
+                assert all(call[0] == "Test File" for call in progress_calls)
+    
+    @pytest.mark.asyncio
+    async def test_parallel_download_respects_concurrency_limit(self, tmp_path: Path):
+        """Test that semaphore limits concurrent downloads."""
+        from doomsday.download.client import DownloadTask
+        
+        async with DownloadClient() as client:
+            # Track concurrent downloads
+            concurrent_count = 0
+            max_concurrent_observed = 0
+            
+            original_download = client.download
+            
+            async def tracked_download(*args, **kwargs):
+                nonlocal concurrent_count, max_concurrent_observed
+                concurrent_count += 1
+                max_concurrent_observed = max(max_concurrent_observed, concurrent_count)
+                try:
+                    # Simulate some work
+                    await asyncio.sleep(0.05)
+                    return DownloadResult(success=True)
+                finally:
+                    concurrent_count -= 1
+            
+            with patch.object(client, "download", side_effect=tracked_download):
+                tasks = [
+                    DownloadTask(
+                        url=f"https://example.com/file{i}.zim",
+                        output_path=tmp_path / f"file{i}.zim",
+                    )
+                    for i in range(6)
+                ]
+                
+                results = await client.download_parallel(
+                    tasks,
+                    max_concurrent=2,
+                    skip_completed=False,
+                )
+                
+                # Max concurrent should not exceed the limit
+                assert max_concurrent_observed <= 2
+                assert results.total == 6
