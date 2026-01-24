@@ -308,10 +308,15 @@ doomsday-os/
   - `GET /api/conversations` — list all
   - `GET /api/conversations/{id}` — get history
   - `DELETE /api/conversations/{id}` — delete
-- [ ] **API-006**: Implement conversation persistence (SQLite)
+- [x] **API-006**: Implement conversation persistence (SQLite) ✅ *2026-01-24*
+  - `ConversationStore` class with async SQLite operations
+  - Full CRUD for conversations and messages
+  - Citation storage with foreign key relationships
+  - Search functionality for conversations
+  - Comprehensive test suite (12 tests)
   ```sql
   CREATE TABLE conversations (id, agent_id, title, created_at, updated_at);
-  CREATE TABLE messages (id, conversation_id, role, content, tool_name, tool_result, created_at);
+  CREATE TABLE messages (id, conversation_id, role, content, tool_name, tool_result, timestamp);
   CREATE TABLE citations (id, message_id, book, path, title, section);
   ```
 - [x] **API-007**: Add CORS configuration for web UI ✅ *2026-01-24*
@@ -523,7 +528,7 @@ doomsday-os/
 | **M0: Prototype** | ✅ Done | Validated agent approach |
 | **M1: Tool Framework** | ✅ Done | Working tool system |
 | **M2: Agent Framework** | ✅ Done | Working agent system |
-| **M3: Runtime API** | 🚧 In Progress | FastAPI service with chat |
+| **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
 | **M4: CLI + Download** | Week 8 | Can download ZIMs and models |
 | **M5: TUI Client** | Week 10 | Working TUI chat interface |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |

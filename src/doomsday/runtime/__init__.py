@@ -14,6 +14,7 @@ from doomsday.runtime.ollama_client import (
     LLMResponse,
     ToolCall,
 )
+from doomsday.runtime.conversation_store import ConversationStore
 
 # Note: api module is not imported at the package level to avoid circular imports.
 # Import directly: from doomsday.runtime.api import app, run_server
@@ -31,4 +32,6 @@ __all__ = [
     "OllamaClient",
     "LLMResponse",
     "ToolCall",
+    # Conversation store
+    "ConversationStore",
 ]
