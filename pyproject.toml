@@ -109,3 +109,6 @@ warn_unused_configs = true
 asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "-ra -q"
+markers = [
+    "kiwix: marks tests as requiring a running kiwix server (deselect with '-m \"not kiwix\"')",
+]

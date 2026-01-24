@@ -1,0 +1,15 @@
+{
+  "name": "calculator",
+  "description": "Evaluate mathematical expressions safely. Supports basic arithmetic (+, -, *, /, **), common functions (sqrt, sin, cos, tan, log, exp, abs, round, ceil, floor), and constants (pi, e). Use this for dosage calculations, unit conversions, or any math that needs precision.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "expression": {
+        "type": "string",
+        "description": "Mathematical expression to evaluate (e.g., '(500 / 2.5) * 0.5', 'sqrt(16) + 3', '100 * sin(pi/6)')"
+      }
+    },
+    "required": ["expression"]
+  }
+}

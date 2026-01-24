@@ -284,3 +284,168 @@ class TestKiwixSearchInArticleTool:
         assert "book" in param_names
         assert "path" in param_names
         assert "search_term" in param_names
+
+
+class TestCalculatorTool:
+    """Tests for the calculator tool."""
+    
+    def test_manifest_structure(self):
+        """Test that the manifest is properly structured."""
+        registry = ToolRegistry()
+        builtin_path = get_builtin_tools_path()
+        registry.discover_from_directory(builtin_path)
+        
+        tool = registry.get("calculator")
+        assert tool is not None
+        
+        manifest = tool.manifest
+        assert manifest.name == "calculator"
+        assert manifest.version == "1.0.0"
+        
+        # Check required parameters
+        param_names = [p.name for p in manifest.parameters]
+        assert "expression" in param_names
+        
+        expr_param = next(p for p in manifest.parameters if p.name == "expression")
+        assert expr_param.required
+        assert expr_param.type == "string"
+    
+    @pytest.mark.asyncio
+    async def test_basic_arithmetic(self):
+        """Test basic arithmetic operations."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        
+        ctx = ToolContext()
+        
+        # Addition
+        result = await execute(ctx, "2 + 3")
+        assert result.success
+        assert result.data["result"] == 5
+        
+        # Subtraction
+        result = await execute(ctx, "10 - 4")
+        assert result.success
+        assert result.data["result"] == 6
+        
+        # Multiplication
+        result = await execute(ctx, "6 * 7")
+        assert result.success
+        assert result.data["result"] == 42
+        
+        # Division
+        result = await execute(ctx, "15 / 3")
+        assert result.success
+        assert result.data["result"] == 5.0
+    
+    @pytest.mark.asyncio
+    async def test_complex_expressions(self):
+        """Test more complex mathematical expressions."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        
+        ctx = ToolContext()
+        
+        # Order of operations
+        result = await execute(ctx, "2 + 3 * 4")
+        assert result.success
+        assert result.data["result"] == 14
+        
+        # Parentheses
+        result = await execute(ctx, "(2 + 3) * 4")
+        assert result.success
+        assert result.data["result"] == 20
+        
+        # Power
+        result = await execute(ctx, "2 ** 10")
+        assert result.success
+        assert result.data["result"] == 1024
+        
+        # Floor division
+        result = await execute(ctx, "17 // 5")
+        assert result.success
+        assert result.data["result"] == 3
+    
+    @pytest.mark.asyncio
+    async def test_math_functions(self):
+        """Test mathematical functions."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        import math
+        
+        ctx = ToolContext()
+        
+        # Square root
+        result = await execute(ctx, "sqrt(16)")
+        assert result.success
+        assert result.data["result"] == 4.0
+        
+        # Trigonometry
+        result = await execute(ctx, "sin(0)")
+        assert result.success
+        assert abs(result.data["result"]) < 0.0001
+        
+        # Constants
+        result = await execute(ctx, "pi")
+        assert result.success
+        assert abs(result.data["result"] - math.pi) < 0.0001
+        
+        # Combined
+        result = await execute(ctx, "round(sqrt(2), 2)")
+        assert result.success
+        # round(sqrt(2), 2) ≈ 1.41
+    
+    @pytest.mark.asyncio
+    async def test_dosage_calculation(self):
+        """Test practical dosage-style calculations."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        
+        ctx = ToolContext()
+        
+        # mg/kg calculation
+        result = await execute(ctx, "15 * 70")  # 15 mg/kg for 70 kg person
+        assert result.success
+        assert result.data["result"] == 1050
+        
+        # Concentration calculation
+        result = await execute(ctx, "500 / 2.5")  # 500 mg in 2.5 ml
+        assert result.success
+        assert result.data["result"] == 200.0
+    
+    @pytest.mark.asyncio
+    async def test_error_handling(self):
+        """Test error handling for invalid expressions."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        
+        ctx = ToolContext()
+        
+        # Division by zero
+        result = await execute(ctx, "1 / 0")
+        assert not result.success
+        assert "zero" in result.error.lower()
+        
+        # Invalid syntax
+        result = await execute(ctx, "2 +")
+        assert not result.success
+        assert "syntax" in result.error.lower()
+        
+        # Unknown function
+        result = await execute(ctx, "unknown_func(5)")
+        assert not result.success
+        assert "unknown" in result.error.lower()
+    
+    @pytest.mark.asyncio
+    async def test_security(self):
+        """Test that dangerous operations are blocked."""
+        from doomsday.tools.builtin.calculator.tool import execute
+        
+        ctx = ToolContext()
+        
+        # No access to builtins
+        result = await execute(ctx, "__import__('os')")
+        assert not result.success
+        
+        # No attribute access
+        result = await execute(ctx, "().__class__")
+        assert not result.success
+        
+        # No string operations
+        result = await execute(ctx, "'hello'.upper()")
+        assert not result.success

@@ -202,7 +202,10 @@ doomsday-os/
 - [x] **TOOL-012**: Implement `kiwix_read_article_section` tool ✅ *2026-01-24*
 - [x] **TOOL-013**: Implement `kiwix_search_in_article` tool ✅ *2026-01-24*
 - [x] **TOOL-014**: Implement `kiwix_list_books` tool ✅ *2026-01-24*
-- [ ] **TOOL-015**: Implement `calculator` tool (basic math)
+- [x] **TOOL-015**: Implement `calculator` tool (basic math) ✅ *2026-01-24*
+  - Safe expression evaluation using AST
+  - Supports arithmetic, math functions, constants
+  - Unit tests included
 - [x] **TOOL-016**: Write unit tests for built-in tools ✅ *2026-01-24*
 
 ---
@@ -309,7 +312,7 @@ doomsday-os/
 
 ### 🌐 Kiwix Client
 
-- [ ] **KIWIX-001**: Create async Kiwix API client
+- [x] **KIWIX-001**: Create async Kiwix API client ✅ *2026-01-24*
   ```python
   class KiwixClient:
       async def search(query, book?, limit) -> list[SearchResult]: ...
@@ -319,10 +322,10 @@ doomsday-os/
       async def list_books() -> list[Book]: ...
       async def health_check() -> bool: ...
   ```
-- [ ] **KIWIX-002**: Implement article parsing (HTML → sections)
-- [ ] **KIWIX-003**: Implement section extraction
+- [x] **KIWIX-002**: Implement article parsing (HTML → sections) ✅ *2026-01-24*
+- [x] **KIWIX-003**: Implement section extraction ✅ *2026-01-24*
 - [ ] **KIWIX-004**: Add connection pooling and retries
-- [ ] **KIWIX-005**: Write Kiwix client tests
+- [x] **KIWIX-005**: Write Kiwix client tests ✅ *2026-01-24*
 
 ---
 
