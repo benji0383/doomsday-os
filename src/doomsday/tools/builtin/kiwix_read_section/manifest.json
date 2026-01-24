@@ -1,0 +1,23 @@
+{
+  "name": "kiwix_read_article_section",
+  "description": "Read a specific section of an article by index. Use index 0 for the introduction, and higher indices for specific sections. Get the section indices from kiwix_get_article_outline first.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "book": {
+        "type": "string",
+        "description": "The book/ZIM identifier"
+      },
+      "path": {
+        "type": "string",
+        "description": "The article path within the ZIM"
+      },
+      "section_index": {
+        "type": "integer",
+        "description": "The section index to read (0 for introduction, 1+ for other sections)"
+      }
+    },
+    "required": ["book", "path", "section_index"]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "kiwix_list_books",
+  "description": "List all available knowledge bases (ZIM files) on the Kiwix server. Use this to discover what books are available for searching.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  }
+}

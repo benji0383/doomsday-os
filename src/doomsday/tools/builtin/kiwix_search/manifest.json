@@ -1,0 +1,20 @@
+{
+  "name": "kiwix_search",
+  "description": "Search for articles in the knowledge base by keyword. Returns a list of matching articles with titles, paths, and snippets. Use this to find relevant articles before reading them.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The search query to find articles (e.g., 'acetaminophen dosage', 'symptoms of diabetes')"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Maximum number of results to return",
+        "default": 5
+      }
+    },
+    "required": ["query"]
+  }
+}

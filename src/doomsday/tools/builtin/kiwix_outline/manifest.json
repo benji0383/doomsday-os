@@ -1,0 +1,19 @@
+{
+  "name": "kiwix_get_article_outline",
+  "description": "Get the outline of an article including its introduction and section list. Use this to understand an article's structure before reading specific sections.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "book": {
+        "type": "string",
+        "description": "The book/ZIM identifier (from search results)"
+      },
+      "path": {
+        "type": "string",
+        "description": "The article path within the ZIM (from search results)"
+      }
+    },
+    "required": ["book", "path"]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "kiwix_search_in_article",
+  "description": "Search for specific text within an article, like Ctrl+F. Returns matches with surrounding context. Use this to find specific information within a large article.",
+  "version": "1.0.0",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "book": {
+        "type": "string",
+        "description": "The book/ZIM identifier"
+      },
+      "path": {
+        "type": "string",
+        "description": "The article path within the ZIM"
+      },
+      "search_term": {
+        "type": "string",
+        "description": "The text to search for within the article"
+      },
+      "context_chars": {
+        "type": "integer",
+        "description": "Number of characters of context around each match",
+        "default": 200
+      }
+    },
+    "required": ["book", "path", "search_term"]
+  }
+}

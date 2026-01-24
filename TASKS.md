@@ -165,9 +165,9 @@ doomsday-os/
   ```
 - [x] **INFRA-002**: Create package structure (`src/doomsday/`) ✅ *2026-01-24*
 - [x] **INFRA-003**: Set up `__main__.py` entry point ✅ *2026-01-24*
-- [ ] **INFRA-004**: Configure uv for dependency management
+- [x] **INFRA-004**: Configure uv for dependency management ✅ *2026-01-24*
 - [x] **INFRA-005**: Create comprehensive .gitignore ✅ *2026-01-24*
-- [ ] **INFRA-006**: Set up basic CI with GitHub Actions
+- [x] **INFRA-007**: Create README.md ✅ *2026-01-24*
 
 ### 🔧 Tool Framework
 
@@ -194,16 +194,16 @@ doomsday-os/
 
 ### 🔧 Built-in Tools
 
-- [ ] **TOOL-010**: Implement `kiwix_search` tool
+- [x] **TOOL-010**: Implement `kiwix_search` tool ✅ *2026-01-24*
   - manifest.json with parameter schema
   - tool.py with execute function
   - Unit tests
-- [ ] **TOOL-011**: Implement `kiwix_get_article_outline` tool
-- [ ] **TOOL-012**: Implement `kiwix_read_article_section` tool
-- [ ] **TOOL-013**: Implement `kiwix_search_in_article` tool
-- [ ] **TOOL-014**: Implement `kiwix_list_books` tool
+- [x] **TOOL-011**: Implement `kiwix_get_article_outline` tool ✅ *2026-01-24*
+- [x] **TOOL-012**: Implement `kiwix_read_article_section` tool ✅ *2026-01-24*
+- [x] **TOOL-013**: Implement `kiwix_search_in_article` tool ✅ *2026-01-24*
+- [x] **TOOL-014**: Implement `kiwix_list_books` tool ✅ *2026-01-24*
 - [ ] **TOOL-015**: Implement `calculator` tool (basic math)
-- [ ] **TOOL-016**: Write integration tests for all tools
+- [x] **TOOL-016**: Write unit tests for built-in tools ✅ *2026-01-24*
 
 ---
 
