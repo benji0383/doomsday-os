@@ -355,18 +355,24 @@ doomsday-os/
 
 ### 📥 CLI Framework
 
-- [ ] **CLI-001**: Create Typer CLI application
+- [x] **CLI-001**: Create Typer CLI application ✅ *2026-01-24*
+  - Main CLI with version, help commands
+  - Subcommands: init, catalog, download, build, serve
 - [ ] **CLI-002**: Implement `doomsday init` command
   - Interactive TUI for configuration
   - RAM/storage input
   - Model selection based on RAM
   - ZIM file selection
-- [ ] **CLI-003**: Implement `doomsday catalog` command
-  - Show available ZIM files
-  - Show available models
+- [x] **CLI-003**: Implement `doomsday catalog` command ✅ *2026-01-24*
+  - Show available ZIM files with filtering
+  - Show available models with RAM filtering
   - Display sizes and recommendations
-- [ ] **CLI-004**: Implement configuration schema (Pydantic)
-- [ ] **CLI-005**: Implement TOML config loader/writer
+  - Subcommands: zim, models, info
+  - Rich tables with color-coded RAM tiers
+- [x] **CLI-004**: Implement configuration schema (Pydantic) ✅ *2026-01-24*
+  - DoomsdayConfig, HardwareConfig, ModelConfig, ZimConfig
+- [x] **CLI-005**: Implement TOML config loader/writer ✅ *2026-01-24*
+  - load_config(), save_config(), create_default_config()
 
 ### 📥 Download Manager
 
@@ -384,7 +390,10 @@ doomsday-os/
 
 ### 📥 Catalog Management
 
-- [ ] **CAT-001**: Create `data/catalog.toml` schema
+- [x] **CAT-001**: Create `data/catalog.toml` schema ✅ *2026-01-24*
+  - ZimEntry model (id, name, description, url, size_gb, checksum, recommended_for, language)
+  - ModelEntry model (id, name, description, size_gb, min_ram_gb, recommended_for, supports_tools)
+  - Catalog model with helper methods (get_zim, get_model, get_models_for_ram, get_recommended_zims)
   ```toml
   [[zim]]
   id = "wikipedia_en_medicine_maxi"
@@ -400,15 +409,22 @@ doomsday-os/
   min_ram_gb = 16
   size_gb = 4.3
   ```
-- [ ] **CAT-002**: Populate catalog with initial entries
-  - Wikipedia Medicine
-  - Wikipedia All
+- [x] **CAT-002**: Populate catalog with initial entries ✅ *2026-01-24*
+  - Wikipedia Medicine (Maxi & Mini)
+  - Wikipedia All (Full & No Pictures)
   - WikiHow
+  - Wiktionary
   - StackExchange Outdoors
-- [ ] **CAT-003**: Add model entries
-  - qwen2.5:1.5b, 3b, 7b
+  - StackExchange DIY
+- [x] **CAT-003**: Add model entries ✅ *2026-01-24*
+  - qwen3:1.7b, qwen2.5:1.5b, qwen2.5:3b, qwen2.5:7b
   - mistral:7b
   - llama3.2:3b
+  - phi3:mini
+- [x] **CAT-004**: Write catalog tests ✅ *2026-01-24*
+  - Tests for ZimEntry, ModelEntry, Catalog models
+  - Tests for catalog loading and filtering
+  - 15 tests total
 
 ---
 
@@ -539,11 +555,19 @@ doomsday-os/
 | **M1: Tool Framework** | ✅ Done | Working tool system |
 | **M2: Agent Framework** | ✅ Done | Working agent system |
 | **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
-| **M4: CLI + Download** | Week 8 | Can download ZIMs and models |
+| **M4: CLI + Download** | 🔄 In Progress | Can download ZIMs and models |
 | **M5: TUI Client** | Week 10 | Working TUI chat interface |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
 | **M7: Web UI** | Week 15 | Working web interface |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
+
+### M4 Progress
+- [x] CLI framework with Typer
+- [x] Catalog command with rich tables
+- [x] Catalog schema (Pydantic models)
+- [x] Default catalog.toml with ZIMs and models
+- [ ] Download manager with resume support
+- [ ] Init command with interactive TUI
 
 ---
 

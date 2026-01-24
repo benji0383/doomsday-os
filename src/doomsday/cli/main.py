@@ -8,12 +8,17 @@ import typer
 from rich.console import Console
 from rich.panel import Panel
 
+from doomsday.cli.catalog import app as catalog_app
+
 app = typer.Typer(
     name="doomsday",
     help="Build custom, bootable, air-gapped operating systems powered by AI Agents.",
     no_args_is_help=True,
     rich_markup_mode="rich",
 )
+
+# Register subcommands
+app.add_typer(catalog_app, name="catalog")
 
 console = Console()
 
@@ -68,25 +73,6 @@ def init(
             "The interactive configuration wizard is coming soon.\n"
             "For now, create a [cyan]doomsday.toml[/cyan] file manually.",
             title="[bold]doomsday init[/bold]",
-            border_style="yellow",
-        )
-    )
-
-
-@app.command()
-def catalog() -> None:
-    """
-    Show available ZIM files and LLM models.
-    
-    Displays the catalog of downloadable content with sizes
-    and hardware recommendations.
-    """
-    console.print(
-        Panel(
-            "[bold yellow]⚠️ Not yet implemented[/bold yellow]\n\n"
-            "The catalog browser is coming soon.\n"
-            "Check [cyan]data/catalog.toml[/cyan] for available content.",
-            title="[bold]doomsday catalog[/bold]",
             border_style="yellow",
         )
     )
