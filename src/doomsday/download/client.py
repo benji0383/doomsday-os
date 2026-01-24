@@ -6,6 +6,7 @@ Supports:
 - Progress tracking with callbacks
 - Download state persistence
 - Parallel downloads with semaphore control
+- BLAKE3 checksum verification
 """
 
 import asyncio
@@ -15,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Any
 
+import blake3
 import httpx
 
 # Type alias for progress callback
@@ -267,6 +269,27 @@ class DownloadClient:
                     start_byte=start_byte,
                     progress_callback=progress_callback,
                 )
+                
+                # Verify checksum if provided
+                if verify_checksum:
+                    is_valid, computed = await self.verify_checksum(
+                        output_path, verify_checksum
+                    )
+                    if not is_valid:
+                        # Checksum mismatch - clean up and report error
+                        state.error = f"Checksum mismatch: expected {verify_checksum}, got blake3:{computed}"
+                        state.completed = False
+                        state.updated_at = datetime.now().isoformat()
+                        state.save(state_path)
+                        return DownloadResult(
+                            success=False,
+                            local_path=output_path,
+                            total_size=state.total_size,
+                            downloaded_size=state.downloaded_size,
+                            resumed=resumed,
+                            error=state.error,
+                        )
+                
                 return DownloadResult(
                     success=True,
                     local_path=output_path,
@@ -417,3 +440,85 @@ class DownloadClient:
         # Also remove partial file
         if output_path.exists():
             output_path.unlink()
+
+    async def compute_checksum(
+        self,
+        file_path: Path,
+        progress_callback: ProgressCallback | None = None,
+    ) -> str:
+        """
+        Compute the BLAKE3 checksum of a file.
+        
+        Args:
+            file_path: Path to the file to hash
+            progress_callback: Optional callback for progress updates
+                              (bytes_processed, total_bytes, speed)
+        
+        Returns:
+            Hex-encoded BLAKE3 hash string
+        """
+        import time
+        
+        hasher = blake3.blake3()
+        file_size = file_path.stat().st_size
+        processed = 0
+        last_time = time.monotonic()
+        last_bytes = 0
+        speed = 0.0
+        
+        # Run file I/O in executor to avoid blocking
+        def _compute():
+            nonlocal processed, last_time, last_bytes, speed
+            with open(file_path, "rb") as f:
+                while True:
+                    chunk = f.read(self.chunk_size)
+                    if not chunk:
+                        break
+                    hasher.update(chunk)
+                    processed += len(chunk)
+                    
+                    # Calculate speed and invoke callback
+                    if progress_callback:
+                        current_time = time.monotonic()
+                        time_diff = current_time - last_time
+                        if time_diff >= 0.5:
+                            bytes_diff = processed - last_bytes
+                            speed = bytes_diff / time_diff
+                            last_time = current_time
+                            last_bytes = processed
+                        progress_callback(processed, file_size, speed)
+            
+            return hasher.hexdigest()
+        
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, _compute)
+
+    async def verify_checksum(
+        self,
+        file_path: Path,
+        expected_checksum: str,
+        progress_callback: ProgressCallback | None = None,
+    ) -> tuple[bool, str]:
+        """
+        Verify a file's BLAKE3 checksum.
+        
+        Args:
+            file_path: Path to the file to verify
+            expected_checksum: Expected checksum in format "blake3:hexhash" or just "hexhash"
+            progress_callback: Optional callback for progress updates
+        
+        Returns:
+            Tuple of (is_valid, computed_checksum)
+        """
+        # Parse expected checksum
+        if expected_checksum.startswith("blake3:"):
+            expected_hash = expected_checksum[7:]
+        else:
+            expected_hash = expected_checksum
+        
+        # Compute actual checksum
+        computed_hash = await self.compute_checksum(file_path, progress_callback)
+        
+        # Compare
+        is_valid = computed_hash.lower() == expected_hash.lower()
+        return is_valid, computed_hash

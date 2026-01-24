@@ -338,3 +338,215 @@ class TestDownloadProgress:
         
         with pytest.raises(RuntimeError, match="not started"):
             progress.add_download("test.zim", 1000000)
+
+
+# ============================================================================
+# Checksum Tests
+# ============================================================================
+
+
+class TestChecksumVerification:
+    """Tests for BLAKE3 checksum functionality."""
+    
+    @pytest.mark.asyncio
+    async def test_compute_checksum(self, tmp_path: Path):
+        """Test computing BLAKE3 checksum of a file."""
+        test_file = tmp_path / "test.bin"
+        # Known content with known hash
+        content = b"Hello, Doomsday OS!"
+        test_file.write_bytes(content)
+        
+        async with DownloadClient() as client:
+            checksum = await client.compute_checksum(test_file)
+            
+            # Verify it's a 64-character hex string (BLAKE3 output)
+            assert len(checksum) == 64
+            assert all(c in "0123456789abcdef" for c in checksum)
+            
+            # Verify consistency (same file = same hash)
+            checksum2 = await client.compute_checksum(test_file)
+            assert checksum == checksum2
+    
+    @pytest.mark.asyncio
+    async def test_compute_checksum_large_file(self, tmp_path: Path):
+        """Test computing checksum of a larger file."""
+        test_file = tmp_path / "large.bin"
+        # Create a 5MB file with repeating pattern
+        content = b"Doomsday OS test data chunk. " * 100000
+        test_file.write_bytes(content)
+        
+        async with DownloadClient() as client:
+            checksum = await client.compute_checksum(test_file)
+            
+            assert len(checksum) == 64
+    
+    @pytest.mark.asyncio
+    async def test_compute_checksum_with_progress(self, tmp_path: Path):
+        """Test that progress callback is invoked during checksum computation."""
+        test_file = tmp_path / "test.bin"
+        content = b"X" * (2 * 1024 * 1024)  # 2MB
+        test_file.write_bytes(content)
+        
+        progress_calls = []
+        def progress_callback(downloaded: int, total: int, speed: float):
+            progress_calls.append((downloaded, total))
+        
+        async with DownloadClient() as client:
+            await client.compute_checksum(test_file, progress_callback)
+            
+            # Should have at least one progress call
+            assert len(progress_calls) > 0
+            # Last call should show complete
+            assert progress_calls[-1][0] == len(content)
+    
+    @pytest.mark.asyncio
+    async def test_verify_checksum_valid(self, tmp_path: Path):
+        """Test verifying a correct checksum."""
+        test_file = tmp_path / "test.bin"
+        content = b"Test content for checksum"
+        test_file.write_bytes(content)
+        
+        async with DownloadClient() as client:
+            # First compute the actual checksum
+            actual_checksum = await client.compute_checksum(test_file)
+            
+            # Verify with blake3: prefix
+            is_valid, computed = await client.verify_checksum(
+                test_file, f"blake3:{actual_checksum}"
+            )
+            assert is_valid is True
+            assert computed == actual_checksum
+            
+            # Verify without prefix
+            is_valid, computed = await client.verify_checksum(
+                test_file, actual_checksum
+            )
+            assert is_valid is True
+    
+    @pytest.mark.asyncio
+    async def test_verify_checksum_invalid(self, tmp_path: Path):
+        """Test detecting an invalid checksum."""
+        test_file = tmp_path / "test.bin"
+        content = b"Test content"
+        test_file.write_bytes(content)
+        
+        async with DownloadClient() as client:
+            # Use a made-up checksum
+            fake_checksum = "a" * 64
+            
+            is_valid, computed = await client.verify_checksum(
+                test_file, f"blake3:{fake_checksum}"
+            )
+            
+            assert is_valid is False
+            assert computed != fake_checksum
+    
+    @pytest.mark.asyncio
+    async def test_verify_checksum_case_insensitive(self, tmp_path: Path):
+        """Test that checksum comparison is case-insensitive."""
+        test_file = tmp_path / "test.bin"
+        content = b"Case test"
+        test_file.write_bytes(content)
+        
+        async with DownloadClient() as client:
+            actual_checksum = await client.compute_checksum(test_file)
+            
+            # Test uppercase
+            is_valid, _ = await client.verify_checksum(
+                test_file, actual_checksum.upper()
+            )
+            assert is_valid is True
+            
+            # Test mixed case
+            is_valid, _ = await client.verify_checksum(
+                test_file, actual_checksum.swapcase()
+            )
+            assert is_valid is True
+    
+    @pytest.mark.asyncio
+    async def test_download_with_valid_checksum(self, tmp_path: Path):
+        """Test download with checksum verification passes."""
+        import blake3
+        
+        async with DownloadClient() as client:
+            # Create a mock response content
+            test_content = b"Download test content for verification"
+            expected_checksum = blake3.blake3(test_content).hexdigest()
+            
+            # Mock the HTTP client
+            with patch.object(client, "_client") as mock_client:
+                # Setup HEAD response
+                mock_head_response = MagicMock()
+                mock_head_response.headers = {
+                    "content-length": str(len(test_content)),
+                    "accept-ranges": "bytes",
+                }
+                mock_head_response.raise_for_status = MagicMock()
+                mock_client.head = AsyncMock(return_value=mock_head_response)
+                
+                # Setup GET stream response
+                mock_get_response = MagicMock()
+                mock_get_response.status_code = 200
+                mock_get_response.headers = {"content-length": str(len(test_content))}
+                mock_get_response.raise_for_status = MagicMock()
+                
+                async def mock_aiter_bytes(chunk_size):
+                    yield test_content
+                
+                mock_get_response.aiter_bytes = mock_aiter_bytes
+                
+                mock_stream_context = MagicMock()
+                mock_stream_context.__aenter__ = AsyncMock(return_value=mock_get_response)
+                mock_stream_context.__aexit__ = AsyncMock(return_value=None)
+                mock_client.stream = MagicMock(return_value=mock_stream_context)
+                
+                output_path = tmp_path / "verified.bin"
+                result = await client.download(
+                    url="https://example.com/file.bin",
+                    output_path=output_path,
+                    verify_checksum=f"blake3:{expected_checksum}",
+                )
+                
+                assert result.success is True
+                assert result.error is None
+    
+    @pytest.mark.asyncio
+    async def test_download_with_invalid_checksum_fails(self, tmp_path: Path):
+        """Test download with wrong checksum verification fails."""
+        async with DownloadClient() as client:
+            test_content = b"Content that will fail verification"
+            wrong_checksum = "a" * 64  # Definitely wrong
+            
+            with patch.object(client, "_client") as mock_client:
+                mock_head_response = MagicMock()
+                mock_head_response.headers = {
+                    "content-length": str(len(test_content)),
+                    "accept-ranges": "bytes",
+                }
+                mock_head_response.raise_for_status = MagicMock()
+                mock_client.head = AsyncMock(return_value=mock_head_response)
+                
+                mock_get_response = MagicMock()
+                mock_get_response.status_code = 200
+                mock_get_response.headers = {"content-length": str(len(test_content))}
+                mock_get_response.raise_for_status = MagicMock()
+                
+                async def mock_aiter_bytes(chunk_size):
+                    yield test_content
+                
+                mock_get_response.aiter_bytes = mock_aiter_bytes
+                
+                mock_stream_context = MagicMock()
+                mock_stream_context.__aenter__ = AsyncMock(return_value=mock_get_response)
+                mock_stream_context.__aexit__ = AsyncMock(return_value=None)
+                mock_client.stream = MagicMock(return_value=mock_stream_context)
+                
+                output_path = tmp_path / "failed_verify.bin"
+                result = await client.download(
+                    url="https://example.com/file.bin",
+                    output_path=output_path,
+                    verify_checksum=f"blake3:{wrong_checksum}",
+                )
+                
+                assert result.success is False
+                assert "Checksum mismatch" in result.error

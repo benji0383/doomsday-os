@@ -388,7 +388,13 @@ doomsday-os/
   - `DownloadState` dataclass with JSON serialization
   - State files saved alongside partial downloads
   - Tracks URL, progress, timestamps, errors
-- [ ] **DL-004**: Implement BLAKE3 checksum verification
+- [x] **DL-004**: Implement BLAKE3 checksum verification ✅ *2026-01-24*
+  - `compute_checksum()` method for BLAKE3 hashing with progress callback
+  - `verify_checksum()` method for validating files against expected hashes
+  - Integration with download flow - automatic verification after download
+  - Support for "blake3:..." prefixed checksums and raw hex hashes
+  - Case-insensitive comparison
+  - 8 new unit tests for checksum functionality
 - [x] **DL-005**: Create Rich progress bar integration ✅ *2026-01-24*
   - `DownloadProgress` class for real-time progress
   - Shows filename, progress bar, size, speed, ETA
@@ -400,8 +406,9 @@ doomsday-os/
   - Progress display with Rich
   - Options: --force, --zim-only, --model-only
 - [x] **DL-008**: Write download module tests ✅ *2026-01-24*
-  - 22 unit tests for DownloadClient, DownloadState, DownloadResult
+  - 30 unit tests for DownloadClient, DownloadState, DownloadResult
   - Tests for progress display components
+  - Tests for BLAKE3 checksum verification
 
 ### 📥 Catalog Management
 
@@ -583,8 +590,8 @@ doomsday-os/
 - [x] Default catalog.toml with ZIMs and models
 - [x] Download manager with resume support
 - [x] Download CLI command implemented
+- [x] BLAKE3 checksum verification
 - [ ] Init command with interactive TUI
-- [ ] BLAKE3 checksum verification
 - [ ] Parallel downloads
 
 ---
