@@ -246,7 +246,10 @@ doomsday-os/
       async def process(self, question: str, conversation: Conversation) -> AsyncIterator[str]:
           ...
   ```
-- [ ] **AGENT-004**: Create `SimpleAgent` for YAML-defined agents
+- [x] **AGENT-004**: Create `SimpleAgent` for YAML-defined agents ✅ *2026-01-24*
+  - Agentic loop with tool calling
+  - JSON response parsing
+  - Automatic tool discovery
 - [x] **AGENT-005**: Create agent manifest YAML schema ✅ *2026-01-24*
 - [x] **AGENT-006**: Implement `AgentRegistry` for agent discovery ✅ *2026-01-24*
 - [x] **AGENT-007**: Implement agent loading from YAML ✅ *2026-01-24*
@@ -254,34 +257,35 @@ doomsday-os/
 
 ### 🤖 Built-in Agents
 
-- [ ] **AGENT-010**: Implement Medical Agent (Python, two-phase)
-  - Port logic from `ai_tools_mode.py`
-  - Gather phase prompt
-  - Answer phase prompt
-  - Safety-first response formatting
-- [ ] **AGENT-011**: Implement General Agent (YAML, simple)
+- [x] **AGENT-010**: Implement Medical Agent (YAML with safety prompt) ✅ *2026-01-24*
+  - Safety-first system prompt
+  - Low temperature for consistency
+  - Emergency symptom guidance
+- [x] **AGENT-011**: Implement General Agent (YAML, simple) ✅ *2026-01-24*
   - System prompt for general knowledge
   - All Kiwix tools enabled
 - [ ] **AGENT-012**: Implement Survival Agent (YAML, simple)
   - System prompt for survival guidance
   - Step-by-step procedural formatting
-- [ ] **AGENT-013**: Write agent test suite
-  - Test medical safety questions
-  - Test tool usage patterns
-  - Test conversation continuity
+- [x] **AGENT-013**: Write agent test suite ✅ *2026-01-24*
+  - Tests for Message, Conversation, AgentConfig
+  - Tests for AgentRegistry discovery
+  - Tests for OllamaClient parsing
+  - Integration tests for SimpleAgent
 
 ### 🤖 LLM Integration
 
-- [ ] **AGENT-020**: Create Ollama client wrapper
+- [x] **AGENT-020**: Create Ollama client wrapper ✅ *2026-01-24*
   ```python
   class OllamaClient:
-      async def chat(self, messages, format="json") -> AsyncIterator[str]: ...
+      async def chat(self, messages, format="json") -> LLMResponse: ...
+      async def chat_stream(self, messages) -> AsyncIterator[str]: ...
       async def health_check(self) -> bool: ...
   ```
-- [ ] **AGENT-021**: Implement JSON output parsing with fallbacks
-- [ ] **AGENT-022**: Implement streaming response handling
-- [ ] **AGENT-023**: Add retry logic for LLM calls
-- [ ] **AGENT-024**: Implement tool call extraction from LLM output
+- [x] **AGENT-021**: Implement JSON output parsing with fallbacks ✅ *2026-01-24*
+- [x] **AGENT-022**: Implement streaming response handling ✅ *2026-01-24*
+- [x] **AGENT-023**: Add retry logic for LLM calls ✅ *2026-01-24*
+- [x] **AGENT-024**: Implement tool call extraction from LLM output ✅ *2026-01-24*
 
 ---
 

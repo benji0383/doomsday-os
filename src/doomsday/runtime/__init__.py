@@ -9,8 +9,14 @@ from doomsday.runtime.kiwix_client import (
     SectionContent,
     TextMatch,
 )
+from doomsday.runtime.ollama_client import (
+    OllamaClient,
+    LLMResponse,
+    ToolCall,
+)
 
 __all__ = [
+    # Kiwix client
     "KiwixClient",
     "ArticleOutline",
     "ArticleSection",
@@ -18,4 +24,8 @@ __all__ = [
     "SearchResult",
     "SectionContent",
     "TextMatch",
+    # Ollama client
+    "OllamaClient",
+    "LLMResponse",
+    "ToolCall",
 ]

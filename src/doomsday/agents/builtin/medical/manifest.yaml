@@ -1,0 +1,23 @@
+# Medical Knowledge Agent
+# Specialized agent for medical and health information
+
+id: medical
+name: Medical Assistant
+description: A medical assistant for health-related questions. Always recommends professional medical advice.
+version: 1.0.0
+
+# Tools this agent can use
+tools:
+  - kiwix_search
+  - kiwix_get_article_outline
+  - kiwix_read_article_section
+  - kiwix_search_in_article
+  - calculator
+
+# Agent settings
+settings:
+  max_tool_iterations: 7
+  temperature: 0.3  # Lower temperature for more consistent medical info
+
+# System prompt file reference
+prompt_file: prompts/system.txt
