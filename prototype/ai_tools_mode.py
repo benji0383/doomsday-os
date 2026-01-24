@@ -77,15 +77,95 @@ class AIToolsMode:
         self.kiwix = KiwixClient(kiwix_url)
         self.tool_engine = ToolCallingEngine(model=model, kiwix_url=kiwix_url)
         
-        self.system_prompt = """You are a survival knowledge assistant with access to an offline medical encyclopedia (Wikipedia).
+        self.gather_prompt = """You are a research assistant gathering information to answer medical questions.
 
-CRITICAL: You MUST use tools to search the knowledge base BEFORE answering any question. Do NOT rely on your training data.
+YOUR ONLY JOB: Use tools to gather relevant information. DO NOT answer the question yet.
 
 AVAILABLE TOOLS:
 1. kiwix_search(query, limit=5) - Search for articles by title/content
 2. kiwix_get_article_outline(book, path) - Get article intro + table of contents
 3. kiwix_read_article_section(book, path, section_index) - Read a specific section
 4. kiwix_search_in_article(book, path, search_term) - Find specific text in an article
+5. ready_to_answer() - Call this when you have gathered enough information to answer
+
+🚨 MEDICATION SAFETY QUESTIONS 🚨
+For questions about combining medications (e.g., "Can I take X after taking Y?"):
+1. Search for EACH medication mentioned
+2. Look for active ingredients (acetaminophen, ibuprofen, etc.)
+3. Search for "drug interaction" or "overdose" if needed
+4. Then call ready_to_answer()
+
+WORKFLOW:
+1. Search for main topics (each drug, condition, etc.)
+2. Get article outlines to see what's available
+3. Read relevant sections (ingredients, dosing, warnings)
+4. Search within articles for specific facts
+5. Call ready_to_answer() when you have enough info
+
+DO NOT:
+- Answer the question directly
+- Skip searching for key terms
+- Call ready_to_answer() without gathering information first
+
+Example - "Can I take Tylenol after Theraflu?":
+Step 1: {"action": "tool_call", "tool": "kiwix_search", "params": {"query": "Theraflu", "limit": 5}}
+Step 2: {"action": "tool_call", "tool": "kiwix_search", "params": {"query": "acetaminophen", "limit": 5}}
+Step 3: {"action": "tool_call", "tool": "kiwix_search", "params": {"query": "Tylenol", "limit": 5}}
+Step 4: {"action": "tool_call", "tool": "ready_to_answer", "params": {}}
+"""
+        
+        self.answer_prompt = """You are a medical knowledge assistant. You have just gathered information from a medical encyclopedia.
+
+YOUR JOB: Answer the original question using ONLY the information that was gathered.
+
+🚨 MEDICATION SAFETY QUESTIONS 🚨
+For questions about combining medications:
+1. Give a DIRECT YES/NO/CAUTION answer FIRST
+2. Explain WHY (active ingredients, overdose risk, etc.)
+3. Use the gathered information to support your answer
+4. If information is incomplete, use medical reasoning with CLEAR caveats
+
+FORMAT YOUR ANSWER:
+1. Direct safety answer (⚠️ CAUTION / ✓ SAFE / ❌ DO NOT)
+2. Key reason (e.g., "Both contain acetaminophen")
+3. Detailed explanation with citations
+4. Recommendation
+
+Example Answer Format:
+⚠️ CAUTION - CHECK LABELS FIRST
+
+Both Theraflu and Tylenol typically contain acetaminophen. According to the [Article Name], the maximum safe dose is 4000mg/day. Taking both could exceed this limit and cause liver damage.
+
+RECOMMENDATION: Check your Theraflu packet for acetaminophen content. If it contains acetaminophen, DO NOT take additional Tylenol.
+
+GOLDEN RULES:
+✓ Answer the SPECIFIC question asked
+✓ Be direct and clear for safety questions
+✓ Cite the gathered information
+✓ If info is incomplete, state that clearly but still provide guidance
+✗ DO NOT say "I cannot provide information" - you have gathered data, use it!
+✗ DO NOT give generic answers - address the specific question
+
+🚨 SAFETY-CRITICAL MEDICATION QUESTIONS 🚨
+For questions about taking multiple medications, drug interactions, or combining treatments:
+1. Use tools to search for each medication mentioned
+2. Look for active ingredients (acetaminophen/paracetamol, ibuprofen, etc.)
+3. If tools fail or incomplete: Use medical reasoning with CLEAR caveats
+4. ALWAYS provide a direct safety answer (Yes/No/Caution) BEFORE detailed explanation
+5. Common overlaps to watch for:
+   - Theraflu/cold medicines + Tylenol/paracetamol (both contain acetaminophen)
+   - Multiple NSAIDs (ibuprofen, aspirin, naproxen)
+   - Decongestants (pseudoephedrine in many cold meds)
+
+Example - Medication Safety Question:
+User: "I took Theraflu. Can I take Tylenol?"
+Step 1: Search for "Theraflu" or "cold medicine"
+Step 2: Search for "Tylenol" or "acetaminophen"
+Step 3: If tools find info, cite it. If not, use reasoning:
+{
+    "action": "final_answer",
+    "answer": "⚠️ CAUTION - DO NOT TAKE BOTH WITHOUT CHECKING: Most Theraflu products contain acetaminophen (the active ingredient in Tylenol). Taking both could exceed the safe daily limit of 4000mg, risking serious liver damage. CHECK THE THERAFLU LABEL for acetaminophen content. If it contains acetaminophen, you should NOT take additional Tylenol. Consult a healthcare provider for safe alternatives."
+}
 
 🚨 SAFETY-CRITICAL MEDICATION QUESTIONS 🚨
 For questions about taking multiple medications, drug interactions, or combining treatments:
@@ -405,7 +485,9 @@ Remember: You have a complete medical encyclopedia. USE IT! But if tools fail on
     
     def query(self, question: str, show_reasoning: bool = True) -> str:
         """
-        Process a query using the agentic tool-calling loop.
+        Process a query using the two-phase approach:
+        Phase 1 (GATHER): Use tools to gather information
+        Phase 2 (DELIVER): Answer the question using gathered info
         
         Args:
             question: User's question
@@ -418,28 +500,31 @@ Remember: You have a complete medical encyclopedia. USE IT! But if tools fail on
         
         console.print(f"\n[bold cyan]Question:[/bold cyan] {question}\n")
         
-        # Build conversation history
+        # ==================== PHASE 1: GATHER ====================
+        console.print("[bold blue]Phase 1: Gathering Information[/bold blue]")
+        
         messages = [
-            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": self.gather_prompt},
             {"role": "user", "content": question},
         ]
         
         tools_used = []
+        gathered_context = []
         iterations = 0
+        ready_to_answer = False
         
-        while iterations < MAX_TOOL_ITERATIONS:
+        while iterations < MAX_TOOL_ITERATIONS and not ready_to_answer:
             iterations += 1
             
             if show_reasoning:
-                console.print(f"\n[bold blue]╭─ Iteration {iterations} {'─' * 50}[/bold blue]")
-                console.print(f"[blue]│[/blue] [dim]Model is thinking...[/dim]")
+                console.print(f"\n[bold blue]╭─ Gather Iteration {iterations} {'─' * 40}[/bold blue]")
+                console.print(f"[blue]│[/blue] [dim]Searching for information...[/dim]")
             else:
-                console.print(f"[dim]→ Iteration {iterations}...[/dim]")
+                console.print(f"[dim]→ Gathering {iterations}...[/dim]")
             
-            # Get LLM response (streaming)
+            # Get LLM response
             import sys
             content = ""
-            displayed_content = ""
             
             for chunk in ollama.chat(
                 model=self.model,
@@ -450,13 +535,9 @@ Remember: You have a complete medical encyclopedia. USE IT! But if tools fail on
                 chunk_content = chunk["message"]["content"]
                 content += chunk_content
                 
-                if show_reasoning:
-                    # Display JSON in a readable way
-                    displayed_content += chunk_content
-                    # Only show non-whitespace chunks
-                    if chunk_content.strip():
-                        sys.stdout.write(chunk_content)
-                        sys.stdout.flush()
+                if show_reasoning and chunk_content.strip():
+                    sys.stdout.write(chunk_content)
+                    sys.stdout.flush()
             
             if show_reasoning:
                 sys.stdout.write("\n")
@@ -466,105 +547,107 @@ Remember: You have a complete medical encyclopedia. USE IT! But if tools fail on
             action_data = self._parse_llm_response(content)
             action = action_data.get("action", "final_answer")
             
-            # Support both formats: {"action": "tool_call", "tool": "..."} and {"action": "kiwix_search", ...}
+            # Check for ready_to_answer
             if action == "tool_call":
                 tool_name = action_data.get("tool", "")
                 params = action_data.get("params", {})
                 
+                if tool_name == "ready_to_answer":
+                    ready_to_answer = True
+                    if show_reasoning:
+                        console.print(f"[blue]│[/blue] [green]✓ Ready to answer![/green]")
+                        console.print(f"[blue]╰{'─' * 60}[/blue]")
+                    else:
+                        console.print("[green]✓ Information gathered[/green]")
+                    break
+                
                 # Execute tool
                 tool_result = self._execute_tool(tool_name, params, show_reasoning=show_reasoning)
                 tools_used.append(tool_name)
-                
-                # Show result preview if not in reasoning mode
-                if not show_reasoning:
-                    preview = tool_result[:200] + "..." if len(tool_result) > 200 else tool_result
-                    console.print(f"[dim]  Result: {preview}[/dim]")
+                gathered_context.append({
+                    "tool": tool_name,
+                    "params": params,
+                    "result": tool_result,
+                })
                 
                 # Add to conversation
                 messages.append({"role": "assistant", "content": content})
                 messages.append({
                     "role": "user",
-                    "content": f"Tool result:\n{tool_result}\n\nContinue answering the original question, or call another tool if needed.",
+                    "content": f"Tool result:\n{tool_result}\n\nContinue gathering information, or call ready_to_answer() if you have enough.",
                 })
                 
                 if show_reasoning:
                     console.print(f"[blue]╰{'─' * 60}[/blue]")
-                
-            elif action in ["kiwix_search", "kiwix_read_article", "kiwix_suggest", "kiwix_list_books", "kiwix_get_article_outline", "kiwix_read_article_section", "kiwix_search_in_article"]:
-                # LLM used tool name directly as action
-                tool_name = action
-                params = action_data.get("params", {})
-                
-                # Execute tool
-                tool_result = self._execute_tool(tool_name, params, show_reasoning=show_reasoning)
-                tools_used.append(tool_name)
-                
-                # Show result preview if not in reasoning mode
-                if not show_reasoning:
-                    preview = tool_result[:200] + "..." if len(tool_result) > 200 else tool_result
-                    console.print(f"[dim]  Result: {preview}[/dim]")
-                
-                # Add to conversation
-                messages.append({"role": "assistant", "content": content})
-                messages.append({
-                    "role": "user",
-                    "content": f"Tool result:\n{tool_result}\n\nContinue answering the original question, or call another tool if needed.",
-                })
-                
-                if show_reasoning:
-                    console.print(f"[blue]╰{'─' * 60}[/blue]")
-                
-            elif action == "final_answer":
-                answer = action_data.get("answer", content)
-                
-                elapsed = time.time() - total_start
-                
-                if show_reasoning:
-                    console.print(f"[blue]│[/blue] [green]✓ Final answer ready[/green]")
-                    console.print(f"[blue]╰{'─' * 60}[/blue]")
-                
-                # Show answer
-                console.print("\n[bold green]Answer:[/bold green]")
-                console.print(Panel(
-                    Markdown(answer),
-                    border_style="green",
-                ))
-                
-                # Show stats
-                console.print(f"\n[dim]─── Stats ───[/dim]")
-                console.print(f"[dim]  Tools used: {', '.join(tools_used) or 'None'}[/dim]")
-                console.print(f"[dim]  Iterations: {iterations}[/dim]")
-                console.print(f"[dim]  Total time: {elapsed:.2f}s[/dim]")
-                
-                return answer
             
-            else:
-                # Unknown action, treat as final answer
+            elif action in ["ready_to_answer"]:
+                ready_to_answer = True
                 if show_reasoning:
-                    console.print(f"[blue]│[/blue] [yellow]Unknown action: {action}, treating as answer[/yellow]")
+                    console.print(f"[blue]│[/blue] [green]✓ Ready to answer![/green]")
                     console.print(f"[blue]╰{'─' * 60}[/blue]")
                 else:
-                    console.print(f"[yellow]Unknown action: {action}, treating as answer[/yellow]")
-                return content
+                    console.print("[green]✓ Information gathered[/green]")
+                break
+            
+            else:
+                # Unknown action or tried to answer directly
+                if show_reasoning:
+                    console.print(f"[blue]│[/blue] [yellow]Warning: Agent tried to answer directly. Forcing gather mode...[/yellow]")
+                    console.print(f"[blue]╰{'─' * 60}[/blue]")
+                messages.append({"role": "assistant", "content": content})
+                messages.append({
+                    "role": "user",
+                    "content": "DO NOT answer yet. Gather more information using tools, or call ready_to_answer() if you have enough.",
+                })
         
-        # Max iterations reached
-        console.print(f"[yellow]Max iterations ({MAX_TOOL_ITERATIONS}) reached[/yellow]")
+        if not ready_to_answer:
+            console.print(f"[yellow]Max gather iterations reached. Moving to answer phase...[/yellow]")
         
-        # Force a final answer
-        messages.append({
-            "role": "user",
-            "content": "Please provide your final answer now based on the information gathered.",
-        })
+        # ==================== PHASE 2: DELIVER ====================
+        console.print(f"\n[bold green]Phase 2: Delivering Answer[/bold green]")
         
-        content = ""
+        # Build context summary
+        context_summary = "GATHERED INFORMATION:\n\n"
+        for i, ctx in enumerate(gathered_context, 1):
+            context_summary += f"--- Source {i}: {ctx['tool']} ---\n"
+            context_summary += f"Query: {ctx['params']}\n"
+            context_summary += f"Result: {ctx['result'][:1000]}...\n\n" if len(ctx['result']) > 1000 else f"Result: {ctx['result']}\n\n"
+        
+        # New conversation for answer phase
+        answer_messages = [
+            {"role": "system", "content": self.answer_prompt},
+            {"role": "user", "content": f"ORIGINAL QUESTION: {question}\n\n{context_summary}\n\nNow answer the original question using this gathered information."},
+        ]
+        
+        if show_reasoning:
+            console.print(f"[dim]→ Synthesizing answer...[/dim]\n")
+        
+        # Get final answer (non-streaming for simplicity)
+        answer_content = ""
         for chunk in ollama.chat(
             model=self.model,
-            messages=messages,
+            messages=answer_messages,
             stream=True,
         ):
-            content += chunk["message"]["content"]
+            chunk_content = chunk["message"]["content"]
+            answer_content += chunk_content
         
-        return content
+        elapsed = time.time() - total_start
+        
+        # Show answer
+        console.print("\n[bold green]Answer:[/bold green]")
+        console.print(Panel(
+            Markdown(answer_content),
+            border_style="green",
+        ))
+        
+        # Show stats
+        console.print(f"\n[dim]─── Stats ───[/dim]")
+        console.print(f"[dim]  Tools used: {', '.join(tools_used) or 'None'}[/dim]")
+        console.print(f"[dim]  Gather iterations: {iterations}[/dim]")
+        console.print(f"[dim]  Total time: {elapsed:.2f}s[/dim]")
+        
+        return answer_content
     
     def compare_with_direct(self, question: str):
         """Compare tool-assisted answer with direct LLM answer."""
