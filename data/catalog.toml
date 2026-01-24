@@ -1,0 +1,156 @@
+# Doomsday OS Catalog
+# Contains ZIM file and LLM model definitions
+#
+# ZIM files from https://download.kiwix.org/zim/
+# Models compatible with Ollama
+
+# ============================================================================
+# ZIM Files - Knowledge Bases
+# ============================================================================
+
+[[zim]]
+id = "wikipedia_en_medicine_maxi"
+name = "Wikipedia Medicine (Maxi)"
+description = "Complete Wikipedia medical articles with images"
+url = "https://download.kiwix.org/zim/wikipedia/wikipedia_en_medicine_maxi_2025-09.zim"
+size_gb = 2.1
+checksum = ""  # TODO: Add BLAKE3 checksum
+recommended_for = ["medical"]
+language = "en"
+
+[[zim]]
+id = "wikipedia_en_medicine_mini"
+name = "Wikipedia Medicine (Mini)"
+description = "Essential Wikipedia medical articles, text-only"
+url = "https://download.kiwix.org/zim/wikipedia/wikipedia_en_medicine_mini_2026-01.zim"
+size_gb = 0.4
+checksum = ""
+recommended_for = ["medical"]
+language = "en"
+
+[[zim]]
+id = "wikipedia_en_all_maxi"
+name = "Wikipedia English (Full)"
+description = "Complete English Wikipedia with all articles and images"
+url = "https://download.kiwix.org/zim/wikipedia/wikipedia_en_all_maxi_2025-12.zim"
+size_gb = 102.0
+checksum = ""
+recommended_for = ["general", "survival"]
+language = "en"
+
+[[zim]]
+id = "wikipedia_en_all_nopic"
+name = "Wikipedia English (No Pictures)"
+description = "Complete English Wikipedia, text-only"
+url = "https://download.kiwix.org/zim/wikipedia/wikipedia_en_all_nopic_2025-12.zim"
+size_gb = 25.0
+checksum = ""
+recommended_for = ["general", "survival"]
+language = "en"
+
+[[zim]]
+id = "wikihow_en_all_maxi"
+name = "WikiHow (Full)"
+description = "How-to articles with step-by-step instructions"
+url = "https://download.kiwix.org/zim/wikihow/wikihow_en_all_maxi_2024-10.zim"
+size_gb = 10.5
+checksum = ""
+recommended_for = ["survival", "general"]
+language = "en"
+
+[[zim]]
+id = "wiktionary_en_all_maxi"
+name = "Wiktionary English"
+description = "English dictionary and thesaurus"
+url = "https://download.kiwix.org/zim/wiktionary/wiktionary_en_all_maxi_2025-11.zim"
+size_gb = 8.7
+checksum = ""
+recommended_for = ["general"]
+language = "en"
+
+[[zim]]
+id = "stackexchange_outdoors"
+name = "StackExchange Outdoors"
+description = "Q&A for outdoor enthusiasts and survivalists"
+url = "https://download.kiwix.org/zim/stack_exchange/outdoors.stackexchange.com_en_all_2025-01.zim"
+size_gb = 0.05
+checksum = ""
+recommended_for = ["survival"]
+language = "en"
+
+[[zim]]
+id = "stackexchange_diy"
+name = "StackExchange DIY"
+description = "Q&A for home improvement and repair"
+url = "https://download.kiwix.org/zim/stack_exchange/diy.stackexchange.com_en_all_2025-01.zim"
+size_gb = 0.2
+checksum = ""
+recommended_for = ["survival", "general"]
+language = "en"
+
+# ============================================================================
+# LLM Models - Ollama Compatible
+# ============================================================================
+
+[[model]]
+id = "qwen3:1.7b"
+name = "Qwen 3 1.7B"
+description = "Efficient small model with good reasoning, supports tool calling"
+size_gb = 1.4
+min_ram_gb = 4
+recommended_for = ["low-ram"]
+supports_tools = true
+
+[[model]]
+id = "qwen2.5:1.5b"
+name = "Qwen 2.5 1.5B"
+description = "Fast, lightweight model for basic tasks"
+size_gb = 1.2
+min_ram_gb = 4
+recommended_for = ["low-ram"]
+supports_tools = true
+
+[[model]]
+id = "qwen2.5:3b"
+name = "Qwen 2.5 3B"
+description = "Balanced model with improved reasoning"
+size_gb = 2.0
+min_ram_gb = 8
+recommended_for = ["medium-ram"]
+supports_tools = true
+
+[[model]]
+id = "qwen2.5:7b"
+name = "Qwen 2.5 7B"
+description = "Capable model for complex tasks"
+size_gb = 4.3
+min_ram_gb = 16
+recommended_for = ["high-ram"]
+supports_tools = true
+
+[[model]]
+id = "llama3.2:3b"
+name = "Llama 3.2 3B"
+description = "Meta's latest small model with strong reasoning"
+size_gb = 2.0
+min_ram_gb = 8
+recommended_for = ["medium-ram"]
+supports_tools = true
+
+[[model]]
+id = "mistral:7b"
+name = "Mistral 7B"
+description = "Excellent reasoning and instruction following"
+size_gb = 4.1
+min_ram_gb = 16
+recommended_for = ["high-ram"]
+supports_tools = true
+
+[[model]]
+id = "phi3:mini"
+name = "Phi-3 Mini"
+description = "Microsoft's compact model with strong performance"
+size_gb = 2.2
+min_ram_gb = 8
+recommended_for = ["medium-ram"]
+supports_tools = true
