@@ -150,8 +150,32 @@ class ZimExtractor:
         
         source_zim = self.zim_path.stem
         
-        # Get all entries
-        all_entries = list(self.archive.iter_by_path())
+        # Get total entry count for iteration
+        total_entries = self.archive.all_entry_count
+        
+        def process_entry(entry):
+            """Process a single entry and return Article or None."""
+            if not self._is_content_article(entry):
+                return None
+            
+            try:
+                item = entry.get_item()
+                content = bytes(item.content).decode("utf-8", errors="ignore")
+                text = self._clean_html(content)
+                
+                word_count = len(text.split())
+                if word_count < min_words:
+                    return None
+                
+                return Article(
+                    title=entry.title,
+                    path=entry.path,
+                    text=text,
+                    source_zim=source_zim,
+                    word_count=word_count,
+                )
+            except Exception:
+                return None
         
         if show_progress:
             progress = Progress(
@@ -164,59 +188,30 @@ class ZimExtractor:
             with progress:
                 task = progress.add_task(
                     f"[cyan]Extracting articles from {self.zim_path.name}...",
-                    total=len(all_entries)
+                    total=total_entries
                 )
                 
-                for entry in all_entries:
+                for entry_id in range(total_entries):
                     progress.advance(task)
                     
-                    if not self._is_content_article(entry):
-                        continue
-                    
                     try:
-                        item = entry.get_item()
-                        content = bytes(item.content).decode("utf-8", errors="ignore")
-                        text = self._clean_html(content)
-                        
-                        word_count = len(text.split())
-                        if word_count < min_words:
-                            continue
-                        
-                        yield Article(
-                            title=entry.title,
-                            path=entry.path,
-                            text=text,
-                            source_zim=source_zim,
-                            word_count=word_count,
-                        )
-                        
-                    except Exception as e:
-                        console.print(f"[yellow]Warning: Failed to process {entry.path}: {e}[/yellow]")
+                        entry = self.archive._get_entry_by_id(entry_id)
+                    except Exception:
                         continue
+                    
+                    article = process_entry(entry)
+                    if article:
+                        yield article
         else:
-            for entry in all_entries:
-                if not self._is_content_article(entry):
-                    continue
-                
+            for entry_id in range(total_entries):
                 try:
-                    item = entry.get_item()
-                    content = bytes(item.content).decode("utf-8", errors="ignore")
-                    text = self._clean_html(content)
-                    
-                    word_count = len(text.split())
-                    if word_count < min_words:
-                        continue
-                    
-                    yield Article(
-                        title=entry.title,
-                        path=entry.path,
-                        text=text,
-                        source_zim=source_zim,
-                        word_count=word_count,
-                    )
-                    
+                    entry = self.archive._get_entry_by_id(entry_id)
                 except Exception:
                     continue
+                
+                article = process_entry(entry)
+                if article:
+                    yield article
 
 
 def main():
