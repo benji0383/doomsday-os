@@ -5,3 +5,7 @@ prototype/*.zim
 prototype/__pycache__
 prototype/kiwix/
 /doomsday_vectors
+
+*.gguf
+/prototype/llama.cpp
+/prototype/ollama
