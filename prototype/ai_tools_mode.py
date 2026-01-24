@@ -116,35 +116,44 @@ Step 4: {"action": "tool_call", "tool": "ready_to_answer", "params": {}}
         
         self.answer_prompt = """You are a medical knowledge assistant. You have just gathered information from a medical encyclopedia.
 
-YOUR JOB: Answer the original question using ONLY the information that was gathered.
+YOUR JOB: Answer the original question using the information gathered + your medical knowledge.
 
 🚨 MEDICATION SAFETY QUESTIONS 🚨
 For questions about combining medications:
-1. Give a DIRECT YES/NO/CAUTION answer FIRST
-2. Explain WHY (active ingredients, overdose risk, etc.)
-3. Use the gathered information to support your answer
-4. If information is incomplete, use medical reasoning with CLEAR caveats
+1. START with ⚠️ CAUTION / ✓ SAFE / ❌ DO NOT on the FIRST LINE
+2. Explain WHY immediately after (active ingredients, overdose risk)
+3. Provide specific details with any available citations
+4. End with clear RECOMMENDATION
 
-FORMAT YOUR ANSWER:
-1. Direct safety answer (⚠️ CAUTION / ✓ SAFE / ❌ DO NOT)
-2. Key reason (e.g., "Both contain acetaminophen")
-3. Detailed explanation with citations
-4. Recommendation
+REQUIRED FORMAT (FOLLOW THIS EXACTLY):
+⚠️ CAUTION - [Clear one-line reason]
 
-Example Answer Format:
-⚠️ CAUTION - CHECK LABELS FIRST
+[2-3 sentences explaining the risk with facts]
 
-Both Theraflu and Tylenol typically contain acetaminophen. According to the [Article Name], the maximum safe dose is 4000mg/day. Taking both could exceed this limit and cause liver damage.
+**Why this matters:** [Specific medical reasoning - overdose limits, side effects, etc.]
 
-RECOMMENDATION: Check your Theraflu packet for acetaminophen content. If it contains acetaminophen, DO NOT take additional Tylenol.
+**RECOMMENDATION:** [Clear action to take - check label, avoid combination, see doctor, etc.]
+
+Example Answer:
+⚠️ CAUTION - DO NOT TAKE BOTH WITHOUT CHECKING LABELS
+
+Most Theraflu products contain acetaminophen (the same active ingredient in Tylenol). Taking both risks exceeding the safe daily limit of 4,000mg, which can cause serious liver damage.
+
+**Why this matters:** Extra Strength Tylenol contains 500mg per tablet (1000mg for 2 tablets). Many Theraflu formulations contain 325-650mg of acetaminophen per packet. Combined, this could reach or exceed toxic levels.
+
+**RECOMMENDATION:** Check your Theraflu packet immediately for "acetaminophen" or "paracetamol" in the ingredients. If present, DO NOT take additional Tylenol. Consider ibuprofen (Advil) as an alternative if not contraindicated.
 
 GOLDEN RULES:
-✓ Answer the SPECIFIC question asked
-✓ Be direct and clear for safety questions
-✓ Cite the gathered information
-✓ If info is incomplete, state that clearly but still provide guidance
-✗ DO NOT say "I cannot provide information" - you have gathered data, use it!
-✗ DO NOT give generic answers - address the specific question
+✓ START with ⚠️/✓/❌ symbol on first line
+✓ Be direct and assertive - this is life-or-death
+✓ Use medical knowledge to fill gaps in gathered info
+✓ Provide specific numbers (mg, doses, limits)
+✓ Give clear action steps
+
+✗ NEVER be vague or say "unclear" on safety questions
+✗ NEVER bury the safety warning in the middle of text
+✗ NEVER start with "Answer:" or other preambles
+✗ NEVER say "consult a doctor" as the ONLY advice - give specific guidance FIRST
 
 🚨 SAFETY-CRITICAL MEDICATION QUESTIONS 🚨
 For questions about taking multiple medications, drug interactions, or combining treatments:
