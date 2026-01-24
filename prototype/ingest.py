@@ -71,28 +71,33 @@ class IngestPipeline:
         console.print(f"\n[cyan]Loading embedding model: {EMBEDDING_MODEL}[/cyan]")
         start = time.time()
         
-        # fastembed auto-detects GPU (CUDA/MPS)
-        self.embedder = TextEmbedding(
-            model_name=EMBEDDING_MODEL,
-            # providers will auto-select GPU if available
-        )
+        # Determine best available provider for ONNX runtime
+        providers = None
+        gpu_status = "Not available, using CPU"
+        try:
+            import onnxruntime as ort
+            available = ort.get_available_providers()
+            if "CUDAExecutionProvider" in available:
+                providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                gpu_status = "CUDA enabled"
+            elif "CoreMLExecutionProvider" in available:
+                providers = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+                gpu_status = "CoreML (Apple) enabled"
+        except ImportError:
+            pass
+        
+        # Initialize with explicit providers if GPU available
+        if providers:
+            self.embedder = TextEmbedding(
+                model_name=EMBEDDING_MODEL,
+                providers=providers,
+            )
+        else:
+            self.embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
         
         elapsed = time.time() - start
         console.print(f"[green]✓ Model loaded in {elapsed:.2f}s[/green]")
-        
-        # Check if GPU is being used
-        # fastembed uses ONNX runtime, check providers
-        try:
-            import onnxruntime as ort
-            providers = ort.get_available_providers()
-            if "CUDAExecutionProvider" in providers:
-                console.print("[green]  GPU: CUDA available[/green]")
-            elif "CoreMLExecutionProvider" in providers:
-                console.print("[green]  GPU: CoreML (Apple) available[/green]")
-            else:
-                console.print("[yellow]  GPU: Not available, using CPU[/yellow]")
-        except ImportError:
-            pass
+        console.print(f"[{'green' if 'enabled' in gpu_status else 'yellow'}]  GPU: {gpu_status}[/{'green' if 'enabled' in gpu_status else 'yellow'}]")
             
     def _init_database(self):
         """Initialize LanceDB with FTS support."""
