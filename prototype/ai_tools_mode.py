@@ -401,11 +401,30 @@ When ready to answer, respond with:
             if action == "tool_call":
                 tool_name = action_data.get("tool", "")
                 params = action_data.get("params", {})
-            elif action in ["kiwix_search", "kiwix_read_article", "kiwix_suggest"]:
+                
+                # Execute tool
+                tool_result = self._execute_tool(tool_name, params, show_reasoning=show_reasoning)
+                tools_used.append(tool_name)
+                
+                # Show result preview if not in reasoning mode
+                if not show_reasoning:
+                    preview = tool_result[:200] + "..." if len(tool_result) > 200 else tool_result
+                    console.print(f"[dim]  Result: {preview}[/dim]")
+                
+                # Add to conversation
+                messages.append({"role": "assistant", "content": content})
+                messages.append({
+                    "role": "user",
+                    "content": f"Tool result:\n{tool_result}\n\nContinue answering the original question, or call another tool if needed.",
+                })
+                
+                if show_reasoning:
+                    console.print(f"[blue]╰{'─' * 60}[/blue]")
+                
+            elif action in ["kiwix_search", "kiwix_read_article", "kiwix_suggest", "kiwix_list_books", "kiwix_get_article_outline", "kiwix_read_article_section", "kiwix_search_in_article"]:
                 # LLM used tool name directly as action
                 tool_name = action
                 params = action_data.get("params", {})
-                action = "tool_call"  # Normalize to tool_call
                 
                 # Execute tool
                 tool_result = self._execute_tool(tool_name, params, show_reasoning=show_reasoning)
