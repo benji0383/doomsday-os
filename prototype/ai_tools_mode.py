@@ -243,9 +243,15 @@ When ready to answer, respond with:
             action_data = self._parse_llm_response(content)
             action = action_data.get("action", "final_answer")
             
+            # Support both formats: {"action": "tool_call", "tool": "..."} and {"action": "kiwix_search", ...}
             if action == "tool_call":
                 tool_name = action_data.get("tool", "")
                 params = action_data.get("params", {})
+            elif action in ["kiwix_search", "kiwix_read_article", "kiwix_suggest"]:
+                # LLM used tool name directly as action
+                tool_name = action
+                params = action_data.get("params", {})
+                action = "tool_call"  # Normalize to tool_call
                 
                 # Execute tool
                 tool_result = self._execute_tool(tool_name, params)
