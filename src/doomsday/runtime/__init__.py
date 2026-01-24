@@ -15,6 +15,9 @@ from doomsday.runtime.ollama_client import (
     ToolCall,
 )
 
+# Note: api module is not imported at the package level to avoid circular imports.
+# Import directly: from doomsday.runtime.api import app, run_server
+
 __all__ = [
     # Kiwix client
     "KiwixClient",

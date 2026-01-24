@@ -268,22 +268,26 @@ def create_simple_agent(
     ollama_model: str = "qwen3:1.7b",
     kiwix_url: str = "http://localhost:8080",
     tool_registry: ToolRegistry | None = None,
+    ollama_client: OllamaClient | None = None,
+    kiwix_client: KiwixClient | None = None,
 ) -> SimpleAgent:
     """
     Factory function to create a SimpleAgent with dependencies.
     
     Args:
         config: Agent configuration
-        ollama_host: Ollama server URL
-        ollama_model: Model to use for inference
-        kiwix_url: Kiwix server URL
+        ollama_host: Ollama server URL (used if ollama_client not provided)
+        ollama_model: Model to use for inference (used if ollama_client not provided)
+        kiwix_url: Kiwix server URL (used if kiwix_client not provided)
         tool_registry: Tool registry (creates default if not provided)
+        ollama_client: Pre-configured Ollama client (optional)
+        kiwix_client: Pre-configured Kiwix client (optional)
         
     Returns:
         Configured SimpleAgent instance
     """
-    ollama = OllamaClient(host=ollama_host, model=ollama_model)
-    kiwix = KiwixClient(base_url=kiwix_url)
+    ollama = ollama_client or OllamaClient(host=ollama_host, model=ollama_model)
+    kiwix = kiwix_client or KiwixClient(base_url=kiwix_url)
     
     if tool_registry is None:
         from doomsday.tools.builtin import get_builtin_tools_path

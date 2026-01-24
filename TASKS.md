@@ -295,16 +295,16 @@ doomsday-os/
 
 ### 🌐 Agent Runtime API
 
-- [ ] **API-001**: Create FastAPI application
-- [ ] **API-002**: Implement `/api/health` endpoint
-- [ ] **API-003**: Implement `/api/agents` endpoint
+- [x] **API-001**: Create FastAPI application ✅ *2026-01-24*
+- [x] **API-002**: Implement `/api/health` endpoint ✅ *2026-01-24*
+- [x] **API-003**: Implement `/api/agents` endpoint ✅ *2026-01-24*
   - List available agents
   - Return agent metadata
-- [ ] **API-004**: Implement `/api/chat` endpoint
+- [x] **API-004**: Implement `/api/chat` endpoint ✅ *2026-01-24*
   - Accept: agent_id, conversation_id?, message
   - Return: SSE stream of response chunks
   - Support tool call visibility in stream
-- [ ] **API-005**: Implement conversation management
+- [x] **API-005**: Implement conversation management (in-memory) ✅ *2026-01-24*
   - `GET /api/conversations` — list all
   - `GET /api/conversations/{id}` — get history
   - `DELETE /api/conversations/{id}` — delete
@@ -314,7 +314,8 @@ doomsday-os/
   CREATE TABLE messages (id, conversation_id, role, content, tool_name, tool_result, created_at);
   CREATE TABLE citations (id, message_id, book, path, title, section);
   ```
-- [ ] **API-007**: Add CORS configuration for web UI
+- [x] **API-007**: Add CORS configuration for web UI ✅ *2026-01-24*
+- [x] **API-008**: Write runtime API tests ✅ *2026-01-24*
 
 ### 🌐 Kiwix Client
 
@@ -520,9 +521,9 @@ doomsday-os/
 | Milestone | Target | Deliverable |
 |-----------|--------|-------------|
 | **M0: Prototype** | ✅ Done | Validated agent approach |
-| **M1: Tool Framework** | Week 2 | Working tool system |
-| **M2: Agent Framework** | Week 4 | Working agent system |
-| **M3: Runtime API** | Week 6 | FastAPI service with chat |
+| **M1: Tool Framework** | ✅ Done | Working tool system |
+| **M2: Agent Framework** | ✅ Done | Working agent system |
+| **M3: Runtime API** | 🚧 In Progress | FastAPI service with chat |
 | **M4: CLI + Download** | Week 8 | Can download ZIMs and models |
 | **M5: TUI Client** | Week 10 | Working TUI chat interface |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
