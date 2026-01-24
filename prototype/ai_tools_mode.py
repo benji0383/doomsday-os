@@ -80,17 +80,19 @@ class AIToolsMode:
         self.system_prompt = """You are a survival knowledge assistant with access to an offline knowledge base.
 
 You have the following tools available:
-1. kiwix_search(query, limit=5) - Search for articles matching a query
+1. kiwix_search(query, limit=5) - Full-text search for articles. Returns titles, snippets, book and path.
 2. kiwix_read_article(book, path) - Read the full content of a specific article
-3. kiwix_suggest(term) - Get article title suggestions
+3. kiwix_suggest(term) - Get article title suggestions for autocomplete
+4. kiwix_list_books() - List all available ZIM books/encyclopedias
 
 IMPORTANT RULES:
 1. Use tools to find information before answering
-2. For specific facts, ALWAYS search first
+2. For specific facts, ALWAYS search first using kiwix_search
 3. You can call multiple tools if needed
-4. Cite your sources by mentioning article titles
-5. If tools return no results, say so honestly
-6. For medical information, always recommend professional consultation
+4. When reading an article, use the 'book' and 'path' from search results
+5. Cite your sources by mentioning article titles
+6. If tools return no results, say so honestly
+7. For medical information, always recommend professional consultation
 
 When you have enough information, provide your final answer.
 When you need more information, request a tool call.
@@ -162,9 +164,27 @@ When ready to answer, respond with:
             console.print(f"[dim]  Params: {params}[/dim]")
         
         try:
-            if tool_name == "kiwix_search":
+            if tool_name == "kiwix_list_books":
+                books = self.kiwix.list_books()
+                if books:
+                    result_str = json.dumps(books, indent=2)
+                    if show_reasoning:
+                        console.print(f"[cyan]│ Found:[/cyan] {len(books)} books")
+                        for i, book in enumerate(books[:3], 1):
+                            console.print(f"[cyan]│   {i}.[/cyan] {book.get('title', book.get('id', 'Unknown'))}")
+                        if len(books) > 3:
+                            console.print(f"[cyan]│   ...[/cyan] and {len(books) - 3} more")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return result_str
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] No books found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "No books available."
+            
+            elif tool_name == "kiwix_search":
                 results = self.kiwix.search(
                     query=params.get("query", ""),
+                    book=params.get("book"),
                     limit=params.get("limit", 5),
                 )
                 if results:
@@ -204,12 +224,14 @@ When ready to answer, respond with:
             elif tool_name == "kiwix_suggest":
                 suggestions = self.kiwix.suggest(
                     term=params.get("term", ""),
+                    book=params.get("book"),
                 )
                 if suggestions:
                     if show_reasoning:
                         console.print(f"[cyan]│ Found:[/cyan] {len(suggestions)} suggestions")
                         for i, s in enumerate(suggestions[:3], 1):
-                            console.print(f"[cyan]│   {i}.[/cyan] {s}")
+                            title = s.get('title', s) if isinstance(s, dict) else s
+                            console.print(f"[cyan]│   {i}.[/cyan] {title}")
                         if len(suggestions) > 3:
                             console.print(f"[cyan]│   ...[/cyan] and {len(suggestions) - 3} more")
                         console.print(f"[cyan]╰─────────────────────────────[/cyan]")

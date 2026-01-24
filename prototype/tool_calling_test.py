@@ -87,6 +87,7 @@ class KiwixClient:
     def __init__(self, base_url: str = KIWIX_URL):
         self.base_url = base_url.rstrip("/")
         self.client = httpx.Client(timeout=30.0)
+        self._books_cache: list[dict] | None = None
         
     def close(self):
         self.client.close()
@@ -105,26 +106,129 @@ class KiwixClient:
         except Exception:
             return False
     
-    def search(self, query: str, limit: int = 5) -> list[dict]:
-        """Full-text search across ZIM content."""
+    def list_books(self) -> list[dict]:
+        """
+        List available ZIM books from the Kiwix server.
+        
+        Returns:
+            List of dicts with 'name', 'title', 'description', 'articleCount'
+        """
+        if self._books_cache is not None:
+            return self._books_cache
+            
         try:
-            # Try suggest API first (returns JSON)
+            response = self.client.get(f"{self.base_url}/catalog/v2/entries")
+            if response.status_code != 200:
+                return []
+            
+            # Parse OPDS/Atom XML feed
+            import xml.etree.ElementTree as ET
+            root = ET.fromstring(response.text)
+            
+            # Define namespaces used in the feed
+            ns = {
+                'atom': 'http://www.w3.org/2005/Atom',
+                'dc': 'http://purl.org/dc/terms/',
+            }
+            
+            books = []
+            for entry in root.findall('atom:entry', ns):
+                name_el = entry.find('name')
+                flavour_el = entry.find('flavour')
+                title_el = entry.find('atom:title', ns)
+                summary_el = entry.find('atom:summary', ns)
+                article_count_el = entry.find('articleCount')
+                
+                # Build the full book identifier (name_flavour_date format)
+                name = name_el.text if name_el is not None else ""
+                flavour = flavour_el.text if flavour_el is not None else ""
+                
+                # Find the content link to get exact book ID
+                book_id = ""
+                for link in entry.findall('atom:link', ns):
+                    href = link.get('href', '')
+                    if '/content/' in href:
+                        book_id = href.split('/content/')[-1]
+                        break
+                
+                if not book_id and name:
+                    # Fallback: construct from name and flavour
+                    book_id = f"{name}_{flavour}" if flavour else name
+                
+                books.append({
+                    "id": book_id,
+                    "name": name,
+                    "title": title_el.text if title_el is not None else "",
+                    "description": summary_el.text if summary_el is not None else "",
+                    "articleCount": int(article_count_el.text) if article_count_el is not None else 0,
+                })
+            
+            self._books_cache = books
+            return books
+            
+        except Exception as e:
+            console.print(f"[red]Error listing books: {e}[/red]")
+            return []
+    
+    def _get_default_book(self) -> str:
+        """Get the first available book ID, or empty string."""
+        books = self.list_books()
+        return books[0]["id"] if books else ""
+    
+    def search(self, query: str, book: str | None = None, limit: int = 5) -> list[dict]:
+        """
+        Full-text search across ZIM content.
+        
+        Args:
+            query: Search query
+            book: Book ID to search in (uses first available if not specified)
+            limit: Maximum results
+            
+        Returns:
+            List of search results with title, path, snippet
+        """
+        try:
+            # Use full-text search endpoint which returns HTML
             response = self.client.get(
-                f"{self.base_url}/suggest",
-                params={"content": "", "term": query, "count": limit},
+                f"{self.base_url}/search",
+                params={"pattern": query, "count": limit},
             )
             
-            if response.status_code == 200:
-                data = response.json()
-                results = []
-                for item in data:
-                    results.append({
-                        "title": item.get("label", item.get("value", "")),
-                        "path": item.get("path", ""),
-                        "description": item.get("description", ""),
-                    })
-                return results
-            return []
+            if response.status_code != 200:
+                return []
+            
+            # Parse HTML to extract results
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(response.text, "html.parser")
+            
+            results = []
+            results_div = soup.find("div", class_="results")
+            if results_div:
+                for li in results_div.find_all("li"):
+                    link = li.find("a")
+                    cite = li.find("cite")
+                    if link:
+                        href = link.get("href", "")
+                        title = link.get_text(strip=True)
+                        snippet = cite.get_text(strip=True) if cite else ""
+                        
+                        # Extract book and path from href like /content/book_id/Article_Path
+                        path = ""
+                        book_from_url = ""
+                        if "/content/" in href:
+                            parts = href.split("/content/", 1)[-1].split("/", 1)
+                            book_from_url = parts[0] if parts else ""
+                            path = parts[1] if len(parts) > 1 else ""
+                        
+                        results.append({
+                            "title": title,
+                            "book": book_from_url,
+                            "path": path,
+                            "snippet": snippet[:300] + "..." if len(snippet) > 300 else snippet,
+                        })
+            
+            return results
+            
         except Exception as e:
             console.print(f"[red]Search error: {e}[/red]")
             return []
@@ -132,11 +236,18 @@ class KiwixClient:
     def get_article(self, book: str, path: str) -> Optional[str]:
         """Retrieve article content from ZIM."""
         try:
-            # Build URL - handle various path formats
+            # Build URL - use /content/ prefix for kiwix-serve
             if path.startswith("/"):
                 url = f"{self.base_url}{path}"
+            elif book:
+                url = f"{self.base_url}/content/{book}/{path}"
             else:
-                url = f"{self.base_url}/{book}/{path}"
+                # Try to use default book
+                default_book = self._get_default_book()
+                if default_book:
+                    url = f"{self.base_url}/content/{default_book}/{path}"
+                else:
+                    url = f"{self.base_url}/{path}"
             
             response = self.client.get(url)
             response.raise_for_status()
@@ -157,17 +268,40 @@ class KiwixClient:
             console.print(f"[red]Article fetch error: {e}[/red]")
             return None
     
-    def suggest(self, term: str, limit: int = 10) -> list[str]:
-        """Get article suggestions."""
+    def suggest(self, term: str, book: str | None = None, limit: int = 10) -> list[dict]:
+        """
+        Get article title suggestions.
+        
+        Args:
+            term: Search term for autocomplete
+            book: Book ID to search in (uses first available if not specified)
+            limit: Maximum suggestions
+            
+        Returns:
+            List of dicts with 'title' and 'path'
+        """
         try:
+            # Use proper book ID for the suggest API
+            if not book:
+                book = self._get_default_book()
+            
             response = self.client.get(
                 f"{self.base_url}/suggest",
-                params={"content": "", "term": term, "count": limit},
+                params={"content": book, "term": term, "count": limit},
             )
             
             if response.status_code == 200:
                 data = response.json()
-                return [item.get("label", item.get("value", "")) for item in data]
+                results = []
+                for item in data:
+                    # Skip "pattern" kind entries (the "containing '...'..." entry)
+                    if item.get("kind") == "pattern":
+                        continue
+                    results.append({
+                        "title": item.get("value", item.get("label", "")),
+                        "path": item.get("path", ""),
+                    })
+                return results
             return []
         except Exception as e:
             console.print(f"[red]Suggest error: {e}[/red]")
