@@ -6,7 +6,10 @@ A terminal-based chat interface for interacting with AI agents.
 
 import asyncio
 import logging
+import subprocess
+import sys
 import uuid
+import webbrowser
 from datetime import datetime
 
 from textual.app import App, ComposeResult
@@ -60,13 +63,25 @@ class DoomsdayApp(App):
         Binding("G", "scroll_bottom", "Scroll Bottom", show=False),
     ]
     
+    # Available TUI commands
+    COMMANDS = {
+        "kiwix": "Open Kiwix browser",
+        "gui": "Open web UI in browser",
+        "help": "Show available commands",
+        "quit": "Exit the application",
+    }
+    
     def __init__(
         self,
         api_url: str = "http://localhost:8000",
+        kiwix_url: str = "http://localhost:8080",
+        gui_url: str | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.api_url = api_url
+        self.kiwix_url = kiwix_url
+        self.gui_url = gui_url or api_url  # GUI served from same URL by default
         self._api_client: APIClient | None = None
         
         # State
@@ -316,12 +331,94 @@ class DoomsdayApp(App):
             self._is_processing = False
     
     # ============================================================
+    # TUI Commands
+    # ============================================================
+    
+    def _is_command(self, text: str) -> bool:
+        """Check if text is a TUI command (starts with :)."""
+        return text.startswith(":")
+    
+    async def _handle_command(self, text: str) -> None:
+        """Handle a TUI command."""
+        # Parse command and arguments
+        parts = text[1:].strip().split(None, 1)
+        if not parts:
+            return
+        
+        cmd = parts[0].lower()
+        args = parts[1] if len(parts) > 1 else ""
+        
+        if cmd == "kiwix":
+            self._cmd_kiwix(args)
+        elif cmd == "gui":
+            self._cmd_gui(args)
+        elif cmd == "help" or cmd == "?":
+            self._cmd_help()
+        elif cmd == "quit" or cmd == "q":
+            self.action_quit()
+        else:
+            self.notify(f"Unknown command: {cmd}\nType :help for available commands", severity="warning")
+    
+    def _cmd_kiwix(self, args: str) -> None:
+        """Open Kiwix browser in the system's default web browser."""
+        url = self.kiwix_url
+        if args:
+            # If args provided, treat as search query
+            url = f"{self.kiwix_url}/search?pattern={args}"
+        
+        try:
+            self._open_browser(url)
+            self.notify(f"Opening Kiwix: {url}")
+        except Exception as e:
+            logger.error(f"Failed to open Kiwix: {e}")
+            self.notify(f"Failed to open browser: {e}", severity="error")
+    
+    def _cmd_gui(self, args: str) -> None:
+        """Open the web UI in the system's default web browser."""
+        url = self.gui_url
+        
+        try:
+            self._open_browser(url)
+            self.notify(f"Opening web UI: {url}")
+        except Exception as e:
+            logger.error(f"Failed to open GUI: {e}")
+            self.notify(f"Failed to open browser: {e}", severity="error")
+    
+    def _cmd_help(self) -> None:
+        """Show available TUI commands."""
+        help_text = "Available commands:\n"
+        for cmd, desc in self.COMMANDS.items():
+            help_text += f"  :{cmd} - {desc}\n"
+        help_text += "\nExample: :kiwix aspirin"
+        self.notify(help_text, title="TUI Commands")
+    
+    def _open_browser(self, url: str) -> None:
+        """Open URL in system browser."""
+        # Try webbrowser first
+        if webbrowser.open(url):
+            return
+        
+        # Fallback: try xdg-open on Linux
+        if sys.platform.startswith("linux"):
+            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif sys.platform == "win32":
+            subprocess.Popen(["start", url], shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    
+    # ============================================================
     # Event Handlers
     # ============================================================
     
     async def on_chat_input_submitted(self, event: ChatInput.Submitted) -> None:
         """Handle chat input submission."""
-        await self._send_message(event.text)
+        text = event.text.strip()
+        
+        # Check if this is a command
+        if self._is_command(text):
+            await self._handle_command(text)
+        else:
+            await self._send_message(text)
     
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button presses."""
@@ -393,7 +490,11 @@ class DoomsdayApp(App):
             "  n - New conversation\n"
             "  Tab - Cycle agents\n"
             "  j/k - Scroll up/down\n"
-            "  g/G - Scroll to top/bottom",
+            "  g/G - Scroll to top/bottom\n\n"
+            "Commands (type in chat):\n"
+            "  :kiwix [query] - Open Kiwix browser\n"
+            "  :gui - Open web UI\n"
+            "  :help - Show commands",
             title="Help",
         )
     
@@ -422,9 +523,20 @@ class DoomsdayApp(App):
         messages.scroll_end()
 
 
-def run_tui(api_url: str = "http://localhost:8000") -> None:
-    """Run the TUI application."""
-    app = DoomsdayApp(api_url=api_url)
+def run_tui(
+    api_url: str = "http://localhost:8000",
+    kiwix_url: str = "http://localhost:8080",
+    gui_url: str | None = None,
+) -> None:
+    """
+    Run the TUI application.
+    
+    Args:
+        api_url: URL of the agent runtime API
+        kiwix_url: URL of the Kiwix server
+        gui_url: URL of the web UI (defaults to api_url)
+    """
+    app = DoomsdayApp(api_url=api_url, kiwix_url=kiwix_url, gui_url=gui_url)
     app.run()
 
 

@@ -359,17 +359,32 @@ def tui(
         "--api-url",
         help="Agent runtime API URL.",
     ),
+    kiwix_url: str = typer.Option(
+        "http://localhost:8080",
+        "--kiwix-url",
+        help="Kiwix server URL (for :kiwix command).",
+    ),
+    gui_url: str = typer.Option(
+        None,
+        "--gui-url",
+        help="Web UI URL (defaults to api-url).",
+    ),
 ) -> None:
     """
     Launch the TUI chat interface.
     
     Opens a terminal-based chat interface for interacting with agents.
     Requires the agent runtime server to be running (doomsday serve).
+    
+    Commands available in TUI:
+      :kiwix [query]  Open Kiwix browser
+      :gui            Open web UI
+      :help           Show all commands
     """
     from doomsday.tui import DoomsdayApp
     
     console.print("[dim]Launching TUI...[/dim]")
-    app_instance = DoomsdayApp(api_url=api_url)
+    app_instance = DoomsdayApp(api_url=api_url, kiwix_url=kiwix_url, gui_url=gui_url)
     app_instance.run()
 
 

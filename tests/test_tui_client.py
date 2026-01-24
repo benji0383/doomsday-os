@@ -146,3 +146,136 @@ class TestAPIClient:
             health = await client.health_check()
             assert health.status == "unhealthy"
             assert health.is_healthy is False
+
+
+class TestDoomsdayAppCommands:
+    """Tests for TUI command handling."""
+    
+    def test_app_init_with_urls(self):
+        """Test DoomsdayApp can be initialized with custom URLs."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp(
+            api_url="http://api:8000",
+            kiwix_url="http://kiwix:8080",
+            gui_url="http://gui:3000",
+        )
+        assert app.api_url == "http://api:8000"
+        assert app.kiwix_url == "http://kiwix:8080"
+        assert app.gui_url == "http://gui:3000"
+    
+    def test_app_init_default_gui_url(self):
+        """Test DoomsdayApp defaults gui_url to api_url."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp(api_url="http://api:8000")
+        assert app.gui_url == "http://api:8000"
+    
+    def test_is_command_true(self):
+        """Test _is_command returns True for commands."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        assert app._is_command(":kiwix") is True
+        assert app._is_command(":gui") is True
+        assert app._is_command(":help") is True
+        assert app._is_command(":kiwix aspirin") is True
+    
+    def test_is_command_false(self):
+        """Test _is_command returns False for non-commands."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        assert app._is_command("hello") is False
+        assert app._is_command("what is aspirin?") is False
+        assert app._is_command("") is False
+        assert app._is_command(" :kiwix") is False  # Space before colon
+    
+    def test_commands_dict_exists(self):
+        """Test that COMMANDS dict is defined."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        assert "kiwix" in DoomsdayApp.COMMANDS
+        assert "gui" in DoomsdayApp.COMMANDS
+        assert "help" in DoomsdayApp.COMMANDS
+        assert "quit" in DoomsdayApp.COMMANDS
+    
+    def test_cmd_kiwix_basic(self):
+        """Test _cmd_kiwix opens correct URL."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp(kiwix_url="http://kiwix:8080")
+        
+        with patch.object(app, '_open_browser') as mock_open:
+            with patch.object(app, 'notify'):
+                app._cmd_kiwix("")
+                mock_open.assert_called_once_with("http://kiwix:8080")
+    
+    def test_cmd_kiwix_with_query(self):
+        """Test _cmd_kiwix with search query."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp(kiwix_url="http://kiwix:8080")
+        
+        with patch.object(app, '_open_browser') as mock_open:
+            with patch.object(app, 'notify'):
+                app._cmd_kiwix("aspirin")
+                mock_open.assert_called_once_with("http://kiwix:8080/search?pattern=aspirin")
+    
+    def test_cmd_gui(self):
+        """Test _cmd_gui opens correct URL."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp(gui_url="http://gui:3000")
+        
+        with patch.object(app, '_open_browser') as mock_open:
+            with patch.object(app, 'notify'):
+                app._cmd_gui("")
+                mock_open.assert_called_once_with("http://gui:3000")
+    
+    @pytest.mark.asyncio
+    async def test_handle_command_kiwix(self):
+        """Test _handle_command dispatches to _cmd_kiwix."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        
+        with patch.object(app, '_cmd_kiwix') as mock_cmd:
+            await app._handle_command(":kiwix aspirin")
+            mock_cmd.assert_called_once_with("aspirin")
+    
+    @pytest.mark.asyncio
+    async def test_handle_command_gui(self):
+        """Test _handle_command dispatches to _cmd_gui."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        
+        with patch.object(app, '_cmd_gui') as mock_cmd:
+            await app._handle_command(":gui")
+            mock_cmd.assert_called_once_with("")
+    
+    @pytest.mark.asyncio
+    async def test_handle_command_help(self):
+        """Test _handle_command dispatches to _cmd_help."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        
+        with patch.object(app, '_cmd_help') as mock_cmd:
+            await app._handle_command(":help")
+            mock_cmd.assert_called_once()
+    
+    @pytest.mark.asyncio
+    async def test_handle_command_unknown(self):
+        """Test _handle_command notifies for unknown command."""
+        from doomsday.tui.app import DoomsdayApp
+        
+        app = DoomsdayApp()
+        
+        with patch.object(app, 'notify') as mock_notify:
+            await app._handle_command(":unknown")
+            mock_notify.assert_called_once()
+            # Check that it mentions "unknown" in the message
+            call_args = mock_notify.call_args
+            assert "unknown" in call_args[0][0].lower()

@@ -501,8 +501,14 @@ doomsday-os/
   - n — new conversation
   - q — quit
   - ? — help
-- [ ] **TUI-009**: Implement `:kiwix` command (open browser)
-- [ ] **TUI-010**: Implement `:gui` command (switch mode)
+- [x] **TUI-009**: Implement `:kiwix` command (open browser) ✅ *2026-01-24*
+  - Opens Kiwix server in system browser
+  - Supports optional search query (`:kiwix aspirin`)
+  - Configurable Kiwix URL via CLI
+- [x] **TUI-010**: Implement `:gui` command (switch mode) ✅ *2026-01-24*
+  - Opens web UI in system browser
+  - Configurable GUI URL via CLI
+  - Falls back to API URL if not specified
 - [x] **TUI-011**: Implement SSE client for streaming responses ✅ *2026-01-24*
   - APIClient class with httpx
   - chat_stream() async generator
@@ -649,9 +655,9 @@ doomsday-os/
 - [x] Vim-style keybindings
 - [x] `doomsday serve` command
 - [x] `doomsday tui` command
-- [x] TUI client tests (14 tests)
-- [ ] `:kiwix` command (open browser)
-- [ ] `:gui` command (switch to web UI)
+- [x] TUI client tests (26 tests)
+- [x] `:kiwix` command (open browser) ✅ *2026-01-24*
+- [x] `:gui` command (switch to web UI) ✅ *2026-01-24*
 
 ---
 
