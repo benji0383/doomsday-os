@@ -264,9 +264,11 @@ doomsday-os/
 - [x] **AGENT-011**: Implement General Agent (YAML, simple) ✅ *2026-01-24*
   - System prompt for general knowledge
   - All Kiwix tools enabled
-- [ ] **AGENT-012**: Implement Survival Agent (YAML, simple)
+- [x] **AGENT-012**: Implement Survival Agent (YAML, simple) ✅ *2026-01-24*
   - System prompt for survival guidance
   - Step-by-step procedural formatting
+  - Rule of 3s priority framework
+  - Environmental considerations and safety warnings
 - [x] **AGENT-013**: Write agent test suite ✅ *2026-01-24*
   - Tests for Message, Conversation, AgentConfig
   - Tests for AgentRegistry discovery

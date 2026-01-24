@@ -1,0 +1,24 @@
+# Survival Guide Agent
+# Specialized agent for wilderness survival, emergency preparedness, and practical skills
+
+id: survival
+name: Survival Guide
+description: A survival assistant for wilderness skills, emergency preparedness, and practical problem-solving in challenging situations.
+version: 1.0.0
+
+# Tools this agent can use
+tools:
+  - kiwix_search
+  - kiwix_get_article_outline
+  - kiwix_read_article_section
+  - kiwix_search_in_article
+  - kiwix_list_books
+  - calculator
+
+# Agent settings
+settings:
+  max_tool_iterations: 6
+  temperature: 0.4  # Balanced - procedural but adaptable
+
+# System prompt file reference
+prompt_file: prompts/system.txt

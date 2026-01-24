@@ -205,13 +205,14 @@ class TestAgentRegistry:
         
         loaded = registry.discover_from_directory(builtin_path)
         
-        # Should have loaded at least general and medical agents
-        assert loaded >= 2
+        # Should have loaded general, medical, and survival agents
+        assert loaded >= 3
         
         # Check that expected agents are present
         agent_ids = registry.list_agents()
         assert "general" in agent_ids
         assert "medical" in agent_ids
+        assert "survival" in agent_ids
     
     def test_load_general_agent_config(self):
         """Test loading the general agent config."""
@@ -238,6 +239,25 @@ class TestAgentRegistry:
         # Medical agent should have the system prompt loaded from file
         assert config.system_prompt != ""
         assert "safety" in config.system_prompt.lower()
+    
+    def test_load_survival_agent_config(self):
+        """Test loading the survival agent config."""
+        registry = AgentRegistry()
+        builtin_path = get_builtin_agents_path()
+        registry.discover_from_directory(builtin_path)
+        
+        config = registry.get_config("survival")
+        assert config is not None
+        assert config.name == "Survival Guide"
+        assert config.temperature == 0.4  # Survival has moderate temperature
+        # Check expected tools are enabled
+        assert "kiwix_search" in config.tools
+        assert "kiwix_get_article_outline" in config.tools
+        assert "calculator" in config.tools
+        # Survival agent should have the system prompt loaded from file
+        assert config.system_prompt != ""
+        assert "survival" in config.system_prompt.lower()
+        assert "shelter" in config.system_prompt.lower()
 
 
 class TestOllamaClient:
