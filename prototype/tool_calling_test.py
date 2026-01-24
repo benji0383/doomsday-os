@@ -41,6 +41,8 @@ class ToolName(str, Enum):
     """Available Kiwix tools."""
     SEARCH = "kiwix_search"
     READ_ARTICLE = "kiwix_read_article"
+    GET_ARTICLE_OUTLINE = "kiwix_get_article_outline"
+    READ_ARTICLE_SECTION = "kiwix_read_article_section"
     SUGGEST = "kiwix_suggest"
     NO_TOOL = "no_tool_needed"
 
@@ -55,6 +57,19 @@ class KiwixReadArticleParams(BaseModel):
     """Parameters for kiwix_read_article tool."""
     book: str = Field(description="The book/ZIM identifier")
     path: str = Field(description="The article path within the ZIM")
+
+
+class KiwixGetArticleOutlineParams(BaseModel):
+    """Parameters for kiwix_get_article_outline tool."""
+    book: str = Field(description="The book/ZIM identifier")
+    path: str = Field(description="The article path within the ZIM")
+
+
+class KiwixReadArticleSectionParams(BaseModel):
+    """Parameters for kiwix_read_article_section tool."""
+    book: str = Field(description="The book/ZIM identifier")
+    path: str = Field(description="The article path within the ZIM")
+    section_index: int = Field(description="The section index to read (0 for intro, 1+ for sections)")
 
 
 class KiwixSuggestParams(BaseModel):
@@ -233,8 +248,248 @@ class KiwixClient:
             console.print(f"[red]Search error: {e}[/red]")
             return []
     
+    def _fetch_article_html(self, book: str, path: str) -> Optional[str]:
+        """Fetch raw HTML for an article."""
+        try:
+            if path.startswith("/"):
+                url = f"{self.base_url}{path}"
+            elif book:
+                url = f"{self.base_url}/content/{book}/{path}"
+            else:
+                default_book = self._get_default_book()
+                if default_book:
+                    url = f"{self.base_url}/content/{default_book}/{path}"
+                else:
+                    url = f"{self.base_url}/{path}"
+            
+            response = self.client.get(url)
+            response.raise_for_status()
+            return response.text
+        except Exception as e:
+            console.print(f"[red]Article fetch error: {e}[/red]")
+            return None
+    
+    def _parse_article_sections(self, html: str) -> dict:
+        """
+        Parse an article into introduction and sections.
+        
+        Returns:
+            {
+                "title": str,
+                "introduction": str,
+                "sections": [
+                    {"index": 1, "title": "Section Name", "level": 2, "char_count": 1234},
+                    ...
+                ],
+                "total_sections": int
+            }
+        """
+        from bs4 import BeautifulSoup, NavigableString
+        soup = BeautifulSoup(html, "html.parser")
+        
+        # Remove scripts, styles, nav elements
+        for tag in soup.find_all(["script", "style", "nav", "header", "footer"]):
+            tag.decompose()
+        
+        # Get article title from h1
+        title = ""
+        title_tag = soup.find("h1")
+        if title_tag:
+            title = title_tag.get_text(strip=True)
+        
+        # Find the main content area
+        content = soup.find("div", class_="mw-parser-output") or soup.find("article") or soup.find("body")
+        if not content:
+            content = soup
+        
+        # Find all headers
+        headers = content.find_all(["h2", "h3", "h4", "h5", "h6"])
+        
+        sections = []
+        
+        # Get introduction (content before first h2)
+        first_h2 = content.find("h2")
+        intro_parts = []
+        if first_h2:
+            # Get all text elements before first h2
+            for element in first_h2.find_all_previous():
+                if element == content or element.parent == soup:
+                    break
+                if element.name == "p":
+                    text = element.get_text(strip=True)
+                    if text and text not in intro_parts:
+                        intro_parts.insert(0, text)  # Insert at beginning since we're going backwards
+        
+        intro_text = "\n".join(intro_parts)
+        sections.append({
+            "index": 0,
+            "title": "Introduction",
+            "level": 0,
+            "content": intro_parts,
+            "char_count": len(intro_text)
+        })
+        
+        # Process each header and get content until next header of same or higher level
+        for i, header in enumerate(headers):
+            section_index = i + 1  # 0 is intro
+            level = int(header.name[1])
+            section_title = header.get_text(strip=True)
+            # Clean up Wikipedia edit links
+            section_title = section_title.replace("[edit]", "").strip()
+            
+            # Get content between this header and next header
+            section_content = []
+            
+            # Use find_all_next to get all following elements
+            for element in header.find_all_next():
+                # Stop at next header of any level
+                if element.name in ["h2", "h3", "h4", "h5", "h6"]:
+                    break
+                # Only get text from paragraph and list elements
+                if element.name in ["p", "li", "dd", "dt"]:
+                    text = element.get_text(strip=True)
+                    if text and text not in section_content:
+                        section_content.append(text)
+            
+            content_text = "\n".join(section_content)
+            sections.append({
+                "index": section_index,
+                "title": section_title,
+                "level": level,
+                "content": section_content,
+                "char_count": len(content_text)
+            })
+        
+        # Extract introduction text (first 1500 chars)
+        introduction = intro_text[:1500]
+        if len(intro_text) > 1500:
+            introduction += "..."
+        
+        # Build section index (without full content)
+        section_index_list = []
+        for s in sections:
+            section_index_list.append({
+                "index": s["index"],
+                "title": s["title"],
+                "level": s["level"],
+                "char_count": s["char_count"]
+            })
+        
+        return {
+            "title": title,
+            "introduction": introduction,
+            "sections": section_index_list,
+            "total_sections": len(sections),
+            "_full_sections": sections  # Keep for section reading
+        }
+    
+    def get_article_outline(self, book: str, path: str) -> Optional[dict]:
+        """
+        Get article outline with introduction and section index.
+        
+        Returns:
+            {
+                "title": "Article Title",
+                "introduction": "First ~1500 chars of article intro...",
+                "sections": [
+                    {"index": 0, "title": "Introduction", "level": 0, "char_count": 2340},
+                    {"index": 1, "title": "Medical uses", "level": 2, "char_count": 5230},
+                    {"index": 2, "title": "Dosage", "level": 3, "char_count": 1200},
+                    ...
+                ],
+                "total_sections": 15,
+                "hint": "Use kiwix_read_article_section to read specific sections"
+            }
+        """
+        html = self._fetch_article_html(book, path)
+        if not html:
+            return None
+        
+        parsed = self._parse_article_sections(html)
+        
+        # Cache the full parsed article for section reading
+        cache_key = f"{book}:{path}"
+        if not hasattr(self, '_article_cache'):
+            self._article_cache = {}
+        self._article_cache[cache_key] = parsed
+        
+        return {
+            "title": parsed["title"],
+            "introduction": parsed["introduction"],
+            "sections": parsed["sections"],
+            "total_sections": parsed["total_sections"],
+            "hint": "Use kiwix_read_article_section(book, path, section_index) to read a specific section's full content"
+        }
+    
+    def read_article_section(self, book: str, path: str, section_index: int) -> Optional[dict]:
+        """
+        Read a specific section of an article by index.
+        
+        Args:
+            book: Book identifier
+            path: Article path
+            section_index: 0 for intro, 1+ for other sections
+            
+        Returns:
+            {
+                "section_title": "Section Name",
+                "section_index": 2,
+                "content": "Full section content...",
+                "char_count": 1234,
+                "next_section": {"index": 3, "title": "Next Section"} or None
+            }
+        """
+        cache_key = f"{book}:{path}"
+        
+        # Check cache first
+        if hasattr(self, '_article_cache') and cache_key in self._article_cache:
+            parsed = self._article_cache[cache_key]
+        else:
+            # Fetch and parse
+            html = self._fetch_article_html(book, path)
+            if not html:
+                return None
+            parsed = self._parse_article_sections(html)
+            if not hasattr(self, '_article_cache'):
+                self._article_cache = {}
+            self._article_cache[cache_key] = parsed
+        
+        full_sections = parsed.get("_full_sections", [])
+        
+        # Find the requested section
+        target_section = None
+        next_section = None
+        for i, s in enumerate(full_sections):
+            if s["index"] == section_index:
+                target_section = s
+                if i + 1 < len(full_sections):
+                    next_section = {
+                        "index": full_sections[i + 1]["index"],
+                        "title": full_sections[i + 1]["title"]
+                    }
+                break
+        
+        if not target_section:
+            return {
+                "error": f"Section {section_index} not found. Available sections: 0-{len(full_sections)-1}",
+                "available_sections": [{"index": s["index"], "title": s["title"]} for s in full_sections]
+            }
+        
+        content = "\n".join(target_section["content"])
+        
+        return {
+            "section_title": target_section["title"],
+            "section_index": target_section["index"],
+            "content": content,
+            "char_count": len(content),
+            "next_section": next_section
+        }
+    
     def get_article(self, book: str, path: str) -> Optional[str]:
-        """Retrieve article content from ZIM."""
+        """
+        Retrieve article content from ZIM.
+        DEPRECATED: Use get_article_outline + read_article_section for better results.
+        """
         try:
             # Build URL - use /content/ prefix for kiwix-serve
             if path.startswith("/"):
@@ -260,9 +515,9 @@ class KiwixClient:
             for tag in soup.find_all(["script", "style", "nav", "header", "footer"]):
                 tag.decompose()
             
-            # Get text content (first 2000 chars for tool call)
+            # Get text content - increased to 8000 chars as fallback
             text = soup.get_text(separator="\n", strip=True)
-            return text[:2000] + "..." if len(text) > 2000 else text
+            return text[:8000] + "..." if len(text) > 8000 else text
             
         except Exception as e:
             console.print(f"[red]Article fetch error: {e}[/red]")

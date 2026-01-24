@@ -43,7 +43,7 @@ from tool_calling_test import (
 console = Console()
 
 # Configuration
-MAX_TOOL_ITERATIONS = 3  # Maximum times LLM can call tools per query
+MAX_TOOL_ITERATIONS = 6  # Maximum times LLM can call tools per query (increased for section navigation)
 
 
 @dataclass
@@ -81,16 +81,23 @@ class AIToolsMode:
 
 You have the following tools available:
 1. kiwix_search(query, limit=5) - Full-text search for articles. Returns titles, snippets, book and path.
-2. kiwix_read_article(book, path) - Read the full content of a specific article
-3. kiwix_suggest(term) - Get article title suggestions for autocomplete
-4. kiwix_list_books() - List all available ZIM books/encyclopedias
+2. kiwix_get_article_outline(book, path) - Get article introduction + table of contents with section indices. Use this FIRST when you find a relevant article.
+3. kiwix_read_article_section(book, path, section_index) - Read a specific section by index. Use after getting outline to read relevant sections.
+4. kiwix_suggest(term) - Get article title suggestions for autocomplete
+5. kiwix_list_books() - List all available ZIM books/encyclopedias
+
+IMPORTANT WORKFLOW:
+1. Use kiwix_search to find relevant articles
+2. Use kiwix_get_article_outline to see the introduction and available sections
+3. Use kiwix_read_article_section to read specific sections that are relevant to the question
+4. You can read multiple sections if needed
 
 IMPORTANT RULES:
 1. Use tools to find information before answering
-2. For specific facts, ALWAYS search first using kiwix_search
-3. You can call multiple tools if needed
+2. For specific facts, ALWAYS search first, then get outline, then read relevant sections
+3. Look at section titles to find the most relevant section (e.g., "Dosage", "Side effects", "Treatment")
 4. When reading an article, use the 'book' and 'path' from search results
-5. Cite your sources by mentioning article titles
+5. Cite your sources by mentioning article titles and sections
 6. If tools return no results, say so honestly
 7. For medical information, always recommend professional consultation
 
@@ -100,7 +107,7 @@ When you need more information, request a tool call.
 To call a tool, respond ONLY with JSON in this format:
 {
     "action": "tool_call",
-    "tool": "kiwix_search" | "kiwix_read_article" | "kiwix_suggest",
+    "tool": "kiwix_search" | "kiwix_get_article_outline" | "kiwix_read_article_section" | "kiwix_suggest",
     "params": {"query": "...", "limit": 5}
 }
 
@@ -203,6 +210,53 @@ When ready to answer, respond with:
                     console.print(f"[cyan]│ Result:[/cyan] No articles found")
                     console.print(f"[cyan]╰─────────────────────────────[/cyan]")
                 return "No results found."
+            
+            elif tool_name == "kiwix_get_article_outline":
+                outline = self.kiwix.get_article_outline(
+                    book=params.get("book", ""),
+                    path=params.get("path", ""),
+                )
+                if outline:
+                    result_str = json.dumps(outline, indent=2)
+                    if show_reasoning:
+                        console.print(f"[cyan]│ Article:[/cyan] {outline.get('title', 'Unknown')}")
+                        console.print(f"[cyan]│ Sections:[/cyan] {outline.get('total_sections', 0)}")
+                        for s in outline.get('sections', [])[:5]:
+                            indent = "  " * (s.get('level', 0) - 1) if s.get('level', 0) > 1 else ""
+                            console.print(f"[cyan]│   {indent}{s.get('index')}. {s.get('title')} ({s.get('char_count')} chars)[/cyan]")
+                        if outline.get('total_sections', 0) > 5:
+                            console.print(f"[cyan]│   ... and {outline.get('total_sections', 0) - 5} more sections[/cyan]")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return result_str
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] Article not found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "Article not found."
+            
+            elif tool_name == "kiwix_read_article_section":
+                section = self.kiwix.read_article_section(
+                    book=params.get("book", ""),
+                    path=params.get("path", ""),
+                    section_index=params.get("section_index", 0),
+                )
+                if section:
+                    result_str = json.dumps(section, indent=2)
+                    if show_reasoning:
+                        if "error" in section:
+                            console.print(f"[cyan]│ [yellow]Error:[/yellow] {section.get('error')}[/cyan]")
+                        else:
+                            console.print(f"[cyan]│ Section:[/cyan] {section.get('section_title', 'Unknown')}")
+                            console.print(f"[cyan]│ Content:[/cyan] {section.get('char_count', 0)} chars")
+                            preview = section.get('content', '')[:150].replace('\n', ' ')
+                            console.print(f"[cyan]│ Preview:[/cyan] {preview}...")
+                            if section.get('next_section'):
+                                console.print(f"[cyan]│ Next:[/cyan] {section['next_section'].get('index')}. {section['next_section'].get('title')}")
+                        console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                    return result_str
+                if show_reasoning:
+                    console.print(f"[cyan]│ Result:[/cyan] Section not found")
+                    console.print(f"[cyan]╰─────────────────────────────[/cyan]")
+                return "Section not found."
             
             elif tool_name == "kiwix_read_article":
                 content = self.kiwix.get_article(

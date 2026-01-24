@@ -96,8 +96,8 @@ def test_search(client: KiwixClient, query: str, book: str = None) -> list[dict]
 
 
 def test_read_article(client: KiwixClient, book: str, path: str) -> str:
-    """Test reading a specific article."""
-    console.print(f"\n[bold cyan]═══ Test 4: Read Article ═══[/bold cyan]")
+    """Test reading a specific article (old method)."""
+    console.print(f"\n[bold cyan]═══ Test 4: Read Article (Legacy) ═══[/bold cyan]")
     console.print(f"[dim]Book: {book}[/dim]")
     console.print(f"[dim]Path: {path}[/dim]")
     
@@ -112,14 +112,70 @@ def test_read_article(client: KiwixClient, book: str, path: str) -> str:
     # Check if truncated
     if content.endswith("..."):
         console.print("[yellow]⚠ Article appears TRUNCATED (ends with '...')[/yellow]")
-        console.print("[yellow]  This may be why the LLM can't find specific info![/yellow]")
     
     # Show preview
-    preview = content[:1500]
-    console.print(Panel(preview + "\n..." if len(content) > 1500 else preview, 
-                       title="Article Preview (first 1500 chars)"))
+    preview = content[:500]
+    console.print(Panel(preview + "\n..." if len(content) > 500 else preview, 
+                       title="Article Preview (first 500 chars)"))
     
     return content
+
+
+def test_article_outline(client: KiwixClient, book: str, path: str) -> dict:
+    """Test getting article outline with sections."""
+    console.print(f"\n[bold cyan]═══ Test 4b: Article Outline (NEW) ═══[/bold cyan]")
+    console.print(f"[dim]Book: {book}[/dim]")
+    console.print(f"[dim]Path: {path}[/dim]")
+    
+    outline = client.get_article_outline(book=book, path=path)
+    
+    if not outline:
+        console.print("[yellow]⚠ Article not found[/yellow]")
+        return {}
+    
+    console.print(f"[green]✓ Article: {outline.get('title', 'Unknown')}[/green]")
+    console.print(f"[green]✓ Total sections: {outline.get('total_sections', 0)}[/green]")
+    
+    # Show introduction preview
+    intro = outline.get('introduction', '')
+    console.print(Panel(intro[:800] + "..." if len(intro) > 800 else intro,
+                       title="Introduction Preview"))
+    
+    # Show section index
+    console.print("\n[bold]Section Index:[/bold]")
+    for s in outline.get('sections', []):
+        indent = "  " * max(0, s.get('level', 0) - 1)
+        console.print(f"  {indent}[cyan]{s.get('index')}.[/cyan] {s.get('title')} [dim]({s.get('char_count')} chars)[/dim]")
+    
+    return outline
+
+
+def test_read_section(client: KiwixClient, book: str, path: str, section_index: int, section_title: str = "") -> dict:
+    """Test reading a specific section."""
+    console.print(f"\n[bold cyan]═══ Test 4c: Read Section {section_index} ═══[/bold cyan]")
+    console.print(f"[dim]Looking for: {section_title or f'Section {section_index}'}[/dim]")
+    
+    section = client.read_article_section(book=book, path=path, section_index=section_index)
+    
+    if not section:
+        console.print("[yellow]⚠ Section not found[/yellow]")
+        return {}
+    
+    if "error" in section:
+        console.print(f"[yellow]⚠ {section.get('error')}[/yellow]")
+        return section
+    
+    console.print(f"[green]✓ Section: {section.get('section_title')}[/green]")
+    console.print(f"[green]✓ Content: {section.get('char_count')} chars (NO TRUNCATION!)[/green]")
+    
+    content = section.get('content', '')
+    console.print(Panel(content[:2000] + "..." if len(content) > 2000 else content,
+                       title=f"Section Content: {section.get('section_title')}"))
+    
+    if section.get('next_section'):
+        console.print(f"[dim]Next section: {section['next_section'].get('index')}. {section['next_section'].get('title')}[/dim]")
+    
+    return section
 
 
 def test_full_article(book: str, path: str, query: str) -> None:
@@ -242,25 +298,52 @@ def main():
             article_book = first_result.get("book", first_book)
             article_path = first_result.get("path", "")
             
-            if article_path:
-                content = test_read_article(client, article_book, article_path)
-                
-                # Check if content mentions our query
-                if content:
-                    query_words = test_query.lower().split()
-                    found_words = [w for w in query_words if w in content.lower()]
-                    console.print(f"\n[dim]Query words found in truncated article: {found_words}[/dim]")
-            
-            # Also test with the actual most-relevant article (e.g., Ibuprofen)
             # Find the article that matches the main query term
             main_term = test_query.split()[0].lower()
+            target_result = None
             for r in search_results:
                 if r.get("title", "").lower() == main_term:
+                    target_result = r
                     console.print(f"\n[bold yellow]Found exact match article: {r['title']}[/bold yellow]")
-                    content = test_read_article(client, r.get("book", first_book), r.get("path", ""))
-                    # Test full article
-                    test_full_article(r.get("book", first_book), r.get("path", ""), test_query)
                     break
+            
+            if not target_result:
+                target_result = first_result
+                console.print(f"\n[bold yellow]Using first result: {target_result['title']}[/bold yellow]")
+            
+            article_book = target_result.get("book", first_book)
+            article_path = target_result.get("path", "")
+            
+            if article_path:
+                # Test NEW method: get outline first
+                outline = test_article_outline(client, article_book, article_path)
+                
+                if outline and outline.get('sections'):
+                    # Look for relevant sections based on query
+                    query_words = test_query.lower().split()
+                    relevant_sections = []
+                    for s in outline.get('sections', []):
+                        title_lower = s.get('title', '').lower()
+                        if any(w in title_lower for w in query_words):
+                            relevant_sections.append(s)
+                        # Also look for common medical sections
+                        if any(x in title_lower for x in ['dosage', 'dose', 'administration', 'medical use', 'dosing']):
+                            if s not in relevant_sections:
+                                relevant_sections.append(s)
+                    
+                    if relevant_sections:
+                        console.print(f"\n[bold green]✓ Found {len(relevant_sections)} relevant section(s)![/bold green]")
+                        for s in relevant_sections:
+                            test_read_section(client, article_book, article_path, s['index'], s['title'])
+                    else:
+                        console.print("\n[yellow]No sections matching query words found[/yellow]")
+                        console.print("[dim]Reading section 1 as example...[/dim]")
+                        if len(outline.get('sections', [])) > 1:
+                            test_read_section(client, article_book, article_path, 1)
+                
+                # Also test legacy method for comparison
+                console.print("\n[dim]--- Legacy method comparison ---[/dim]")
+                test_read_article(client, article_book, article_path)
         
         # Test 5: Suggestions
         suggest_term = test_query.split()[0] if " " in test_query else test_query
@@ -279,36 +362,29 @@ def main():
             relevant = any(test_query.split()[0].lower() in r.get("title", "").lower() 
                           for r in search_results)
             if relevant:
-                console.print("[green]• Results appear relevant to query[/green]")
+                console.print("[green]• Results include exact match article[/green]")
             else:
-                console.print("[yellow]• Results may not be directly relevant[/yellow]")
-                console.print("[dim]  (This is what the LLM receives - it may explain poor answers)[/dim]")
+                console.print("[yellow]• Results may not include exact match[/yellow]")
             
-            console.print("\n[bold red]⚠ KNOWN ISSUE:[/bold red]")
-            console.print("[yellow]  get_article() truncates to 2000 chars (tool_calling_test.py line 264)[/yellow]")
-            console.print("[yellow]  Medical dosage info is often deeper in articles and gets cut off![/yellow]")
-            console.print("[dim]  Fix: Increase limit or implement smart extraction[/dim]")
+            console.print("[green]• NEW: Article outline tool provides section index[/green]")
+            console.print("[green]• NEW: Section reader provides FULL content[/green]")
         else:
             console.print("[red]• Search returned no results - LLM has no data to work with![/red]")
         
         # Final summary
         console.print("\n" + "═" * 60)
-        console.print("[bold]DIAGNOSIS SUMMARY:[/bold]")
+        console.print("[bold]NEW TOOL WORKFLOW:[/bold]")
         console.print("┌─────────────────────────────────────────────────────────┐")
-        console.print("│ The LLM is NOT dumb - the TOOLS are broken!             │")
+        console.print("│ 1. kiwix_search(query) → Find relevant articles         │")
+        console.print("│ 2. kiwix_get_article_outline(book, path)                │")
+        console.print("│    → Get intro + section index (no truncation!)         │")
+        console.print("│ 3. kiwix_read_article_section(book, path, index)        │")
+        console.print("│    → Read specific section fully (no truncation!)       │")
         console.print("│                                                         │")
-        console.print("│ 1. Search works but returns related articles first,     │")
-        console.print("│    the exact match (e.g. 'Ibuprofen') is result #24     │")
-        console.print("│                                                         │")
-        console.print("│ 2. get_article() truncates to 2000 chars                │")
-        console.print("│    Full article: 61,285 chars                           │")
-        console.print("│    LLM only sees: 2,000 chars (the info box!)           │")
-        console.print("│                                                         │")
-        console.print("│ 3. Dosage info is at line 383+ in the full article      │")
-        console.print("│    This content is CUT OFF before the LLM sees it       │")
-        console.print("│                                                         │")
-        console.print("│ FIX: Increase truncation limit in tool_calling_test.py  │")
-        console.print("│      line 264: text[:2000] -> text[:10000] or more      │")
+        console.print("│ The LLM can now:                                        │")
+        console.print("│ • See all section titles to find 'Dosage', 'Uses', etc. │")
+        console.print("│ • Read only the sections it needs                       │")
+        console.print("│ • Get FULL content without truncation                   │")
         console.print("└─────────────────────────────────────────────────────────┘")
         
         return 0
