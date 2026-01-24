@@ -76,6 +76,56 @@ class TextChunker:
         sentences = re.split(r'(?<=[.!?])\s+', text)
         return [s.strip() for s in sentences if s.strip()]
     
+    def _force_split_by_tokens(self, text: str) -> list[str]:
+        """Force split text into chunks of max chunk_size tokens.
+        
+        Used as a fallback when text cannot be split by sentences.
+        Tries to split on newlines or spaces when possible.
+        """
+        tokens = self.tokenizer.encode(text)
+        if len(tokens) <= self.chunk_size:
+            return [text]
+        
+        chunks = []
+        # Split by lines first for better boundaries (e.g., tables)
+        lines = text.split('\n')
+        current_chunk_lines = []
+        current_tokens = 0
+        
+        for line in lines:
+            line_tokens = self.count_tokens(line)
+            
+            # If a single line exceeds chunk_size, split it by tokens
+            if line_tokens > self.chunk_size:
+                # Flush current chunk
+                if current_chunk_lines:
+                    chunks.append('\n'.join(current_chunk_lines))
+                    current_chunk_lines = []
+                    current_tokens = 0
+                
+                # Split this line by tokens
+                line_tokens_list = self.tokenizer.encode(line)
+                for i in range(0, len(line_tokens_list), self.chunk_size - self.chunk_overlap):
+                    chunk_tokens = line_tokens_list[i:i + self.chunk_size]
+                    chunk_text = self.tokenizer.decode(chunk_tokens)
+                    if chunk_text.strip():
+                        chunks.append(chunk_text)
+            elif current_tokens + line_tokens > self.chunk_size:
+                # Yield current chunk and start new one
+                if current_chunk_lines:
+                    chunks.append('\n'.join(current_chunk_lines))
+                current_chunk_lines = [line]
+                current_tokens = line_tokens
+            else:
+                current_chunk_lines.append(line)
+                current_tokens += line_tokens
+        
+        # Don't forget the last chunk
+        if current_chunk_lines:
+            chunks.append('\n'.join(current_chunk_lines))
+        
+        return [c for c in chunks if c.strip()]
+
     def chunk_text(
         self,
         text: str,
@@ -134,8 +184,34 @@ class TextChunker:
                     current_tokens = 0
                     chunk_start_char = char_position
                 
-                # Split paragraph into sentences and chunk those
+                # Try to split paragraph into sentences first
                 sentences = self._split_into_sentences(para)
+                
+                # If no good sentence split or sentences are still too long,
+                # fall back to force splitting by tokens
+                max_sent_tokens = max(self.count_tokens(s) for s in sentences) if sentences else para_tokens
+                if not sentences or max_sent_tokens > self.chunk_size:
+                    # Force split the entire paragraph by tokens
+                    force_chunks = self._force_split_by_tokens(para)
+                    for fc in force_chunks:
+                        fc_tokens = self.count_tokens(fc)
+                        if fc_tokens >= self.min_chunk_size:
+                            yield Chunk(
+                                text=fc,
+                                token_count=fc_tokens,
+                                chunk_index=chunk_index,
+                                source_title=source_title,
+                                source_path=source_path,
+                                source_zim=source_zim,
+                                start_char=char_position,
+                                end_char=char_position + len(fc),
+                            )
+                            chunk_index += 1
+                        char_position += len(fc)
+                    char_position += 2  # paragraph break
+                    continue
+                
+                # Process sentences normally
                 for sentence in sentences:
                     sent_tokens = self.count_tokens(sentence)
                     

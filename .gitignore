@@ -4,3 +4,4 @@ prototype/doomsday_vectors
 prototype/*.zim
 prototype/__pycache__
 prototype/kiwix/
+/doomsday_vectors

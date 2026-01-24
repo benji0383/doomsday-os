@@ -29,7 +29,7 @@ EMBEDDING_DIM = 768  # nomic-embed-text-v1.5 dimension
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
 MIN_CHUNK_SIZE = 100
-BATCH_SIZE = 64  # Embedding batch size
+BATCH_SIZE = 4  # Embedding batch size (small for 8GB VRAM)
 
 
 class IngestPipeline:
@@ -72,8 +72,8 @@ class IngestPipeline:
         start = time.time()
         
         # Determine best available provider for ONNX runtime
-        providers = None
-        gpu_status = "Not available, using CPU"
+        providers = ["CPUExecutionProvider"]
+        gpu_status = "Using CPU"
         try:
             import onnxruntime as ort
             available = ort.get_available_providers()
@@ -86,18 +86,14 @@ class IngestPipeline:
         except ImportError:
             pass
         
-        # Initialize with explicit providers if GPU available
-        if providers:
-            self.embedder = TextEmbedding(
-                model_name=EMBEDDING_MODEL,
-                providers=providers,
-            )
-        else:
-            self.embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
+        self.embedder = TextEmbedding(
+            model_name=EMBEDDING_MODEL,
+            providers=providers,
+        )
         
         elapsed = time.time() - start
         console.print(f"[green]✓ Model loaded in {elapsed:.2f}s[/green]")
-        console.print(f"[{'green' if 'enabled' in gpu_status else 'yellow'}]  GPU: {gpu_status}[/{'green' if 'enabled' in gpu_status else 'yellow'}]")
+        console.print(f"[{'green' if 'enabled' in gpu_status else 'yellow'}]  {gpu_status}[/{'green' if 'enabled' in gpu_status else 'yellow'}]")
             
     def _init_database(self):
         """Initialize LanceDB with FTS support."""
@@ -106,7 +102,7 @@ class IngestPipeline:
         self.db = lancedb.connect(str(self.db_path))
         
         # Check if table exists
-        if self.table_name in self.db.table_names():
+        if self.table_name in self.db.list_tables():
             console.print(f"[yellow]Table '{self.table_name}' exists. Appending data.[/yellow]")
             self.table = self.db.open_table(self.table_name)
         else:
@@ -137,8 +133,14 @@ class IngestPipeline:
             raise RuntimeError("Embedder not initialized")
         
         # fastembed returns a generator, convert to list
-        embeddings = list(self.embedder.embed(texts))
-        return [emb.tolist() for emb in embeddings]
+        # Use small batch_size for GPU memory efficiency
+        # Process in sub-batches to avoid VRAM exhaustion
+        all_embeddings = []
+        for i in range(0, len(texts), BATCH_SIZE):
+            sub_batch = texts[i:i + BATCH_SIZE]
+            embeddings = list(self.embedder.embed(sub_batch, batch_size=BATCH_SIZE))
+            all_embeddings.extend([emb.tolist() for emb in embeddings])
+        return all_embeddings
     
     def _chunks_to_records(
         self,

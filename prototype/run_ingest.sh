@@ -9,5 +9,5 @@ VENV_DIR="$SCRIPT_DIR/.venv"
 NVIDIA_LIBS=$(find "$VENV_DIR/lib/python3.12/site-packages/nvidia" -name "lib" -type d 2>/dev/null | tr '\n' ':')
 export LD_LIBRARY_PATH="${NVIDIA_LIBS}${LD_LIBRARY_PATH}"
 
-# Run the ingestion script with all arguments
-exec python "$SCRIPT_DIR/ingest.py" "$@"
+# Run the ingestion script with all arguments using the venv Python
+exec "$VENV_DIR/bin/python" "$SCRIPT_DIR/ingest.py" "$@"
