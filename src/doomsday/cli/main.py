@@ -288,7 +288,7 @@ def build(
 @app.command()
 def serve(
     port: int = typer.Option(
-        8080,
+        8000,
         "--port", "-p",
         help="Port for the agent runtime API.",
     ),
@@ -297,6 +297,26 @@ def serve(
         "--host", "-h",
         help="Host to bind to.",
     ),
+    ollama_host: str = typer.Option(
+        "http://localhost:11434",
+        "--ollama-host",
+        help="Ollama server URL.",
+    ),
+    ollama_model: str = typer.Option(
+        "qwen3:1.7b",
+        "--ollama-model",
+        help="Ollama model to use.",
+    ),
+    kiwix_url: str = typer.Option(
+        "http://localhost:8080",
+        "--kiwix-url",
+        help="Kiwix server URL.",
+    ),
+    reload: bool = typer.Option(
+        False,
+        "--reload",
+        help="Enable auto-reload for development.",
+    ),
 ) -> None:
     """
     Start the agent runtime server (development mode).
@@ -304,15 +324,53 @@ def serve(
     Runs the FastAPI agent runtime for local testing.
     Requires Ollama and Kiwix to be running separately.
     """
+    import uvicorn
+    import os
+    
+    # Set environment variables for the runtime
+    os.environ["OLLAMA_HOST"] = ollama_host
+    os.environ["OLLAMA_MODEL"] = ollama_model
+    os.environ["KIWIX_URL"] = kiwix_url
+    
     console.print(
         Panel(
-            "[bold yellow]⚠️ Not yet implemented[/bold yellow]\n\n"
-            "The agent runtime server is coming soon.\n"
-            f"It will serve the agent API on [cyan]http://{host}:{port}[/cyan]",
+            f"[bold green]🚀 Starting Agent Runtime[/bold green]\n\n"
+            f"API: [cyan]http://{host}:{port}[/cyan]\n"
+            f"Ollama: [cyan]{ollama_host}[/cyan] ({ollama_model})\n"
+            f"Kiwix: [cyan]{kiwix_url}[/cyan]",
             title="[bold]doomsday serve[/bold]",
-            border_style="yellow",
+            border_style="green",
         )
     )
+    
+    uvicorn.run(
+        "doomsday.runtime.api:app",
+        host=host,
+        port=port,
+        reload=reload,
+        log_level="info",
+    )
+
+
+@app.command()
+def tui(
+    api_url: str = typer.Option(
+        "http://localhost:8000",
+        "--api-url",
+        help="Agent runtime API URL.",
+    ),
+) -> None:
+    """
+    Launch the TUI chat interface.
+    
+    Opens a terminal-based chat interface for interacting with agents.
+    Requires the agent runtime server to be running (doomsday serve).
+    """
+    from doomsday.tui import DoomsdayApp
+    
+    console.print("[dim]Launching TUI...[/dim]")
+    app_instance = DoomsdayApp(api_url=api_url)
+    app_instance.run()
 
 
 if __name__ == "__main__":

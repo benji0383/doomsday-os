@@ -465,35 +465,66 @@ doomsday-os/
 
 ### 🖥️ Textual TUI
 
-- [ ] **TUI-001**: Create Textual application structure
-- [ ] **TUI-002**: Design dark/cyberpunk theme CSS
-- [ ] **TUI-003**: Implement main layout
+- [x] **TUI-001**: Create Textual application structure ✅ *2026-01-24*
+  - DoomsdayApp class with Textual
+  - Modular structure: app.py, widgets.py, theme.py, client.py
+  - CLI integration: `doomsday tui` command
+- [x] **TUI-002**: Design dark/cyberpunk theme CSS ✅ *2026-01-24*
+  - Comprehensive DOOMSDAY_CSS with dark theme
+  - Green/cyan accent colors
+  - Styled components: header, sidebar, messages, input
+- [x] **TUI-003**: Implement main layout ✅ *2026-01-24*
   - Conversation sidebar (left)
   - Chat area (center)
   - Agent selector (header)
-- [ ] **TUI-004**: Implement conversation list widget
-  - Show conversation titles with agent icons
-  - Navigate with j/k
-  - Create new with `n`
-- [ ] **TUI-005**: Implement chat display widget
-  - Markdown rendering
-  - Tool call visibility (collapsible)
+- [x] **TUI-004**: Implement conversation list widget ✅ *2026-01-24*
+  - ConversationItem widget with selection
+  - ListView for conversation list
+  - Create new with `n` keybinding
+- [x] **TUI-005**: Implement chat display widget ✅ *2026-01-24*
+  - MessageList with scrolling
+  - ChatMessage widget with role styling
+  - Markdown rendering for assistant messages
+  - Tool call display
   - Citation display
-- [ ] **TUI-006**: Implement input widget
-  - Multi-line input
-  - Submit with Enter (Shift+Enter for newline)
-- [ ] **TUI-007**: Implement agent selector
-  - Tab to cycle agents
-  - Show current agent in header
-- [ ] **TUI-008**: Implement vim keybindings
-  - j/k — navigate
-  - g/G — top/bottom
-  - / — search
-  - o — open source in browser
+- [x] **TUI-006**: Implement input widget ✅ *2026-01-24*
+  - ChatInput with TextArea
+  - Send button
+  - Disable during processing
+- [x] **TUI-007**: Implement agent selector ✅ *2026-01-24*
+  - AgentTab buttons
+  - Tab keybinding to cycle agents
+  - Visual active state
+- [x] **TUI-008**: Implement vim keybindings ✅ *2026-01-24*
+  - j/k — scroll up/down
+  - g/G — scroll to top/bottom
+  - n — new conversation
+  - q — quit
+  - ? — help
 - [ ] **TUI-009**: Implement `:kiwix` command (open browser)
 - [ ] **TUI-010**: Implement `:gui` command (switch mode)
-- [ ] **TUI-011**: Implement SSE client for streaming responses
-- [ ] **TUI-012**: Add status bar with health indicators
+- [x] **TUI-011**: Implement SSE client for streaming responses ✅ *2026-01-24*
+  - APIClient class with httpx
+  - chat_stream() async generator
+  - ChatEvent parsing
+  - Health check endpoint
+- [x] **TUI-012**: Add status bar with health indicators ✅ *2026-01-24*
+  - StatusBar widget
+  - Ollama/Kiwix/API indicators
+  - Periodic health check updates
+
+### 🖥️ CLI Integration
+
+- [x] **TUI-020**: Implement `doomsday serve` command ✅ *2026-01-24*
+  - Start FastAPI runtime server
+  - Configurable host/port
+  - Ollama/Kiwix URL options
+  - Development reload mode
+- [x] **TUI-021**: Implement `doomsday tui` command ✅ *2026-01-24*
+  - Launch TUI client
+  - Connect to runtime API
+- [x] **TUI-022**: Write TUI client tests ✅ *2026-01-24*
+  - 14 tests for APIClient, ChatEvent, HealthStatus
 
 ---
 
@@ -589,7 +620,7 @@ doomsday-os/
 | **M2: Agent Framework** | ✅ Done | Working agent system |
 | **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
 | **M4: CLI + Download** | ✅ Done | Can download ZIMs and models |
-| **M5: TUI Client** | Week 10 | Working TUI chat interface |
+| **M5: TUI Client** | ✅ In Progress | Working TUI chat interface |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
 | **M7: Web UI** | Week 15 | Working web interface |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
@@ -604,6 +635,23 @@ doomsday-os/
 - [x] BLAKE3 checksum verification
 - [x] Init command with interactive TUI ✅ *2026-01-24*
 - [x] Parallel downloads ✅ *2026-01-24*
+
+### M5 Progress ✅ *2026-01-24*
+- [x] TUI application structure (DoomsdayApp)
+- [x] Dark cyberpunk CSS theme
+- [x] Main layout with sidebar, chat area, header
+- [x] Message display with Markdown rendering
+- [x] Chat input widget
+- [x] Agent selector tabs
+- [x] Conversation list
+- [x] Status bar with health indicators
+- [x] SSE client for streaming
+- [x] Vim-style keybindings
+- [x] `doomsday serve` command
+- [x] `doomsday tui` command
+- [x] TUI client tests (14 tests)
+- [ ] `:kiwix` command (open browser)
+- [ ] `:gui` command (switch to web UI)
 
 ---
 

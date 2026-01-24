@@ -427,6 +427,27 @@ async def execute(ctx: ToolContext, query: str, book: str = None, limit: int = 5
 | **Web UI** | SvelteKit (static) | Fast, minimal JS, SSG |
 | **API** | REST + SSE | Streaming responses |
 
+### 5.5 TUI Architecture
+
+The TUI client (`doomsday tui`) provides a terminal-based chat interface:
+
+```
+src/doomsday/tui/
+├── __init__.py      # Package exports
+├── app.py           # DoomsdayApp (main Textual application)
+├── theme.py         # DOOMSDAY_CSS dark cyberpunk theme
+├── widgets.py       # Custom widgets (ChatMessage, MessageList, etc.)
+└── client.py        # APIClient for SSE streaming
+```
+
+**Key Components:**
+- `DoomsdayApp` — Main Textual app with layout composition
+- `MessageList` — Scrollable chat messages with Markdown
+- `ChatInput` — Multi-line input with send button
+- `AgentTab` — Agent selector tabs
+- `StatusBar` — Health indicators for services
+- `APIClient` — Async HTTP client with SSE streaming
+
 ---
 
 ## 6. Builder Utility
@@ -442,6 +463,8 @@ COMMANDS:
     catalog     Browse available ZIM files and models
     download    Download selected assets
     build       Generate bootable image
+    serve       Start agent runtime server (development)
+    tui         Launch terminal chat interface
     verify      Verify image integrity
 
 OPTIONS:
