@@ -39,6 +39,9 @@ class LLMResponse:
     
     is_final_answer: bool = False
     """Whether this is a final answer (no more tool calls needed)."""
+    
+    is_ready_to_answer: bool = False
+    """Whether the agent signals it has gathered enough info and is ready to answer."""
 
 
 class OllamaClient:
@@ -209,24 +212,33 @@ class OllamaClient:
         # Try to parse as JSON for tool call detection
         tool_call = self._extract_tool_call(content)
         
-        # Check if it's a final answer
+        # Check if it's a final answer or ready_to_answer
         is_final = False
-        if tool_call is None:
-            is_final = True
-        else:
-            # Check for final_answer action in JSON responses
-            try:
-                data = json.loads(content)
-                if isinstance(data, dict) and data.get("action") == "final_answer":
+        is_ready = False
+        
+        # First check JSON content for action types
+        try:
+            data = json.loads(content)
+            if isinstance(data, dict):
+                action = data.get("action")
+                if action == "final_answer":
                     is_final = True
                     tool_call = None
-            except json.JSONDecodeError:
-                pass
+                elif action == "ready_to_answer":
+                    is_ready = True
+                    tool_call = None
+        except json.JSONDecodeError:
+            pass
+        
+        # If no action was detected and no tool call, it's a final answer
+        if not is_final and not is_ready and tool_call is None:
+            is_final = True
         
         return LLMResponse(
             content=content,
             tool_call=tool_call,
             is_final_answer=is_final,
+            is_ready_to_answer=is_ready,
         )
     
     def _extract_tool_call(self, content: str) -> ToolCall | None:

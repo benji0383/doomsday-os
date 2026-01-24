@@ -258,9 +258,119 @@ class TestAgentRegistry:
         assert config.system_prompt != ""
         assert "survival" in config.system_prompt.lower()
         assert "shelter" in config.system_prompt.lower()
+    
+    def test_discover_python_agent(self):
+        """Test that Python agent implementations are discovered."""
+        registry = AgentRegistry()
+        builtin_path = get_builtin_agents_path()
+        registry.discover_from_directory(builtin_path)
+        
+        # Medical agent has a Python implementation
+        assert registry.has_python_implementation("medical")
+        
+        # General and survival are YAML-only
+        assert not registry.has_python_implementation("general")
+        assert not registry.has_python_implementation("survival")
+    
+    def test_get_python_agent_class(self):
+        """Test getting the Python agent class."""
+        registry = AgentRegistry()
+        builtin_path = get_builtin_agents_path()
+        registry.discover_from_directory(builtin_path)
+        
+        # Get the MedicalAgent class
+        agent_class = registry.get_agent_class("medical")
+        assert agent_class is not None
+        assert agent_class.__name__ == "MedicalAgent"
+    
+    def test_create_python_agent_instance(self):
+        """Test creating an instance of a Python agent."""
+        from doomsday.runtime.ollama_client import OllamaClient
+        from doomsday.runtime.kiwix_client import KiwixClient
+        from doomsday.tools.registry import ToolRegistry
+        from doomsday.tools.builtin import get_builtin_tools_path
+        
+        registry = AgentRegistry()
+        builtin_path = get_builtin_agents_path()
+        registry.discover_from_directory(builtin_path)
+        
+        # Set up dependencies
+        ollama = OllamaClient()
+        kiwix = KiwixClient()
+        tools = ToolRegistry()
+        tools.discover_from_directory(get_builtin_tools_path())
+        
+        # Create medical agent instance (Python implementation)
+        agent = registry.create_agent_instance(
+            "medical",
+            ollama_client=ollama,
+            kiwix_client=kiwix,
+            tool_registry=tools,
+        )
+        
+        assert agent is not None
+        assert agent.config.id == "medical"
+        # Should be the Python MedicalAgent class
+        assert type(agent).__name__ == "MedicalAgent"
+    
+    def test_create_yaml_agent_instance(self):
+        """Test creating an instance of a YAML-only agent."""
+        from doomsday.runtime.ollama_client import OllamaClient
+        from doomsday.runtime.kiwix_client import KiwixClient
+        from doomsday.tools.registry import ToolRegistry
+        from doomsday.tools.builtin import get_builtin_tools_path
+        
+        registry = AgentRegistry()
+        builtin_path = get_builtin_agents_path()
+        registry.discover_from_directory(builtin_path)
+        
+        # Set up dependencies
+        ollama = OllamaClient()
+        kiwix = KiwixClient()
+        tools = ToolRegistry()
+        tools.discover_from_directory(get_builtin_tools_path())
+        
+        # Create general agent instance (YAML-only, uses SimpleAgent)
+        agent = registry.create_agent_instance(
+            "general",
+            ollama_client=ollama,
+            kiwix_client=kiwix,
+            tool_registry=tools,
+        )
+        
+        assert agent is not None
+        assert agent.config.id == "general"
+        # Should be SimpleAgent for YAML-only agents
+        assert type(agent).__name__ == "SimpleAgent"
 
 
-class TestOllamaClient:
+class TestReadyToAnswerParsing:
+    """Tests for ready_to_answer action parsing."""
+    
+    def test_parse_ready_to_answer(self):
+        """Test parsing ready_to_answer action."""
+        from doomsday.runtime.ollama_client import OllamaClient
+        
+        client = OllamaClient()
+        content = '{"action": "ready_to_answer", "gathered_info": ["fact 1", "fact 2"]}'
+        
+        response = client._parse_response(content)
+        
+        assert response.is_ready_to_answer
+        assert response.tool_call is None
+        assert not response.is_final_answer
+    
+    def test_ready_to_answer_not_triggered_by_tool_call(self):
+        """Test that tool_call doesn't trigger ready_to_answer."""
+        from doomsday.runtime.ollama_client import OllamaClient
+        
+        client = OllamaClient()
+        content = '{"action": "tool_call", "tool": "kiwix_search", "params": {"query": "test"}}'
+        
+        response = client._parse_response(content)
+        
+        assert not response.is_ready_to_answer
+        assert response.tool_call is not None
     """Tests for OllamaClient class."""
     
     def test_create_client(self):

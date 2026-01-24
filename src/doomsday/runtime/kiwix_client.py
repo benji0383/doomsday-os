@@ -2,14 +2,26 @@
 Kiwix API client for the Doomsday OS runtime.
 
 Provides async access to kiwix-serve for searching and reading articles.
+
+Features:
+- Connection pooling for efficient resource usage
+- Automatic retries with exponential backoff
+- Health check monitoring
 """
 
+import asyncio
+import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+# Type variable for generic retry function
+T = TypeVar("T")
 
 
 @dataclass
@@ -77,12 +89,31 @@ class KiwixClient:
     
     Connects to kiwix-serve to search and retrieve articles
     from ZIM files.
+    
+    Features:
+    - Connection pooling with configurable limits
+    - Automatic retries with exponential backoff
+    - Caching for book list
     """
+
+    # Default retry settings
+    DEFAULT_MAX_RETRIES = 3
+    DEFAULT_RETRY_DELAY = 0.5  # seconds
+    DEFAULT_RETRY_BACKOFF = 2.0  # exponential backoff multiplier
+    
+    # Connection pool defaults
+    DEFAULT_MAX_CONNECTIONS = 10
+    DEFAULT_MAX_KEEPALIVE_CONNECTIONS = 5
 
     def __init__(
         self,
         base_url: str = "http://localhost:8080",
         timeout: float = 30.0,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_delay: float = DEFAULT_RETRY_DELAY,
+        retry_backoff: float = DEFAULT_RETRY_BACKOFF,
+        max_connections: int = DEFAULT_MAX_CONNECTIONS,
+        max_keepalive_connections: int = DEFAULT_MAX_KEEPALIVE_CONNECTIONS,
     ):
         """
         Initialize the Kiwix client.
@@ -90,17 +121,92 @@ class KiwixClient:
         Args:
             base_url: Base URL of the kiwix-serve instance
             timeout: Request timeout in seconds
+            max_retries: Maximum retry attempts for transient failures
+            retry_delay: Initial delay between retries in seconds
+            retry_backoff: Multiplier for exponential backoff
+            max_connections: Maximum concurrent connections
+            max_keepalive_connections: Maximum keep-alive connections
         """
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_delay = retry_delay
+        self.retry_backoff = retry_backoff
+        self.max_connections = max_connections
+        self.max_keepalive_connections = max_keepalive_connections
         self._books_cache: list[Book] | None = None
         self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        """Get or create the HTTP client."""
+        """Get or create the HTTP client with connection pooling."""
         if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(timeout=self.timeout)
+            # Configure connection pool limits
+            limits = httpx.Limits(
+                max_connections=self.max_connections,
+                max_keepalive_connections=self.max_keepalive_connections,
+            )
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout,
+                limits=limits,
+            )
         return self._client
+
+    async def _request_with_retry(
+        self,
+        method: str,
+        url: str,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        """
+        Make an HTTP request with automatic retries.
+        
+        Args:
+            method: HTTP method (GET, POST, etc.)
+            url: Request URL
+            **kwargs: Additional arguments for httpx request
+            
+        Returns:
+            HTTP response
+            
+        Raises:
+            httpx.HTTPError: If all retries fail
+        """
+        client = await self._get_client()
+        last_exception: Exception | None = None
+        delay = self.retry_delay
+        
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = await client.request(method, url, **kwargs)
+                # Success - return response
+                return response
+            except (
+                httpx.ConnectError,
+                httpx.ConnectTimeout,
+                httpx.ReadTimeout,
+                httpx.NetworkError,
+            ) as e:
+                last_exception = e
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Request to {url} failed (attempt {attempt + 1}/{self.max_retries + 1}): {e}. "
+                        f"Retrying in {delay:.1f}s..."
+                    )
+                    await asyncio.sleep(delay)
+                    delay *= self.retry_backoff
+                else:
+                    logger.error(
+                        f"Request to {url} failed after {self.max_retries + 1} attempts: {e}"
+                    )
+            except Exception as e:
+                # Non-retryable error
+                logger.error(f"Request to {url} failed with non-retryable error: {e}")
+                raise
+        
+        # All retries exhausted
+        if last_exception:
+            raise last_exception
+        raise httpx.HTTPError(f"Request to {url} failed after {self.max_retries + 1} attempts")
 
     async def close(self) -> None:
         """Close the HTTP client."""
@@ -119,6 +225,8 @@ class KiwixClient:
     async def health_check(self) -> bool:
         """
         Check if kiwix-serve is running.
+        
+        Note: Does NOT use retry logic - for quick health checks.
         
         Returns:
             True if the server is accessible
@@ -144,8 +252,10 @@ class KiwixClient:
             return self._books_cache
 
         try:
-            client = await self._get_client()
-            response = await client.get(f"{self.base_url}/catalog/v2/entries")
+            response = await self._request_with_retry(
+                "GET",
+                f"{self.base_url}/catalog/v2/entries",
+            )
 
             if response.status_code != 200:
                 return []
@@ -215,10 +325,10 @@ class KiwixClient:
             List of search results
         """
         try:
-            client = await self._get_client()
             params: dict[str, Any] = {"pattern": query, "count": limit}
 
-            response = await client.get(
+            response = await self._request_with_retry(
+                "GET",
                 f"{self.base_url}/search",
                 params=params,
             )
@@ -279,8 +389,6 @@ class KiwixClient:
             Article HTML or None if not found
         """
         try:
-            client = await self._get_client()
-
             if path.startswith("/"):
                 url = f"{self.base_url}{path}"
             elif book:
@@ -292,7 +400,7 @@ class KiwixClient:
                 else:
                     return None
 
-            response = await client.get(url)
+            response = await self._request_with_retry("GET", url)
 
             if response.status_code != 200:
                 return None

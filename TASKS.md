@@ -253,7 +253,12 @@ doomsday-os/
 - [x] **AGENT-005**: Create agent manifest YAML schema ✅ *2026-01-24*
 - [x] **AGENT-006**: Implement `AgentRegistry` for agent discovery ✅ *2026-01-24*
 - [x] **AGENT-007**: Implement agent loading from YAML ✅ *2026-01-24*
-- [ ] **AGENT-008**: Implement agent loading from Python modules
+- [x] **AGENT-008**: Implement agent loading from Python modules ✅ *2026-01-24*
+  - Dynamic loading of Python agent classes using importlib
+  - Naming convention support (e.g., MedicalAgent for medical)
+  - AgentRegistry.create_agent_instance() factory method
+  - Falls back to SimpleAgent for YAML-only agents
+  - Comprehensive test suite added
 
 ### 🤖 Built-in Agents
 
@@ -261,6 +266,7 @@ doomsday-os/
   - Safety-first system prompt
   - Low temperature for consistency
   - Emergency symptom guidance
+  - Python implementation added with two-phase gather/answer pattern
 - [x] **AGENT-011**: Implement General Agent (YAML, simple) ✅ *2026-01-24*
   - System prompt for general knowledge
   - All Kiwix tools enabled
@@ -336,7 +342,11 @@ doomsday-os/
   ```
 - [x] **KIWIX-002**: Implement article parsing (HTML → sections) ✅ *2026-01-24*
 - [x] **KIWIX-003**: Implement section extraction ✅ *2026-01-24*
-- [ ] **KIWIX-004**: Add connection pooling and retries
+- [x] **KIWIX-004**: Add connection pooling and retries ✅ *2026-01-24*
+  - httpx.Limits for connection pool management
+  - Automatic retries with exponential backoff
+  - Configurable max_retries, retry_delay, retry_backoff
+  - Retry on transient errors (ConnectError, Timeout, NetworkError)
 - [x] **KIWIX-005**: Write Kiwix client tests ✅ *2026-01-24*
 
 ---
