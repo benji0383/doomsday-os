@@ -58,8 +58,8 @@ class ChatMessage(Static):
         width: 100%;
         padding: 1;
         margin: 0 0 1 0;
-        background: $surface;
-        border-left: wide $border;
+        background: #101820;
+        border-left: wide #2a3a4a;
     }
     
     ChatMessage.-user {
@@ -72,7 +72,7 @@ class ChatMessage(Static):
     
     ChatMessage.-tool {
         border-left: wide #ffaa00;
-        background: $surface-light;
+        background: #1a2530;
     }
     
     ChatMessage .role-label {
@@ -225,16 +225,16 @@ class ChatInput(Vertical):
         height: auto;
         max-height: 12;
         padding: 1;
-        background: $surface;
-        border-top: solid $border;
+        background: #101820;
+        border-top: solid #2a3a4a;
     }
     
     ChatInput TextArea {
         height: auto;
         min-height: 3;
         max-height: 8;
-        background: $surface-light;
-        border: solid $border;
+        background: #1a2530;
+        border: solid #2a3a4a;
     }
     
     ChatInput TextArea:focus {
@@ -327,11 +327,11 @@ class ConversationItem(ListItem):
     ConversationItem {
         height: 3;
         padding: 0 1;
-        background: $surface-light;
+        background: #1a2530;
     }
     
     ConversationItem:hover {
-        background: $border;
+        background: #2a3a4a;
     }
     
     ConversationItem.-selected {
@@ -365,15 +365,15 @@ class AgentTab(Button):
         width: auto;
         height: 3;
         padding: 0 2;
-        background: $surface-light;
-        color: $text-dim;
+        background: #1a2530;
+        color: #8899aa;
         border: none;
         margin: 0 1;
     }
     
     AgentTab:hover {
-        background: $border;
-        color: $text;
+        background: #2a3a4a;
+        color: #e0e8f0;
     }
     
     AgentTab.-active {
@@ -399,9 +399,9 @@ class StatusBar(Horizontal):
     DEFAULT_CSS = """
     StatusBar {
         height: 1;
-        background: $surface;
+        background: #101820;
         padding: 0 1;
-        border-top: solid $border;
+        border-top: solid #2a3a4a;
     }
     
     StatusBar .indicator {
@@ -479,13 +479,13 @@ class EmptyState(Vertical):
     
     EmptyState .title {
         text-align: center;
-        color: $text;
+        color: #e0e8f0;
         text-style: bold;
     }
     
     EmptyState .hint {
         text-align: center;
-        color: $text-dim;
+        color: #8899aa;
         margin-top: 1;
     }
     """
