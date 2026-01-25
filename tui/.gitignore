@@ -1,0 +1,19 @@
+# Rust build artifacts
+/target/
+
+# Cargo lock is intentionally tracked for binaries
+# Cargo.lock
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Debug
+*.log

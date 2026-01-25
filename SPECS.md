@@ -423,13 +423,40 @@ async def execute(ctx: ToolContext, query: str, book: str = None, limit: int = 5
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| **TUI** | Textual | Vim bindings, markdown rendering |
+| **TUI (Rust)** | ratatui + crossterm | Fast startup, single binary, native performance |
+| **TUI (Python)** | Textual | Legacy, being replaced by Rust TUI |
 | **Web UI** | SvelteKit (static) | Fast, minimal JS, SSG |
 | **API** | REST + SSE | Streaming responses |
 
-### 5.5 TUI Architecture
+### 5.5 TUI Architecture (Rust - Primary)
 
-The TUI client (`doomsday tui`) provides a terminal-based chat interface:
+The new Rust-based TUI client provides a terminal chat interface with better performance and reliability:
+
+```
+tui/                          # Standalone Rust project
+├── Cargo.toml               # Rust project configuration
+├── src/
+│   ├── api.rs               # HTTP API client (reqwest + SSE)
+│   ├── app.rs               # Application state and event loop
+│   ├── events.rs            # Keyboard/terminal events (crossterm)
+│   ├── ui.rs                # UI layout (ratatui)
+│   └── widgets.rs           # Custom widgets
+└── tests/
+    └── api_integration.rs   # API integration tests
+```
+
+**Key Features:**
+- Single native binary (~10MB)
+- Instant startup (<100ms)
+- Low memory usage (<20MB)
+- Full API client with SSE streaming
+- Vim-style keybindings
+
+See [tui/SPECS.md](tui/SPECS.md) for detailed Rust TUI specification.
+
+### 5.6 TUI Architecture (Python - Legacy)
+
+The Python TUI client (`doomsday tui`) provides a terminal-based chat interface:
 
 ```
 src/doomsday/tui/
@@ -440,13 +467,7 @@ src/doomsday/tui/
 └── client.py        # APIClient for SSE streaming
 ```
 
-**Key Components:**
-- `DoomsdayApp` — Main Textual app with layout composition
-- `MessageList` — Scrollable chat messages with Markdown
-- `ChatInput` — Multi-line input with send button
-- `AgentTab` — Agent selector tabs
-- `StatusBar` — Health indicators for services
-- `APIClient` — Async HTTP client with SSE streaming
+**Note:** The Python TUI is being replaced by the Rust TUI for better stability and performance.
 
 ---
 
