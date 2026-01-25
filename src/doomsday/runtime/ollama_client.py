@@ -95,15 +95,25 @@ class OllamaClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self._client: ollama.Client | None = None
+        self._async_client: ollama.AsyncClient | None = None
     
     def _get_client(self) -> ollama.Client:
-        """Get or create the Ollama client."""
+        """Get or create the synchronous Ollama client."""
         if self._client is None:
             self._client = ollama.Client(
                 host=self.host,
                 timeout=httpx.Timeout(self.timeout),
             )
         return self._client
+    
+    def _get_async_client(self) -> ollama.AsyncClient:
+        """Get or create the async Ollama client for streaming."""
+        if self._async_client is None:
+            self._async_client = ollama.AsyncClient(
+                host=self.host,
+                timeout=httpx.Timeout(self.timeout),
+            )
+        return self._async_client
     
     async def health_check(self) -> bool:
         """
@@ -201,14 +211,14 @@ class OllamaClient:
             StreamChunk with type='token' for each token,
             then StreamChunk with type='complete' at the end
         """
-        client = self._get_client()
+        client = self._get_async_client()
         model = model or self.model
         
         options = {"temperature": temperature}
         full_content = ""
         
         try:
-            stream = client.chat(
+            stream = await client.chat(
                 model=model,
                 messages=messages,
                 format=format,
@@ -216,7 +226,7 @@ class OllamaClient:
                 stream=True,
             )
             
-            for chunk in stream:
+            async for chunk in stream:
                 content = chunk.get("message", {}).get("content", "")
                 if content:
                     full_content += content
@@ -248,13 +258,13 @@ class OllamaClient:
         Yields:
             Response text chunks
         """
-        client = self._get_client()
+        client = self._get_async_client()
         model = model or self.model
         
         options = {"temperature": temperature}
         
         try:
-            stream = client.chat(
+            stream = await client.chat(
                 model=model,
                 messages=messages,
                 format=format,
@@ -262,7 +272,7 @@ class OllamaClient:
                 stream=True,
             )
             
-            for chunk in stream:
+            async for chunk in stream:
                 content = chunk.get("message", {}).get("content", "")
                 if content:
                     yield content
