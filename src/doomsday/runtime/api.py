@@ -681,6 +681,7 @@ async def get_conversation(conversation_id: str) -> dict[str, Any]:
         "title": conversation.title,
         "messages": [
             {
+                "id": msg.id or f"msg-{idx}",
                 "role": msg.role,
                 "content": msg.content,
                 "tool_name": msg.tool_name,
@@ -696,7 +697,7 @@ async def get_conversation(conversation_id: str) -> dict[str, Any]:
                     for c in msg.citations
                 ],
             }
-            for msg in conversation.messages
+            for idx, msg in enumerate(conversation.messages)
         ],
         "created_at": conversation.created_at.isoformat(),
         "updated_at": conversation.updated_at.isoformat(),

@@ -285,6 +285,7 @@ class ConversationStore:
             message = Message(
                 role=msg_row["role"],
                 content=msg_row["content"],
+                id=str(msg_row["id"]),
                 tool_name=msg_row["tool_name"],
                 tool_result=msg_row["tool_result"],
                 citations=citations,
