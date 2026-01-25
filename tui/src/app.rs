@@ -145,8 +145,6 @@ pub struct App {
     pub chat_scroll: usize,
     /// Scroll offset for conversation list.
     pub sidebar_scroll: usize,
-    /// Whether auto-scroll to bottom is enabled on new messages.
-    pub auto_scroll: bool,
 
     // -- Tool Call State --
     /// Current tool call being executed (for display).
@@ -197,7 +195,6 @@ impl App {
             health: HealthStatus::default(),
             chat_scroll: 0,
             sidebar_scroll: 0,
-            auto_scroll: true,
             current_tool_call: None,
             status_message: None,
         })
@@ -586,8 +583,6 @@ impl App {
             }
             Focus::Chat => {
                 self.chat_scroll = self.chat_scroll.saturating_add(1);
-                // Disable auto-scroll when user manually scrolls
-                self.auto_scroll = false;
             }
             Focus::Input => {}
         }
@@ -602,8 +597,6 @@ impl App {
             }
             Focus::Chat => {
                 self.chat_scroll = self.chat_scroll.saturating_sub(1);
-                // Disable auto-scroll when user manually scrolls up
-                self.auto_scroll = false;
             }
             Focus::Input => {}
         }
@@ -615,7 +608,6 @@ impl App {
             Focus::Sidebar => self.selected_conversation_idx = 0,
             Focus::Chat => {
                 self.chat_scroll = 0;
-                self.auto_scroll = false;
             }
             Focus::Input => {}
         }
@@ -630,9 +622,7 @@ impl App {
                 }
             }
             Focus::Chat => {
-                // Re-enable auto-scroll when user scrolls to bottom
-                self.auto_scroll = true;
-                self.scroll_chat_to_bottom();
+                // Scroll would go to end of messages if we tracked total lines
             }
             Focus::Input => {}
         }
@@ -799,10 +789,6 @@ impl App {
         match event {
             ChatEvent::Message { content } => {
                 self.pending_response.push_str(&content);
-                // Auto-scroll to bottom when receiving new content
-                if self.auto_scroll {
-                    self.scroll_chat_to_bottom();
-                }
             }
             ChatEvent::ToolCall { tool, params } => {
                 self.status_message = Some(format!("🔧 Calling {}...", tool));
@@ -843,11 +829,6 @@ impl App {
                     }
                 }
                 
-                // Final auto-scroll to show complete response
-                if self.auto_scroll {
-                    self.scroll_chat_to_bottom();
-                }
-                
                 self.pending_response.clear();
                 self.current_tool_call = None;
                 self.chat_rx = None;
@@ -875,24 +856,6 @@ impl App {
             Err(e) => {
                 self.status_message = Some(format!("Failed to refresh: {}", e));
             }
-        }
-    }
-    
-    /// Scroll chat to the bottom to show latest content.
-    fn scroll_chat_to_bottom(&mut self) {
-        // Calculate approximate line count
-        // This is a rough estimate - the actual rendered lines may differ
-        if let Some(ref conv) = self.current_conversation {
-            let line_count: usize = conv.messages.iter()
-                .map(|m| m.content.lines().count() + 2) // +2 for prefix and spacing
-                .sum();
-            // Add pending response lines
-            let pending_lines = self.pending_response.lines().count() + 2;
-            let total_lines = line_count + pending_lines;
-            
-            // Set scroll to show the bottom (with some buffer)
-            // The exact calculation depends on the visible height, but we'll scroll far enough
-            self.chat_scroll = total_lines.saturating_sub(5);
         }
     }
 }
@@ -953,12 +916,6 @@ mod tests {
         assert!(status.ollama_ok);
         assert!(status.kiwix_ok);
         assert_eq!(status.active_model, Some("qwen3:1.7b".to_string()));
-    }
-
-    #[test]
-    fn test_auto_scroll_default() {
-        let app = App::new("http://localhost:8000", "http://localhost:8080").unwrap();
-        assert!(app.auto_scroll, "auto_scroll should be true by default");
     }
 
     #[test]

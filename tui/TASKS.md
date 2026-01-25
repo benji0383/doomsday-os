@@ -213,10 +213,7 @@ tui/
   - Tool calls (collapsible or dimmed)
 
 - [x] **CHAT-003**: Implement scrolling (j/k/g/G) ✅ *2026-01-25*
-- [x] **CHAT-004**: Implement auto-scroll on new messages ✅ *2026-01-25*
-  - Auto-scroll enabled by default
-  - Disabled when user manually scrolls up
-  - Re-enabled when user presses G (scroll to bottom)
+- [ ] **CHAT-004**: Implement auto-scroll on new messages (removed - caused issues)
 - [x] **CHAT-005**: Implement streaming response display ✅ *2026-01-25*
   - Show partial response as it arrives
   - Typing indicator
