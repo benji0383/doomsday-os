@@ -1,7 +1,7 @@
 # Doomsday OS — Technical Specification
 
 > **Version:** 3.0.0  
-> **Last Updated:** January 24, 2026  
+> **Last Updated:** January 25, 2026  
 > **Status:** Draft — Pivot to Agent Architecture  
 
 ---
@@ -911,4 +911,4 @@ The model recommender shows which models will run on the target hardware and whi
 
 ---
 
-*Last Updated: January 24, 2026*
+*Last Updated: January 25, 2026*

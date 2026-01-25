@@ -618,8 +618,12 @@ Rust TUI instead.
   - `/data/conversations/` for chat history
   - `/data/agents/` for custom agents
 - [ ] **IMG-005**: Bundle python-build-standalone
-- [ ] **IMG-006**: Create venv with runtime dependencies
-- [ ] **IMG-007**: Install agent runtime and tools
+- [x] **IMG-006**: Create venv with runtime dependencies ✅ *2026-01-25*
+  - `_step_install_runtime()` creates requirements.txt
+  - Post-install script sets up venv
+- [x] **IMG-007**: Install agent runtime and tools ✅ *2026-01-25*
+  - `_step_install_runtime()` installs doomsday package
+  - `_step_install_tui()` copies TUI binary
 - [x] **IMG-008**: Copy ZIM files to /data/zim ✅ *2026-01-25*
   - Build step to copy downloaded ZIM files
 - [x] **IMG-009**: Configure Ollama with selected model ✅ *2026-01-25*
@@ -637,10 +641,13 @@ Rust TUI instead.
 - [x] **IMG-011**: Configure GRUB bootloader ✅ *2026-01-25*
   - GRUB theme with Doomsday branding
   - Configuration generator
-- [ ] **IMG-012**: Create first-boot init TUI
-  - Show service startup progress
-  - Display health checks
-  - Transition to main interface
+- [x] **IMG-012**: Create first-boot init TUI ✅ *2026-01-25*
+  - `first_boot.py` module with TUI script generator
+  - Shows branded banner with progress indicators
+  - Waits for Ollama, Kiwix, Agent Runtime services
+  - Health check display with model info
+  - Boot mode selector (TUI/GUI via GRUB)
+  - Getty override for autologin
 - [ ] **IMG-013**: Generate hybrid ISO
 - [x] **IMG-014**: Generate checksum file ✅ *2026-01-25*
   - BLAKE3 checksum computation
@@ -655,7 +662,8 @@ Rust TUI instead.
 - [x] **IMG-TEST-003**: Unit tests for `ImageBuilder` class
 - [x] **IMG-TEST-004**: Unit tests for all systemd service generators
 - [x] **IMG-TEST-005**: Unit tests for helper script generators
-- **Total: 55 tests passing**
+- [x] **IMG-TEST-006**: Unit tests for first-boot TUI module ✅ *2026-01-25*
+- **Total: 90 tests passing**
 
 ---
 
@@ -674,8 +682,21 @@ Rust TUI instead.
   - ToolCallDisplay component for message history
   - StreamingToolCalls component for live tool usage
   - Shows tool name, arguments, result, and success/failure status
-- [ ] **WEB-009**: Implement citation display with Kiwix links
+- [x] **WEB-009**: Implement citation display with Kiwix links ✅ *2026-01-25*
+  - CitationDisplay component with numbered references
+  - Links to Kiwix server for viewing articles
+  - Shows book name and section information
 - [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
+
+### 🐛 Bug Fixes ✅ *2026-01-25*
+
+- [x] **BUG-001**: Fix conversation history click not working
+  - Root cause: Messages from API were missing `id` field
+  - Added optional `id` field to `Message` dataclass in `base.py`
+  - Updated `conversation_store.py` to include message ID when loading
+  - Updated API to include `id` field for each message (with fallback to `msg-{idx}`)
+  - Updated frontend `loadConversation` to generate fallback IDs
+  - Citation type added to `types.ts`
 
 
 ### 🔄 Streaming Architecture (NEW) ✅ *2026-01-25*
@@ -755,7 +776,7 @@ Rust TUI instead.
 | **M4: CLI + Download** | ✅ Done | Can download ZIMs and models |
 | **M5: TUI Client (Rust)** | ✅ Done | Rust TUI with streaming chat |
 | **M6: Bootable Image** | 🚧 In Progress | Image builder framework done, mkosi integration pending |
-| **M7: Web UI** | 🚧 In Progress | Working web interface |
+| **M7: Web UI** | ✅ Done | Working web interface with streaming and citations |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
 
 ### M4 Progress
@@ -796,13 +817,17 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 - [x] Post-installation script generator
 - [x] All systemd service files (7 services)
 - [x] Helper scripts (wait-for-services, first-boot, zram)
-- [x] Unit tests (55 tests passing)
+- [x] First-boot TUI with service progress display ✅ *2026-01-25*
+- [x] Boot mode selector (TUI/GUI) ✅ *2026-01-25*
+- [x] Runtime installation step ✅ *2026-01-25*
+- [x] TUI binary installation step ✅ *2026-01-25*
+- [x] Unit tests (90 tests passing) ✅ *2026-01-25*
 - [ ] SquashFS configuration
 - [ ] Python bundling (python-build-standalone)
 - [ ] Hybrid ISO generation
 - [ ] QEMU testing
 
-### M7 Progress (Web UI) 🚧 *2026-01-25*
+### M7 Progress (Web UI) ✅ *2026-01-25*
 - [x] SvelteKit project initialized with TypeScript
 - [x] Tailwind CSS v4 with typography plugin
 - [x] API client service (all endpoints)
@@ -816,7 +841,11 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 - [x] Tool call visibility (collapsible) ✅ *2026-01-25*
   - ToolCallDisplay component for message history
   - StreamingToolCalls component for live tool usage
-- [ ] Citation display with Kiwix links
+- [x] Citation display with Kiwix links ✅ *2026-01-25*
+  - CitationDisplay component with numbered references
+  - Links to Kiwix server for viewing articles
+- [x] Bug fix: Conversation history click not working ✅ *2026-01-25*
+  - Messages now include IDs in API response
 
 ---
 

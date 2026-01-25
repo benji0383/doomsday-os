@@ -39,6 +39,9 @@ class Message:
     content: str
     """Message content."""
     
+    id: str | None = None
+    """Optional unique message identifier (populated when loading from storage)."""
+    
     tool_name: str | None = None
     """Tool name if this is a tool result."""
     

@@ -331,3 +331,98 @@ class TestImageBuilder:
         assert "[Output]" in config
         assert "[Content]" in config
         assert "Packages=" in config
+    
+    @pytest.mark.asyncio
+    async def test_install_runtime(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test installing the agent runtime."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        # Create build directory first
+        await builder._step_create_build_dir()
+        
+        # Install runtime
+        await builder._step_install_runtime()
+        
+        build_dir = builder._get_build_dir()
+        opt_dir = build_dir / "mkosi.extra" / "opt" / "doomsday"
+        
+        # Check that the directory exists
+        assert opt_dir.exists()
+        
+        # Check that requirements.txt exists
+        req_file = opt_dir / "requirements.txt"
+        assert req_file.exists()
+        
+        # Check content of requirements
+        requirements = req_file.read_text()
+        assert "fastapi" in requirements
+        assert "uvicorn" in requirements
+        assert "pydantic" in requirements
+        assert "httpx" in requirements
+        
+        # Check for the install marker
+        assert (opt_dir / ".install-runtime").exists()
+    
+    @pytest.mark.asyncio
+    async def test_install_tui_placeholder(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test installing TUI when binary doesn't exist (placeholder)."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        # Create build directory first
+        await builder._step_create_build_dir()
+        
+        # Install TUI (will create placeholder since binary doesn't exist)
+        await builder._step_install_tui()
+        
+        build_dir = builder._get_build_dir()
+        bin_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        
+        # Check that the TUI file exists
+        tui_file = bin_dir / "doomsday-tui"
+        assert tui_file.exists()
+        
+        # Check that it's executable
+        import stat
+        mode = tui_file.stat().st_mode
+        assert mode & stat.S_IXUSR  # User execute bit
+    
+    @pytest.mark.asyncio
+    async def test_write_systemd_services(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test writing systemd service files."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        # Create build directory first
+        await builder._step_create_build_dir()
+        
+        # Write services
+        await builder._step_write_systemd_services()
+        
+        build_dir = builder._get_build_dir()
+        systemd_dir = build_dir / "mkosi.extra" / "etc" / "systemd" / "system"
+        
+        # Check that service files exist
+        assert (systemd_dir / "ollama.service").exists()
+        assert (systemd_dir / "kiwix.service").exists()
+        assert (systemd_dir / "agent-runtime.service").exists()
+        assert (systemd_dir / "doomsday-tui.service").exists()
+        assert (systemd_dir / "doomsday-first-boot.service").exists()
+        assert (systemd_dir / "doomsday-zram.service").exists()
+        
+        # Check that helper scripts exist
+        scripts_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        assert (scripts_dir / "doomsday-wait-for-services").exists()
+        assert (scripts_dir / "doomsday-first-boot").exists()
+        assert (scripts_dir / "doomsday-setup-zram").exists()
+        
+        # Check that first-boot TUI files exist
+        assert (scripts_dir / "doomsday-first-boot-tui").exists()
+        assert (scripts_dir / "doomsday-select-boot-mode").exists()

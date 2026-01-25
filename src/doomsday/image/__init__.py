@@ -33,6 +33,14 @@ from doomsday.image.systemd import (
     generate_zram_script,
     generate_zram_service,
 )
+from doomsday.image.first_boot import (
+    generate_boot_mode_selector_script,
+    generate_boot_mode_service,
+    generate_console_getty_override,
+    generate_first_boot_tui_script,
+    generate_first_boot_tui_service,
+    get_all_first_boot_files,
+)
 
 __all__ = [
     # Builder classes
@@ -60,4 +68,11 @@ __all__ = [
     "generate_wait_for_services_script",
     "generate_zram_script",
     "generate_zram_service",
+    # First-boot TUI
+    "generate_boot_mode_selector_script",
+    "generate_boot_mode_service",
+    "generate_console_getty_override",
+    "generate_first_boot_tui_script",
+    "generate_first_boot_tui_service",
+    "get_all_first_boot_files",
 ]

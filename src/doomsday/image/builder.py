@@ -377,13 +377,65 @@ class ImageBuilder:
     
     async def _step_install_runtime(self) -> None:
         """Install the agent runtime into the image."""
-        # This will be implemented to bundle the Python runtime
-        pass
+        build_dir = self._get_build_dir()
+        
+        # Create the doomsday package directory
+        opt_dir = build_dir / "mkosi.extra" / "opt" / "doomsday"
+        opt_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Write a requirements.txt file for the runtime
+        requirements = """\
+# Doomsday OS Runtime Dependencies
+# These will be installed into the venv during post-install
+
+typer[all]>=0.9.0
+rich>=13.7.0
+httpx>=0.26.0
+pydantic>=2.5.0
+tomli>=2.0.0
+fastapi>=0.109.0
+uvicorn>=0.27.0
+ollama>=0.1.0
+aiosqlite>=0.19.0
+"""
+        (opt_dir / "requirements.txt").write_text(requirements)
+        
+        # Create a marker file indicating runtime should be installed
+        (opt_dir / ".install-runtime").touch()
     
     async def _step_install_tui(self) -> None:
         """Install the Rust TUI binary."""
-        # This will be implemented to copy the built TUI binary
-        pass
+        build_dir = self._get_build_dir()
+        bin_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Check if the TUI binary exists in the project
+        # First try the release build, then debug
+        tui_paths = [
+            Path("tui/target/release/doomsday-tui"),
+            Path("tui/target/debug/doomsday-tui"),
+        ]
+        
+        tui_binary = None
+        for path in tui_paths:
+            if path.exists():
+                tui_binary = path
+                break
+        
+        if tui_binary:
+            import shutil
+            shutil.copy2(tui_binary, bin_dir / "doomsday-tui")
+            (bin_dir / "doomsday-tui").chmod(0o755)
+        else:
+            # Write a placeholder script that explains the TUI isn't available
+            placeholder = """#!/bin/bash
+echo "Doomsday TUI binary not found."
+echo "Build the TUI with: cd tui && cargo build --release"
+exit 1
+"""
+            tui_placeholder = bin_dir / "doomsday-tui"
+            tui_placeholder.write_text(placeholder)
+            tui_placeholder.chmod(0o755)
     
     async def _step_write_systemd_services(self) -> None:
         """Generate and write systemd service files."""
@@ -396,7 +448,13 @@ class ImageBuilder:
             generate_kiwix_service,
             generate_agent_runtime_service,
             generate_doomsday_tui_service,
+            generate_first_boot_service,
+            generate_first_boot_script,
+            generate_zram_service,
+            generate_zram_script,
+            generate_wait_for_services_script,
         )
+        from doomsday.image.first_boot import get_all_first_boot_files
         
         # Write service files
         (systemd_dir / "ollama.service").write_text(generate_ollama_service())
@@ -407,6 +465,40 @@ class ImageBuilder:
         (systemd_dir / "doomsday-tui.service").write_text(
             generate_doomsday_tui_service()
         )
+        (systemd_dir / "doomsday-first-boot.service").write_text(
+            generate_first_boot_service()
+        )
+        (systemd_dir / "doomsday-zram.service").write_text(
+            generate_zram_service()
+        )
+        
+        # Write helper scripts
+        scripts_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        scripts_dir.mkdir(parents=True, exist_ok=True)
+        
+        wait_script = scripts_dir / "doomsday-wait-for-services"
+        wait_script.write_text(generate_wait_for_services_script())
+        wait_script.chmod(0o755)
+        
+        first_boot_script = scripts_dir / "doomsday-first-boot"
+        first_boot_script.write_text(generate_first_boot_script())
+        first_boot_script.chmod(0o755)
+        
+        zram_script = scripts_dir / "doomsday-setup-zram"
+        zram_script.write_text(generate_zram_script())
+        zram_script.chmod(0o755)
+        
+        # Write first-boot TUI files
+        first_boot_files = get_all_first_boot_files()
+        extra_dir = build_dir / "mkosi.extra"
+        for file_path, content in first_boot_files.items():
+            full_path = extra_dir / file_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            full_path.write_text(content)
+            
+            # Make scripts executable
+            if file_path.startswith("usr/local/bin/"):
+                full_path.chmod(0o755)
     
     async def _step_configure_ollama(self) -> None:
         """Configure Ollama with selected models."""
