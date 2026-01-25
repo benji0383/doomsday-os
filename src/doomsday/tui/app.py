@@ -20,15 +20,17 @@ from textual.widgets import Button, Footer, Header, Label, ListView, Static
 from doomsday.tui.client import APIClient, AgentInfo, ChatEvent
 from doomsday.tui.theme import DOOMSDAY_CSS
 from doomsday.tui.widgets import (
-    AgentTab,
+    AgentSelectorModal,
     ChatInput,
     ConversationData,
     ConversationItem,
+    CurrentAgentDisplay,
     EmptyState,
     MessageData,
     MessageList,
     StatusBar,
     ThinkingIndicator,
+    WelcomeScreen,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,11 +41,12 @@ class DoomsdayApp(App):
     Doomsday OS TUI Chat Application.
     
     Features:
-    - Agent selection via tabs
+    - Welcome screen with logo and help
+    - Agent selection via modal dialog
     - Conversation history sidebar
     - Streaming chat responses
+    - Vim-style input modes (INSERT/COMMAND)
     - Tool call visibility
-    - Vim-style keybindings
     """
     
     CSS = DOOMSDAY_CSS
@@ -52,11 +55,10 @@ class DoomsdayApp(App):
     SUB_TITLE = "AI Agent Interface"
     
     BINDINGS = [
-        Binding("q", "quit", "Quit", show=True),
-        Binding("n", "new_conversation", "New Chat", show=True),
-        Binding("tab", "cycle_agent", "Next Agent", show=True),
+        Binding("q", "quit", "Quit", show=True, priority=True),
+        Binding("n", "new_conversation", "New Chat", show=True, priority=True),
         Binding("?", "show_help", "Help", show=True),
-        Binding("escape", "focus_input", "Focus Input", show=False),
+        Binding("escape", "enter_command_mode", "Command Mode", show=False),
         Binding("j", "scroll_down", "Scroll Down", show=False),
         Binding("k", "scroll_up", "Scroll Up", show=False),
         Binding("g", "scroll_top", "Scroll Top", show=False),
@@ -87,13 +89,20 @@ class DoomsdayApp(App):
         # State
         self.agents: list[AgentInfo] = []
         self.current_agent_id: str | None = None
+        self.current_agent_name: str = ""
         self.conversations: dict[str, ConversationData] = {}
         self.current_conversation_id: str | None = None
         self._is_processing = False
+        self._show_welcome = True
+        self._in_command_mode = False
     
     def compose(self) -> ComposeResult:
         yield Header()
         
+        # Welcome screen (shown at startup)
+        yield WelcomeScreen(id="welcome-screen")
+        
+        # Main interface (hidden at startup)
         with Horizontal(id="main-container"):
             # Sidebar
             with Vertical(id="sidebar"):
@@ -103,10 +112,8 @@ class DoomsdayApp(App):
             
             # Main chat area
             with Vertical(id="chat-area"):
-                # Agent tabs
-                with Horizontal(id="agent-tabs"):
-                    yield Label("Agents:", id="agent-label")
-                    # Tabs will be added dynamically
+                # Current agent display (replaces agent tabs)
+                yield CurrentAgentDisplay(id="current-agent")
                 
                 # Message area
                 yield MessageList(id="messages")
@@ -114,8 +121,8 @@ class DoomsdayApp(App):
                 
                 # Empty state (shown when no messages)
                 yield EmptyState(
-                    title="👋 Welcome to Doomsday OS",
-                    hint="Select an agent and start chatting!",
+                    title="💬 Start chatting!",
+                    hint="Type your message below and press Enter to send.",
                     id="empty-state",
                 )
                 
@@ -127,6 +134,10 @@ class DoomsdayApp(App):
     
     async def on_mount(self) -> None:
         """Initialize the application on mount."""
+        # Hide main container, show welcome
+        self.query_one("#main-container").display = False
+        self.query_one("#welcome-screen").display = True
+        
         # Create API client
         self._api_client = APIClient(base_url=self.api_url)
         await self._api_client.__aenter__()
@@ -138,9 +149,6 @@ class DoomsdayApp(App):
         
         # Start health check timer
         self.set_interval(30, self._check_health)
-        
-        # Focus input
-        self.query_one("#chat-input", ChatInput).focus_input()
     
     async def on_unmount(self) -> None:
         """Cleanup on unmount."""
@@ -176,16 +184,6 @@ class DoomsdayApp(App):
         
         try:
             self.agents = await self._api_client.list_agents()
-            
-            # Add agent tabs
-            tabs_container = self.query_one("#agent-tabs", Horizontal)
-            for agent in self.agents:
-                tab = AgentTab(agent.id, agent.name, id=f"agent-{agent.id}")
-                tabs_container.mount(tab)
-            
-            # Select first agent
-            if self.agents:
-                await self._select_agent(self.agents[0].id)
         except Exception as e:
             logger.error(f"Failed to load agents: {e}")
             self.notify(f"Failed to load agents: {e}", severity="error")
@@ -212,22 +210,26 @@ class DoomsdayApp(App):
         except Exception as e:
             logger.error(f"Failed to load conversations: {e}")
     
-    async def _select_agent(self, agent_id: str) -> None:
-        """Select an agent."""
-        # Update tab styling
-        for tab in self.query(AgentTab):
-            if tab.agent_id == agent_id:
-                tab.add_class("-active")
-            else:
-                tab.remove_class("-active")
-        
+    async def _select_agent(self, agent_id: str, agent_name: str) -> None:
+        """Select an agent and start a new conversation."""
         self.current_agent_id = agent_id
+        self.current_agent_name = agent_name
         
-        # Start new conversation with this agent
-        await self._new_conversation()
+        # Update agent display
+        agent_display = self.query_one("#current-agent", CurrentAgentDisplay)
+        agent_display.set_agent(agent_name)
+        
+        # Hide welcome, show main UI
+        if self._show_welcome:
+            self.query_one("#welcome-screen").display = False
+            self.query_one("#main-container").display = True
+            self._show_welcome = False
+        
+        # Start new conversation
+        await self._start_new_conversation()
     
-    async def _new_conversation(self) -> None:
-        """Start a new conversation."""
+    async def _start_new_conversation(self) -> None:
+        """Start a new conversation with the current agent."""
         if not self.current_agent_id:
             return
         
@@ -246,11 +248,39 @@ class DoomsdayApp(App):
         
         # Show empty state
         self.query_one("#empty-state", EmptyState).display = True
+        
+        # Focus input
+        chat_input = self.query_one("#chat-input", ChatInput)
+        chat_input.focus_input()
+    
+    def _show_agent_selector(self) -> None:
+        """Show the agent selector modal."""
+        if not self.agents:
+            self.notify("No agents available", severity="warning")
+            return
+        
+        # Convert agents to dict format for modal
+        agents_data = [
+            {
+                "id": agent.id,
+                "name": agent.name,
+                "description": agent.description,
+            }
+            for agent in self.agents
+        ]
+        
+        def handle_agent_selection(result: dict | None) -> None:
+            if result:
+                asyncio.create_task(
+                    self._select_agent(result["agent_id"], result["agent_name"])
+                )
+        
+        self.push_screen(AgentSelectorModal(agents_data), handle_agent_selection)
     
     async def _send_message(self, text: str) -> None:
         """Send a message to the current agent."""
         if not self._api_client or not self.current_agent_id:
-            self.notify("No agent selected", severity="warning")
+            self.notify("No agent selected. Press 'n' to start a new chat.", severity="warning")
             return
         
         if self._is_processing:
@@ -420,12 +450,14 @@ class DoomsdayApp(App):
         else:
             await self._send_message(text)
     
+    def on_chat_input_mode_changed(self, event: ChatInput.ModeChanged) -> None:
+        """Handle input mode changes."""
+        self._in_command_mode = event.mode == "command"
+    
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button presses."""
         if event.button.id == "new-chat-btn":
-            await self._new_conversation()
-        elif isinstance(event.button, AgentTab):
-            await self._select_agent(event.button.agent_id)
+            self._show_agent_selector()
     
     async def on_list_view_selected(self, event: ListView.Selected) -> None:
         """Handle conversation selection."""
@@ -433,6 +465,16 @@ class DoomsdayApp(App):
             if isinstance(event.item, ConversationItem):
                 conv = event.item.conversation
                 self.current_conversation_id = conv.id
+                
+                # Update current agent if needed
+                agent_id = conv.agent_id
+                for agent in self.agents:
+                    if agent.id == agent_id:
+                        self.current_agent_id = agent.id
+                        self.current_agent_name = agent.name
+                        agent_display = self.query_one("#current-agent", CurrentAgentDisplay)
+                        agent_display.set_agent(agent.name)
+                        break
                 
                 # Load conversation messages
                 if self._api_client:
@@ -456,6 +498,15 @@ class DoomsdayApp(App):
                     except Exception as e:
                         logger.error(f"Failed to load conversation: {e}")
     
+    def on_key(self, event) -> None:
+        """Handle global key events."""
+        # Only handle keys in command mode or when on welcome screen
+        if self._show_welcome or self._in_command_mode:
+            if event.key == "n":
+                self._show_agent_selector()
+                event.prevent_default()
+                event.stop()
+    
     # ============================================================
     # Actions (Keybindings)
     # ============================================================
@@ -464,33 +515,21 @@ class DoomsdayApp(App):
         """Quit the application."""
         self.exit()
     
-    async def action_new_conversation(self) -> None:
-        """Start a new conversation."""
-        await self._new_conversation()
-    
-    async def action_cycle_agent(self) -> None:
-        """Cycle to the next agent."""
-        if not self.agents:
-            return
-        
-        current_idx = 0
-        for i, agent in enumerate(self.agents):
-            if agent.id == self.current_agent_id:
-                current_idx = i
-                break
-        
-        next_idx = (current_idx + 1) % len(self.agents)
-        await self._select_agent(self.agents[next_idx].id)
+    def action_new_conversation(self) -> None:
+        """Start a new conversation by showing agent selector."""
+        self._show_agent_selector()
     
     def action_show_help(self) -> None:
         """Show help dialog."""
         self.notify(
             "Keybindings:\n"
             "  q - Quit\n"
-            "  n - New conversation\n"
-            "  Tab - Cycle agents\n"
+            "  n - New chat (select agent)\n"
             "  j/k - Scroll up/down\n"
-            "  g/G - Scroll to top/bottom\n\n"
+            "  g/G - Scroll to top/bottom\n"
+            "  Esc - Enter command mode\n"
+            "  Enter - Send message\n"
+            "  Shift+Enter - New line\n\n"
             "Commands (type in chat):\n"
             "  :kiwix [query] - Open Kiwix browser\n"
             "  :gui - Open web UI\n"
@@ -498,29 +537,36 @@ class DoomsdayApp(App):
             title="Help",
         )
     
-    def action_focus_input(self) -> None:
-        """Focus the chat input."""
-        self.query_one("#chat-input", ChatInput).focus_input()
+    def action_enter_command_mode(self) -> None:
+        """Enter command mode (blur input)."""
+        if not self._show_welcome:
+            chat_input = self.query_one("#chat-input", ChatInput)
+            chat_input.enter_command_mode()
+            self._in_command_mode = True
     
     def action_scroll_down(self) -> None:
         """Scroll messages down."""
-        messages = self.query_one("#messages", MessageList)
-        messages.scroll_down()
+        if not self._show_welcome:
+            messages = self.query_one("#messages", MessageList)
+            messages.scroll_down()
     
     def action_scroll_up(self) -> None:
         """Scroll messages up."""
-        messages = self.query_one("#messages", MessageList)
-        messages.scroll_up()
+        if not self._show_welcome:
+            messages = self.query_one("#messages", MessageList)
+            messages.scroll_up()
     
     def action_scroll_top(self) -> None:
         """Scroll to top of messages."""
-        messages = self.query_one("#messages", MessageList)
-        messages.scroll_home()
+        if not self._show_welcome:
+            messages = self.query_one("#messages", MessageList)
+            messages.scroll_home()
     
     def action_scroll_bottom(self) -> None:
         """Scroll to bottom of messages."""
-        messages = self.query_one("#messages", MessageList)
-        messages.scroll_end()
+        if not self._show_welcome:
+            messages = self.query_one("#messages", MessageList)
+            messages.scroll_end()
 
 
 def run_tui(

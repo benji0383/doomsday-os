@@ -9,11 +9,40 @@ from typing import Callable
 from rich.markdown import Markdown
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.binding import Binding
+from textual.containers import Center, Horizontal, Vertical, VerticalScroll
 from textual.message import Message
 from textual.reactive import reactive
+from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Button, Label, ListItem, ListView, Static, TextArea
+
+
+# ============================================================
+# ASCII Logo
+# ============================================================
+
+DOOMSDAY_LOGO = r"""
+██████╗  ██████╗  ██████╗ ███╗   ███╗███████╗██████╗  █████╗ ██╗   ██╗
+██╔══██╗██╔═══██╗██╔═══██╗████╗ ████║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝
+██║  ██║██║   ██║██║   ██║██╔████╔██║███████╗██║  ██║███████║ ╚████╔╝ 
+██║  ██║██║   ██║██║   ██║██║╚██╔╝██║╚════██║██║  ██║██╔══██║  ╚██╔╝  
+██████╔╝╚██████╔╝╚██████╔╝██║ ╚═╝ ██║███████║██████╔╝██║  ██║   ██║   
+╚═════╝  ╚═════╝  ╚═════╝ ╚═╝     ╚═╝╚══════╝╚═════╝ ╚═╝  ╚═╝   ╚═╝   
+                          ██████╗ ███████╗                            
+                          ██╔═══██╗██╔════╝                            
+                          ██║   ██║███████╗                            
+                          ██║   ██║╚════██║                            
+                          ╚██████╔╝███████║                            
+                           ╚═════╝ ╚══════╝                            
+"""
+
+SMALL_LOGO = r"""
+ ___  ___  ___  __  __ ___ ___   ___   ___  ___
+|   \/ _ \/ _ \|  \/  / __|   \ /_\ \ / / / _ \/ __|
+| |) | (_) | (_) | |\/| \__ \ |) / _ \ V /  | (_) \__ \
+|___/ \___/ \___/|_|  |_|___/___/_/ \_\_/    \___/|___/
+"""
 
 
 # ============================================================
@@ -46,6 +75,271 @@ class ConversationData:
 
 
 # ============================================================
+# Welcome Screen
+# ============================================================
+
+
+class WelcomeScreen(Vertical):
+    """
+    Welcome screen with logo and keyboard shortcuts.
+    Shown at startup before any chat begins.
+    """
+    
+    DEFAULT_CSS = """
+    WelcomeScreen {
+        width: 100%;
+        height: 100%;
+        align: center middle;
+        background: #1a1a2e;
+    }
+    
+    WelcomeScreen #welcome-inner {
+        width: auto;
+        height: auto;
+        align: center middle;
+    }
+    
+    WelcomeScreen .logo {
+        color: #4ade80;
+        text-align: center;
+    }
+    
+    WelcomeScreen .tagline {
+        color: #f8fafc;
+        text-align: center;
+        text-style: bold;
+        margin-top: 1;
+    }
+    
+    WelcomeScreen .subtitle {
+        color: #94a3b8;
+        text-align: center;
+        margin-bottom: 2;
+    }
+    
+    WelcomeScreen #shortcuts-box {
+        width: 70;
+        height: auto;
+        background: #16213e;
+        border: round #334155;
+        padding: 2;
+        margin-top: 2;
+    }
+    
+    WelcomeScreen .shortcuts-title {
+        color: #60a5fa;
+        text-align: center;
+        text-style: bold;
+        margin-bottom: 1;
+    }
+    
+    WelcomeScreen .shortcut-row {
+        height: 1;
+        margin: 0 2;
+    }
+    
+    WelcomeScreen .key {
+        width: 20;
+        color: #fef08a;
+        text-style: bold;
+    }
+    
+    WelcomeScreen .desc {
+        width: 1fr;
+        color: #f8fafc;
+    }
+    
+    WelcomeScreen .section-title {
+        color: #f472b6;
+        text-style: bold;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    
+    WelcomeScreen .hint {
+        color: #94a3b8;
+        text-align: center;
+        margin-top: 2;
+        text-style: italic;
+    }
+    """
+    
+    def compose(self) -> ComposeResult:
+        with Vertical(id="welcome-inner"):
+            yield Static(SMALL_LOGO, classes="logo")
+            yield Static("Offline AI Knowledge System", classes="tagline")
+            yield Static("Your survival companion for the post-internet age", classes="subtitle")
+            
+            with Vertical(id="shortcuts-box"):
+                yield Static("⌨️  Keyboard Shortcuts", classes="shortcuts-title")
+                
+                yield Static("Navigation", classes="section-title")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("n", classes="key")
+                    yield Static("New chat (select agent)", classes="desc")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("j / k", classes="key")
+                    yield Static("Navigate chat history", classes="desc")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("Esc", classes="key")
+                    yield Static("Enter command mode", classes="desc")
+                
+                yield Static("Input", classes="section-title")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("Enter", classes="key")
+                    yield Static("Send message", classes="desc")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("Shift+Enter / Ctrl+Enter", classes="key")
+                    yield Static("New line", classes="desc")
+                
+                yield Static("Commands", classes="section-title")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static(":kiwix [query]", classes="key")
+                    yield Static("Open Kiwix browser", classes="desc")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static(":gui", classes="key")
+                    yield Static("Open web interface", classes="desc")
+                with Horizontal(classes="shortcut-row"):
+                    yield Static("q / :quit", classes="key")
+                    yield Static("Exit application", classes="desc")
+            
+            yield Static("Press  n  to start a new chat", classes="hint")
+
+
+# ============================================================
+# Agent Selector Modal
+# ============================================================
+
+
+class AgentOption(Button):
+    """A selectable agent option in the modal."""
+    
+    DEFAULT_CSS = """
+    AgentOption {
+        width: 100%;
+        height: auto;
+        min-height: 3;
+        padding: 1;
+        margin: 0 0 1 0;
+        background: #1f3460;
+        border: solid #334155;
+        text-align: left;
+    }
+    
+    AgentOption:hover {
+        background: #334155;
+        border: solid #4ade80;
+    }
+    
+    AgentOption:focus {
+        background: #334155;
+        border: solid #4ade80;
+    }
+    """
+    
+    def __init__(self, agent_id: str, name: str, description: str, **kwargs):
+        super().__init__(**kwargs)
+        self.agent_id = agent_id
+        self.agent_name = name
+        self.agent_description = description
+    
+    def compose(self) -> ComposeResult:
+        yield Label(f"🤖 {self.agent_name}", classes="agent-name")
+        yield Label(self.agent_description, classes="agent-description")
+
+
+class AgentSelectorModal(ModalScreen):
+    """Modal dialog for selecting an agent when starting a new chat."""
+    
+    DEFAULT_CSS = """
+    AgentSelectorModal {
+        align: center middle;
+    }
+    
+    AgentSelectorModal #modal-container {
+        width: 60;
+        height: auto;
+        max-height: 80%;
+        background: #16213e;
+        border: round #4ade80;
+        padding: 2;
+    }
+    
+    AgentSelectorModal .modal-title {
+        text-align: center;
+        color: #4ade80;
+        text-style: bold;
+        margin-bottom: 2;
+    }
+    
+    AgentSelectorModal .modal-hint {
+        text-align: center;
+        color: #94a3b8;
+        margin-top: 1;
+    }
+    
+    AgentSelectorModal .agent-name {
+        color: #f8fafc;
+        text-style: bold;
+    }
+    
+    AgentSelectorModal .agent-description {
+        color: #94a3b8;
+    }
+    
+    AgentSelectorModal #cancel-btn {
+        margin-top: 1;
+        width: 100%;
+        background: #334155;
+        color: #f8fafc;
+    }
+    """
+    
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+    ]
+    
+    class AgentSelected(Message):
+        """Message sent when an agent is selected."""
+        
+        def __init__(self, agent_id: str, agent_name: str):
+            self.agent_id = agent_id
+            self.agent_name = agent_name
+            super().__init__()
+    
+    def __init__(self, agents: list[dict], **kwargs):
+        super().__init__(**kwargs)
+        self.agents = agents
+    
+    def compose(self) -> ComposeResult:
+        with Vertical(id="modal-container"):
+            yield Static("Select an Agent", classes="modal-title")
+            
+            for agent in self.agents:
+                yield AgentOption(
+                    agent_id=agent["id"],
+                    name=agent["name"],
+                    description=agent.get("description", ""),
+                    id=f"agent-opt-{agent['id']}",
+                )
+            
+            yield Button("Cancel", id="cancel-btn", variant="default")
+            yield Static("Press Esc to cancel", classes="modal-hint")
+    
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel-btn":
+            self.dismiss(None)
+        elif isinstance(event.button, AgentOption):
+            self.dismiss({
+                "agent_id": event.button.agent_id,
+                "agent_name": event.button.agent_name,
+            })
+    
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+# ============================================================
 # Message Widget
 # ============================================================
 
@@ -58,35 +352,35 @@ class ChatMessage(Static):
         width: 100%;
         padding: 1;
         margin: 0 0 1 0;
-        background: #101820;
-        border-left: wide #2a3a4a;
+        background: #16213e;
+        border-left: wide #334155;
     }
     
     ChatMessage.-user {
-        border-left: wide #00ccff;
+        border-left: wide #60a5fa;
     }
     
     ChatMessage.-assistant {
-        border-left: wide #00ff88;
+        border-left: wide #4ade80;
     }
     
     ChatMessage.-tool {
-        border-left: wide #ffaa00;
-        background: #1a2530;
+        border-left: wide #fbbf24;
+        background: #1f3460;
     }
     
     ChatMessage .role-label {
-        color: #00ff88;
+        color: #4ade80;
         text-style: bold;
         margin-bottom: 1;
     }
     
     ChatMessage.-user .role-label {
-        color: #00ccff;
+        color: #60a5fa;
     }
     
     ChatMessage.-tool .role-label {
-        color: #ffaa00;
+        color: #fbbf24;
     }
     """
     
@@ -179,7 +473,7 @@ class ThinkingIndicator(Static):
         width: 100%;
         height: 3;
         padding: 1;
-        color: #00aa66;
+        color: #22c55e;
         text-style: italic;
         display: none;
     }
@@ -213,32 +507,41 @@ class ThinkingIndicator(Static):
 
 
 # ============================================================
-# Input Area
+# Chat Input with Vim-like Mode
 # ============================================================
 
 
 class ChatInput(Vertical):
-    """Chat input area with text area and send button."""
+    """
+    Chat input area with text area and send button.
+    
+    Supports two modes:
+    - INSERT mode: Normal text input, Enter sends message
+    - COMMAND mode: Keyboard navigation (j/k, n for new chat)
+    
+    Shift+Enter or Ctrl+Enter inserts newline in INSERT mode.
+    Escape switches to COMMAND mode.
+    """
     
     DEFAULT_CSS = """
     ChatInput {
         height: auto;
         max-height: 12;
         padding: 1;
-        background: #101820;
-        border-top: solid #2a3a4a;
+        background: #16213e;
+        border-top: solid #334155;
     }
     
     ChatInput TextArea {
         height: auto;
         min-height: 3;
         max-height: 8;
-        background: #1a2530;
-        border: solid #2a3a4a;
+        background: #1f3460;
+        border: solid #334155;
     }
     
     ChatInput TextArea:focus {
-        border: solid #00ff88;
+        border: solid #4ade80;
     }
     
     ChatInput #input-row {
@@ -249,19 +552,33 @@ class ChatInput(Vertical):
         width: 10;
         height: 3;
         margin-left: 1;
-        background: #00aa66;
-        color: #0a0f14;
+        background: #22c55e;
+        color: #1a1a2e;
         text-style: bold;
         border: none;
     }
     
     ChatInput #send-btn:hover {
-        background: #00ff88;
+        background: #4ade80;
     }
     
     ChatInput #send-btn.-disabled {
-        background: #2a3a4a;
-        color: #8899aa;
+        background: #334155;
+        color: #94a3b8;
+    }
+    
+    ChatInput #mode-display {
+        height: 1;
+        padding: 0 1;
+        margin-top: 1;
+    }
+    
+    ChatInput #mode-display.-insert {
+        color: #4ade80;
+    }
+    
+    ChatInput #mode-display.-command {
+        color: #60a5fa;
     }
     """
     
@@ -272,6 +589,15 @@ class ChatInput(Vertical):
             self.text = text
             super().__init__()
     
+    class ModeChanged(Message):
+        """Message sent when input mode changes."""
+        
+        def __init__(self, mode: str):
+            self.mode = mode  # "insert" or "command"
+            super().__init__()
+    
+    mode = reactive("insert")
+    
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._disabled = False
@@ -280,14 +606,67 @@ class ChatInput(Vertical):
         with Horizontal(id="input-row"):
             yield TextArea(id="input-text")
             yield Button("Send", id="send-btn", variant="primary")
+        yield Label("-- INSERT --", id="mode-display", classes="-insert")
+    
+    def on_mount(self) -> None:
+        """Set up key bindings for the text area."""
+        text_area = self.query_one("#input-text", TextArea)
+        text_area.focus()
+    
+    def watch_mode(self, mode: str) -> None:
+        """Update mode display when mode changes."""
+        mode_label = self.query_one("#mode-display", Label)
+        mode_label.remove_class("-insert", "-command")
+        mode_label.add_class(f"-{mode}")
+        
+        if mode == "insert":
+            mode_label.update("-- INSERT --")
+        else:
+            mode_label.update("-- COMMAND -- (press i or start typing to insert)")
+        
+        self.post_message(self.ModeChanged(mode))
     
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "send-btn" and not self._disabled:
             self._submit()
     
-    def on_text_area_submitted(self, event) -> None:
-        if not self._disabled:
-            self._submit()
+    def on_key(self, event) -> None:
+        """Handle key events for mode switching and special keys."""
+        text_area = self.query_one("#input-text", TextArea)
+        
+        # Handle Escape to enter command mode
+        if event.key == "escape":
+            self.mode = "command"
+            text_area.blur()
+            event.prevent_default()
+            event.stop()
+            return
+        
+        # In command mode, 'i' or any printable char enters insert mode
+        if self.mode == "command":
+            if event.key == "i" or (len(event.key) == 1 and event.key.isprintable()):
+                self.mode = "insert"
+                text_area.focus()
+                if event.key != "i":
+                    # Let the character through
+                    return
+                event.prevent_default()
+                event.stop()
+                return
+            return
+        
+        # In insert mode, handle Enter vs Shift+Enter/Ctrl+Enter
+        if event.key == "enter":
+            # Check for shift or ctrl modifier
+            if event.shift or event.ctrl:
+                # Insert newline - let it through
+                return
+            else:
+                # Send message
+                if not self._disabled:
+                    self._submit()
+                event.prevent_default()
+                event.stop()
     
     def _submit(self) -> None:
         text_area = self.query_one("#input-text", TextArea)
@@ -311,8 +690,14 @@ class ChatInput(Vertical):
         btn.disabled = False
     
     def focus_input(self) -> None:
-        """Focus the text input."""
+        """Focus the text input and enter insert mode."""
+        self.mode = "insert"
         self.query_one("#input-text", TextArea).focus()
+    
+    def enter_command_mode(self) -> None:
+        """Enter command mode."""
+        self.mode = "command"
+        self.query_one("#input-text", TextArea).blur()
 
 
 # ============================================================
@@ -327,16 +712,16 @@ class ConversationItem(ListItem):
     ConversationItem {
         height: 3;
         padding: 0 1;
-        background: #1a2530;
+        background: #1f3460;
     }
     
     ConversationItem:hover {
-        background: #2a3a4a;
+        background: #334155;
     }
     
     ConversationItem.-selected {
-        background: #00aa66;
-        color: #0a0f14;
+        background: #22c55e;
+        color: #1a1a2e;
     }
     
     ConversationItem Label {
@@ -353,7 +738,7 @@ class ConversationItem(ListItem):
 
 
 # ============================================================
-# Agent Tab
+# Agent Tab (kept for compatibility but not used in new UI)
 # ============================================================
 
 
@@ -365,20 +750,20 @@ class AgentTab(Button):
         width: auto;
         height: 3;
         padding: 0 2;
-        background: #1a2530;
-        color: #8899aa;
+        background: #1f3460;
+        color: #94a3b8;
         border: none;
         margin: 0 1;
     }
     
     AgentTab:hover {
-        background: #2a3a4a;
-        color: #e0e8f0;
+        background: #334155;
+        color: #f8fafc;
     }
     
     AgentTab.-active {
-        background: #00aa66;
-        color: #0a0f14;
+        background: #22c55e;
+        color: #1a1a2e;
         text-style: bold;
     }
     """
@@ -386,6 +771,42 @@ class AgentTab(Button):
     def __init__(self, agent_id: str, agent_name: str, **kwargs):
         super().__init__(agent_name, **kwargs)
         self.agent_id = agent_id
+
+
+# ============================================================
+# Current Agent Display
+# ============================================================
+
+
+class CurrentAgentDisplay(Static):
+    """Display the currently selected agent."""
+    
+    DEFAULT_CSS = """
+    CurrentAgentDisplay {
+        height: 2;
+        padding: 0 1;
+        background: #1f3460;
+        border-bottom: solid #334155;
+        content-align: center middle;
+    }
+    
+    CurrentAgentDisplay .label {
+        color: #94a3b8;
+    }
+    
+    CurrentAgentDisplay .agent-name {
+        color: #f472b6;
+        text-style: bold;
+    }
+    """
+    
+    agent_name = reactive("No agent selected")
+    
+    def render(self) -> str:
+        return f"Agent: [bold #f472b6]{self.agent_name}[/]"
+    
+    def set_agent(self, name: str) -> None:
+        self.agent_name = name
 
 
 # ============================================================
@@ -399,9 +820,9 @@ class StatusBar(Horizontal):
     DEFAULT_CSS = """
     StatusBar {
         height: 1;
-        background: #101820;
+        background: #16213e;
         padding: 0 1;
-        border-top: solid #2a3a4a;
+        border-top: solid #334155;
     }
     
     StatusBar .indicator {
@@ -410,17 +831,17 @@ class StatusBar(Horizontal):
     }
     
     StatusBar .indicator.-ok {
-        color: #00ff88;
+        color: #4ade80;
     }
     
     StatusBar .indicator.-error {
-        color: #ff4444;
+        color: #ef4444;
     }
     
     StatusBar .status-text {
         width: 1fr;
         text-align: right;
-        color: #8899aa;
+        color: #94a3b8;
     }
     """
     
@@ -434,7 +855,7 @@ class StatusBar(Horizontal):
         yield Label("● Ollama", id="ollama-status", classes="indicator")
         yield Label("● Kiwix", id="kiwix-status", classes="indicator")
         yield Label("● API", id="api-status", classes="indicator")
-        yield Label("Press ? for help", classes="status-text")
+        yield Label("Press ? for help | Esc for commands", classes="status-text")
     
     def update_status(
         self,
@@ -479,13 +900,13 @@ class EmptyState(Vertical):
     
     EmptyState .title {
         text-align: center;
-        color: #e0e8f0;
+        color: #f8fafc;
         text-style: bold;
     }
     
     EmptyState .hint {
         text-align: center;
-        color: #8899aa;
+        color: #94a3b8;
         margin-top: 1;
     }
     """

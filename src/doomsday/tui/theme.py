@@ -1,7 +1,7 @@
 """
 CSS theme for Doomsday OS TUI.
 
-Dark cyberpunk-inspired theme with green/cyan accents.
+Dark theme with high-contrast, readable colors.
 """
 
 DOOMSDAY_CSS = """
@@ -9,18 +9,20 @@ DOOMSDAY_CSS = """
    Base Colors & Variables
    ============================================================ */
 
-$background: #0a0f14;
-$surface: #101820;
-$surface-light: #1a2530;
-$primary: #00ff88;
-$primary-dim: #00aa66;
-$secondary: #00ccff;
-$secondary-dim: #0099bb;
-$error: #ff4444;
-$warning: #ffaa00;
-$text: #e0e8f0;
-$text-dim: #8899aa;
-$border: #2a3a4a;
+$background: #1a1a2e;
+$surface: #16213e;
+$surface-light: #1f3460;
+$primary: #4ade80;
+$primary-dim: #22c55e;
+$secondary: #60a5fa;
+$secondary-dim: #3b82f6;
+$accent: #f472b6;
+$error: #ef4444;
+$warning: #fbbf24;
+$text: #f8fafc;
+$text-dim: #94a3b8;
+$border: #334155;
+$highlight: #fef08a;
 
 /* ============================================================
    Screen & App Base
@@ -34,6 +36,11 @@ Screen {
 /* ============================================================
    Header
    ============================================================ */
+
+Header {
+    background: $surface;
+    color: $primary;
+}
 
 #header {
     dock: top;
@@ -50,40 +57,13 @@ Screen {
     text-style: bold;
 }
 
-#agent-selector {
-    dock: right;
-    width: auto;
-    height: 3;
-    padding: 0 1;
-}
-
-.agent-tab {
-    width: auto;
-    height: 1;
-    padding: 0 2;
-    background: $surface-light;
-    color: $text-dim;
-    margin: 0 1;
-}
-
-.agent-tab:hover {
-    background: $border;
-    color: $text;
-}
-
-.agent-tab.-active {
-    background: $primary-dim;
-    color: $background;
-    text-style: bold;
-}
-
 /* ============================================================
    Sidebar (Conversations)
    ============================================================ */
 
 #sidebar {
     dock: left;
-    width: 30;
+    width: 32;
     background: $surface;
     border-right: solid $border;
 }
@@ -137,20 +117,24 @@ Screen {
    Main Chat Area
    ============================================================ */
 
-#main {
+#main-container {
     height: 1fr;
 }
 
-#chat-container {
+#chat-area {
     height: 1fr;
     background: $background;
 }
 
-#message-list {
+#messages {
     height: 1fr;
     padding: 1 2;
     overflow-y: auto;
 }
+
+/* ============================================================
+   Messages
+   ============================================================ */
 
 .message {
     margin: 1 0;
@@ -174,7 +158,6 @@ Screen {
     background: $surface-light;
     border-left: wide $warning;
     color: $text-dim;
-    text-style: italic;
 }
 
 .message-role {
@@ -189,13 +172,6 @@ Screen {
 
 .message-content {
     color: $text;
-}
-
-.tool-call {
-    background: $surface-light;
-    padding: 1;
-    margin: 1 0;
-    border: dashed $warning;
 }
 
 .tool-name {
@@ -337,7 +313,7 @@ Screen {
 }
 
 /* ============================================================
-   Empty States
+   Empty States & Welcome Screen
    ============================================================ */
 
 .empty-state {
@@ -357,6 +333,161 @@ Screen {
     color: $text-dim;
     text-align: center;
     margin-top: 1;
+}
+
+/* ============================================================
+   Welcome Screen
+   ============================================================ */
+
+#welcome-screen {
+    width: 100%;
+    height: 100%;
+    align: center middle;
+    background: $background;
+    layer: welcome;
+}
+
+#welcome-container {
+    width: 80;
+    height: auto;
+    align: center middle;
+    padding: 2;
+}
+
+.logo-text {
+    text-align: center;
+    color: $primary;
+}
+
+.welcome-title {
+    text-align: center;
+    color: $text;
+    text-style: bold;
+    margin-top: 1;
+}
+
+.welcome-subtitle {
+    text-align: center;
+    color: $text-dim;
+    margin-bottom: 2;
+}
+
+#help-box {
+    width: 100%;
+    height: auto;
+    background: $surface;
+    border: round $border;
+    padding: 2;
+    margin-top: 2;
+}
+
+.help-title {
+    text-align: center;
+    color: $secondary;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.help-section {
+    margin: 1 0;
+}
+
+.help-section-title {
+    color: $accent;
+    text-style: bold;
+}
+
+.help-item {
+    color: $text;
+    margin-left: 2;
+}
+
+.help-key {
+    color: $highlight;
+    text-style: bold;
+}
+
+.help-desc {
+    color: $text-dim;
+}
+
+/* ============================================================
+   Mode Indicator
+   ============================================================ */
+
+#mode-indicator {
+    dock: bottom;
+    height: 1;
+    background: $surface-light;
+    padding: 0 1;
+    color: $text;
+}
+
+#mode-indicator.-command {
+    background: $secondary-dim;
+    color: $text;
+}
+
+#mode-indicator.-insert {
+    background: $primary-dim;
+    color: $background;
+}
+
+/* ============================================================
+   Agent Selector Modal
+   ============================================================ */
+
+AgentSelectorModal {
+    align: center middle;
+}
+
+#agent-modal-container {
+    width: 60;
+    height: auto;
+    max-height: 80%;
+    background: $surface;
+    border: round $primary;
+    padding: 2;
+}
+
+.modal-title {
+    text-align: center;
+    color: $primary;
+    text-style: bold;
+    margin-bottom: 2;
+}
+
+.agent-option {
+    height: 4;
+    padding: 1;
+    margin: 0 0 1 0;
+    background: $surface-light;
+    border: solid $border;
+}
+
+.agent-option:hover {
+    background: $border;
+    border: solid $primary;
+}
+
+.agent-option:focus {
+    background: $border;
+    border: solid $primary;
+}
+
+.agent-option.-selected {
+    background: $primary-dim;
+    color: $background;
+    border: solid $primary;
+}
+
+.agent-name {
+    color: $text;
+    text-style: bold;
+}
+
+.agent-description {
+    color: $text-dim;
 }
 
 /* ============================================================
@@ -416,5 +547,39 @@ Footer > .footer--key {
 
 Footer > .footer--description {
     color: $text-dim;
+}
+
+/* ============================================================
+   New Chat Button
+   ============================================================ */
+
+#new-chat-btn {
+    width: 100%;
+    margin: 1;
+    background: $primary-dim;
+    color: $background;
+    text-style: bold;
+    border: none;
+}
+
+#new-chat-btn:hover {
+    background: $primary;
+}
+
+/* ============================================================
+   Current Agent Display
+   ============================================================ */
+
+#current-agent {
+    height: 3;
+    padding: 0 1;
+    background: $surface-light;
+    border-bottom: solid $border;
+    content-align: center middle;
+}
+
+.agent-badge {
+    color: $accent;
+    text-style: bold;
 }
 """
