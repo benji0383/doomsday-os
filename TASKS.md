@@ -2,6 +2,7 @@
 
 > **Version:** 3.0.0  
 > **Created:** January 24, 2026  
+> **Updated:** January 25, 2026  
 > **Status:** Pivot to Agent Architecture  
 
 ---
@@ -74,11 +75,13 @@ doomsday-os/
 │   ├── mkosi/                    # Image build config
 │   └── grub/                     # Bootloader config
 │
-├── tui/                          # Rust TUI client (NEW)
+├── tui/                          # Rust TUI client
 │   ├── Cargo.toml               # Rust project config
 │   ├── SPECS.md                 # TUI specification
 │   ├── TASKS.md                 # TUI task tracking
 │   └── src/
+│       ├── lib.rs               # Library exports
+│       ├── main.rs              # Binary entry point
 │       ├── api.rs               # HTTP API client
 │       ├── app.rs               # Application state
 │       ├── events.rs            # Event handling
@@ -544,134 +547,51 @@ doomsday-os/
 
 ---
 
-## Phase 5: TUI Client (Weeks 9-10)
+## Phase 5: TUI Client (Rust)
 
-### 🖥️ Textual TUI
+> **Note:** The Python TUI (Textual) has been removed. The TUI is now implemented in Rust.
+> See [tui/TASKS.md](tui/TASKS.md) for detailed task tracking.
 
-- [x] **TUI-001**: Create Textual application structure ✅ *2026-01-24*
-  - DoomsdayApp class with Textual
-  - Modular structure: app.py, widgets.py, theme.py, client.py
-  - CLI integration: `doomsday tui` command
-- [x] **TUI-002**: Design dark/cyberpunk theme CSS ✅ *2026-01-24*
-  - Comprehensive DOOMSDAY_CSS with dark theme
-  - Green/cyan accent colors
-  - Styled components: header, sidebar, messages, input
-- [x] **TUI-003**: Implement main layout ✅ *2026-01-24*
-  - Conversation sidebar (left)
-  - Chat area (center)
-  - Agent selector (header)
-- [x] **TUI-004**: Implement conversation list widget ✅ *2026-01-24*
-  - ConversationItem widget with selection
-  - ListView for conversation list
-  - Create new with `n` keybinding
-- [x] **TUI-005**: Implement chat display widget ✅ *2026-01-24*
-  - MessageList with scrolling
-  - ChatMessage widget with role styling
-  - Markdown rendering for assistant messages
-  - Tool call display
-  - Citation display
-- [x] **TUI-006**: Implement input widget ✅ *2026-01-24*
-  - ChatInput with TextArea
-  - Send button
-  - Disable during processing
-- [x] **TUI-007**: Implement agent selector ✅ *2026-01-24*
-  - AgentTab buttons
-  - Tab keybinding to cycle agents
-  - Visual active state
-- [x] **TUI-008**: Implement vim keybindings ✅ *2026-01-24*
-  - j/k — scroll up/down
-  - g/G — scroll to top/bottom
-  - n — new conversation
-  - q — quit
-  - ? — help
-- [x] **TUI-009**: Implement `:kiwix` command (open browser) ✅ *2026-01-24*
-  - Opens Kiwix server in system browser
-  - Supports optional search query (`:kiwix aspirin`)
-  - Configurable Kiwix URL via CLI
-- [x] **TUI-010**: Implement `:gui` command (switch mode) ✅ *2026-01-24*
-  - Opens web UI in system browser
-  - Configurable GUI URL via CLI
-  - Falls back to API URL if not specified
-- [x] **TUI-011**: Implement SSE client for streaming responses ✅ *2026-01-24*
-  - APIClient class with httpx
-  - chat_stream() async generator
-  - ChatEvent parsing
-  - Health check endpoint
-- [x] **TUI-012**: Add status bar with health indicators ✅ *2026-01-24*
-  - StatusBar widget
-  - Ollama/Kiwix/API indicators
-  - Periodic health check updates
+### 🦀 Rust TUI Status
 
-### 🖥️ CLI Integration
+The Rust TUI is a standalone project in `tui/` with its own SPECS.md and TASKS.md.
 
-- [x] **TUI-020**: Implement `doomsday serve` command ✅ *2026-01-24*
-  - Start FastAPI runtime server
-  - Configurable host/port
-  - Ollama/Kiwix URL options
-  - Development reload mode
-- [x] **TUI-021**: Implement `doomsday tui` command ✅ *2026-01-24*
-  - Launch TUI client
-  - Connect to runtime API
-- [x] **TUI-022**: Write TUI client tests ✅ *2026-01-24*
-  - 14 tests for APIClient, ChatEvent, HealthStatus
-- [x] **TUI-023**: Fix TUI bugs and usability issues ✅ *2026-01-25*
-  - Fix initial state (keybindings work immediately on startup)
-  - Fix CTRL+P command palette crash (renamed COMMANDS to TUI_COMMANDS)
-  - Fix model selector crash (sanitize model IDs with colons/periods)
-  - Add j/k navigation in agent/model selector modals
-  - Fix Enter key to send message (vs Shift+Enter for newline)
-  - Add proper HelpModal (closable with Esc/Enter/?)
+**Completed Features:**
+- [x] API client with all endpoints (health, agents, models, conversations, chat)
+- [x] SSE parsing for streaming chat responses
+- [x] 11 integration tests (all passing)
+- [x] Application state management (Mode, Focus, etc.)
+- [x] Main event loop with crossterm
+- [x] UI layout with ratatui (header, sidebar, chat, input, status bar)
+- [x] Keyboard navigation (j/k, g/G, Tab, Enter, Esc)
+- [x] Chat flow (send message, streaming response display)
+- [x] Conversation sidebar with selection
+- [x] Agent selector modal
+- [x] Model selector modal
+- [x] Help modal
+- [x] Tool call display in chat
+- [x] Auto-scroll on new messages
 
----
+**Remaining Tasks:**
+- [ ] Markdown rendering for responses
+- [ ] Agent switching during chat
+- [ ] README and documentation
 
-## Phase 5.5: Rust TUI (Replacement) ✅ STARTED
+**Building and Running:**
+```bash
+cd tui
+cargo build --release
+./target/release/doomsday-tui --api-url http://localhost:8000
 
-> **Goal:** Replace the Python Textual TUI with a more stable Rust implementation.
-> **Rationale:** The Python TUI has stability issues; Rust provides better performance and reliability.
-> **Location:** `tui/` (standalone Rust project)
+# Or run integration tests (requires doomsday serve running):
+cargo test --test api_integration -- --test-threads=1
+```
 
-### 🦀 Rust TUI Foundation
+### 🗑️ Python TUI (Removed)
 
-- [x] **RUST-001**: Create Rust project structure ✅ *2026-01-25*
-  - `tui/Cargo.toml` with dependencies
-  - Module structure: api, app, events, ui, widgets
-  - Library + binary targets
-
-- [x] **RUST-002**: Implement API client ✅ *2026-01-25*
-  - All API types defined (Health, Agent, Model, Conversation, Chat)
-  - DoomsdayClient with all endpoint methods
-  - SSE parsing for chat streaming
-  - Unit tests for SSE parsing
-
-- [x] **RUST-003**: Write API integration tests ✅ *2026-01-25*
-  - 11 integration tests covering all endpoints
-  - Health check, agents, models, conversations, chat
-  - All tests passing
-
-- [x] **RUST-004**: Create TUI SPECS.md ✅ *2026-01-25*
-  - Architecture documentation
-  - API reference
-  - UI layout design
-  - Keybinding specification
-
-- [x] **RUST-005**: Create TUI TASKS.md ✅ *2026-01-25*
-  - Detailed task breakdown
-  - Phase-based development plan
-  - Progress tracking
-
-### 🦀 Rust TUI Implementation (TODO)
-
-- [ ] **RUST-010**: Implement App state struct
-- [ ] **RUST-011**: Implement main event loop with crossterm
-- [ ] **RUST-012**: Implement main layout with ratatui
-- [ ] **RUST-013**: Implement sidebar (conversation list)
-- [ ] **RUST-014**: Implement chat area with markdown rendering
-- [ ] **RUST-015**: Implement input widget
-- [ ] **RUST-016**: Implement chat flow (send/receive)
-- [ ] **RUST-017**: Implement modals (agent selector, model selector, help)
-- [ ] **RUST-018**: Polish and documentation
-
-**See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI task tracking.**
+The Python TUI (`doomsday tui` command using Textual) has been removed from the codebase
+due to stability issues. The `doomsday tui` command now displays instructions to use the
+Rust TUI instead.
 
 ---
 
@@ -725,8 +645,7 @@ doomsday-os/
   - Shows tool name, arguments, result, and success/failure status
 - [ ] **WEB-009**: Implement citation display with Kiwix links
 - [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
-- [ ] **WEB-011**: Build static assets
-- [ ] **WEB-012**: Integrate into agent-runtime (serve static files)
+
 
 ### 🔄 Streaming Architecture (NEW) ✅ *2026-01-25*
 
@@ -803,8 +722,7 @@ doomsday-os/
 | **M2: Agent Framework** | ✅ Done | Working agent system |
 | **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
 | **M4: CLI + Download** | ✅ Done | Can download ZIMs and models |
-| **M5: TUI Client (Python)** | ⚠️ Deprecated | Python TUI has stability issues |
-| **M5.5: TUI Client (Rust)** | 🚧 In Progress | Rust TUI replacement |
+| **M5: TUI Client (Rust)** | ✅ Done | Rust TUI with streaming chat |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
 | **M7: Web UI** | 🚧 In Progress | Working web interface |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
@@ -820,35 +738,20 @@ doomsday-os/
 - [x] Init command with interactive TUI ✅ *2026-01-24*
 - [x] Parallel downloads ✅ *2026-01-24*
 
-### M5 Progress (Python TUI) ⚠️ Deprecated *2026-01-25*
-- [x] TUI application structure (DoomsdayApp)
-- [x] Dark cyberpunk CSS theme
-- [x] Main layout with sidebar, chat area, header
-- [x] Message display with Markdown rendering
-- [x] Chat input widget
-- [x] Agent selector tabs
-- [x] Conversation list
-- [x] Status bar with health indicators
-- [x] SSE client for streaming
-- [x] Vim-style keybindings
-- [x] `doomsday serve` command
-- [x] `doomsday tui` command
-- [x] TUI client tests (26 tests)
-- [x] `:kiwix` command (open browser) ✅ *2026-01-24*
-- [x] `:gui` command (switch to web UI) ✅ *2026-01-24*
-
-**Note:** Python TUI deprecated in favor of Rust TUI for stability.
-
-### M5.5 Progress (Rust TUI) 🚧 *2026-01-25*
+### M5 Progress (Rust TUI) ✅ Complete *2026-01-25*
 - [x] Rust project setup (Cargo.toml, module structure)
 - [x] API client implementation (all endpoints)
 - [x] SSE parsing for chat streaming
 - [x] Integration tests (11 tests, all passing)
 - [x] SPECS.md and TASKS.md documentation
-- [ ] TUI layout (ratatui)
-- [ ] Event handling (crossterm)
-- [ ] Chat flow implementation
-- [ ] Modal system
+- [x] TUI layout with ratatui
+- [x] Event handling with crossterm
+- [x] Chat flow implementation
+- [x] Modal system (agent, model, help)
+- [x] Auto-scroll on new messages
+- [x] Tool call display
+
+**Note:** The Python TUI (Textual) has been removed from the codebase.
 
 See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 
@@ -883,14 +786,13 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 | **Model RAM usage** | Medium | High | Recommend models by RAM tier |
 | **Boot time too slow** | Medium | Medium | First-boot TUI with progress |
 | **ZIM file size** | Low | Medium | Warn user, modular selection |
-| **Python TUI stability** | High | High | ✅ Mitigated: Replaced with Rust TUI |
 
 ---
 
 ## Dependencies
 
-| Component | Depends On | Python Package |
-|-----------|------------|----------------|
+| Component | Depends On | Technology |
+|-----------|------------|------------|
 | CLI | - | `typer`, `rich` |
 | Config | CLI | `pydantic`, `tomli` |
 | Download | Config | `httpx`, `blake3` |
@@ -899,7 +801,7 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 | Agent Framework | Tool Framework | `ollama` |
 | Runtime API | Agent + Tools | `fastapi`, `uvicorn` |
 | Conversation DB | Runtime API | `aiosqlite` |
-| TUI | Runtime API | `textual` |
+| TUI | Runtime API | Rust (`ratatui`, `crossterm`) |
 | Web UI | Runtime API | SvelteKit |
 | Image Builder | All above | `mkosi` |
 
@@ -950,4 +852,4 @@ This requires optional embedding generation during build, but agents can choose 
 
 ---
 
-*Last Updated: January 24, 2026*
+*Last Updated: January 25, 2026*

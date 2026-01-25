@@ -357,39 +357,30 @@ def serve(
 
 
 @app.command()
-def tui(
-    api_url: str = typer.Option(
-        "http://localhost:8000",
-        "--api-url",
-        help="Agent runtime API URL.",
-    ),
-    kiwix_url: str = typer.Option(
-        "http://localhost:8080",
-        "--kiwix-url",
-        help="Kiwix server URL (for :kiwix command).",
-    ),
-    gui_url: str = typer.Option(
-        None,
-        "--gui-url",
-        help="Web UI URL (defaults to api-url).",
-    ),
-) -> None:
+def tui() -> None:
     """
     Launch the TUI chat interface.
     
-    Opens a terminal-based chat interface for interacting with agents.
+    The TUI is a separate Rust binary. Build it from the tui/ directory:
+    
+        cd tui && cargo build --release
+        ./target/release/doomsday-tui --api-url http://localhost:8000
+    
     Requires the agent runtime server to be running (doomsday serve).
-    
-    Commands available in TUI:
-      :kiwix [query]  Open Kiwix browser
-      :gui            Open web UI
-      :help           Show all commands
     """
-    from doomsday.tui import DoomsdayApp
-    
-    console.print("[dim]Launching TUI...[/dim]")
-    app_instance = DoomsdayApp(api_url=api_url, kiwix_url=kiwix_url, gui_url=gui_url)
-    app_instance.run()
+    console.print(
+        Panel(
+            "[bold yellow]The TUI is now a separate Rust binary[/bold yellow]\n\n"
+            "Build and run it from the [cyan]tui/[/cyan] directory:\n\n"
+            "  [green]cd tui && cargo build --release[/green]\n"
+            "  [green]./target/release/doomsday-tui --api-url http://localhost:8000[/green]\n\n"
+            "Or run directly with cargo:\n\n"
+            "  [green]cd tui && cargo run -- --api-url http://localhost:8000[/green]",
+            title="[bold]doomsday tui[/bold]",
+            border_style="yellow",
+        )
+    )
+    raise typer.Exit(1)
 
 
 if __name__ == "__main__":

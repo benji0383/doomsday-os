@@ -391,7 +391,6 @@ async def execute(ctx: ToolContext, query: str, book: str = None, limit: int = 5
 |-----------|------------|-----------|
 | **Language** | Python 3.12+ | Rich ecosystem, rapid development |
 | **CLI Framework** | Typer + Rich | Beautiful CLI output |
-| **TUI Framework** | Textual | Interactive selection screens |
 | **HTTP Client** | httpx | Async downloads with resume |
 | **Hashing** | BLAKE3 | Fast integrity verification |
 | **Configuration** | Pydantic + TOML | Type-safe config |
@@ -423,26 +422,29 @@ async def execute(ctx: ToolContext, query: str, book: str = None, limit: int = 5
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| **TUI (Rust)** | ratatui + crossterm | Fast startup, single binary, native performance |
-| **TUI (Python)** | Textual | Legacy, being replaced by Rust TUI |
+| **TUI** | Rust (ratatui + crossterm) | Fast startup, single binary, native performance |
 | **Web UI** | SvelteKit (static) | Fast, minimal JS, SSG |
 | **API** | REST + SSE | Streaming responses |
 
-### 5.5 TUI Architecture (Rust - Primary)
+### 5.5 TUI Architecture (Rust)
 
-The new Rust-based TUI client provides a terminal chat interface with better performance and reliability:
+The Rust-based TUI client provides a terminal chat interface with excellent performance and reliability:
 
 ```
 tui/                          # Standalone Rust project
 ├── Cargo.toml               # Rust project configuration
+├── SPECS.md                 # TUI specification
+├── TASKS.md                 # TUI task tracking
 ├── src/
+│   ├── lib.rs               # Library exports
+│   ├── main.rs              # Binary entry point
 │   ├── api.rs               # HTTP API client (reqwest + SSE)
 │   ├── app.rs               # Application state and event loop
 │   ├── events.rs            # Keyboard/terminal events (crossterm)
 │   ├── ui.rs                # UI layout (ratatui)
 │   └── widgets.rs           # Custom widgets
 └── tests/
-    └── api_integration.rs   # API integration tests
+    └── api_integration.rs   # API integration tests (11 tests)
 ```
 
 **Key Features:**
@@ -450,24 +452,18 @@ tui/                          # Standalone Rust project
 - Instant startup (<100ms)
 - Low memory usage (<20MB)
 - Full API client with SSE streaming
-- Vim-style keybindings
+- Vim-style keybindings (j/k, g/G, Tab, etc.)
+- Agent and model selection modals
+- Conversation management
 
-See [tui/SPECS.md](tui/SPECS.md) for detailed Rust TUI specification.
-
-### 5.6 TUI Architecture (Python - Legacy)
-
-The Python TUI client (`doomsday tui`) provides a terminal-based chat interface:
-
-```
-src/doomsday/tui/
-├── __init__.py      # Package exports
-├── app.py           # DoomsdayApp (main Textual application)
-├── theme.py         # DOOMSDAY_CSS dark cyberpunk theme
-├── widgets.py       # Custom widgets (ChatMessage, MessageList, etc.)
-└── client.py        # APIClient for SSE streaming
+**Building and Running:**
+```bash
+cd tui
+cargo build --release
+./target/release/doomsday-tui --api-url http://localhost:8000
 ```
 
-**Note:** The Python TUI is being replaced by the Rust TUI for better stability and performance.
+See [tui/SPECS.md](tui/SPECS.md) for detailed TUI specification.
 
 ---
 
@@ -602,7 +598,7 @@ compression = "zstd"
 │          ▼                                                 │
 │   ┌─────────────┐    ┌─────────────┐                      │
 │   │   WEB UI    │    │     TUI     │                      │
-│   │   :8080     │    │  (Textual)  │                      │
+│   │   :8080     │    │   (Rust)    │                      │
 │   │ (static)    │    │             │                      │
 │   └─────────────┘    └─────────────┘                      │
 │                                                            │
