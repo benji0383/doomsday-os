@@ -2,7 +2,7 @@
 
 > **Version:** 0.1.0  
 > **Created:** January 25, 2026  
-> **Status:** Initial Development  
+> **Status:** Phase 1 In Progress  
 
 ---
 
@@ -16,12 +16,12 @@ tui/
 ├── TASKS.md                # ✅ This file
 ├── src/
 │   ├── lib.rs              # ✅ Library exports
-│   ├── main.rs             # ✅ Binary entry point (stub)
+│   ├── main.rs             # ✅ Binary entry point (working)
 │   ├── api.rs              # ✅ HTTP API client (complete)
-│   ├── app.rs              # 📝 TODO: Application state
-│   ├── events.rs           # 📝 TODO: Event handling
-│   ├── ui.rs               # 📝 TODO: UI rendering
-│   └── widgets.rs          # 📝 TODO: Custom widgets
+│   ├── app.rs              # ✅ Application state (basic impl)
+│   ├── events.rs           # ✅ Event handling (basic impl)
+│   ├── ui.rs               # ✅ UI rendering (basic impl)
+│   └── widgets.rs          # ✅ Custom widgets (basic impl)
 └── tests/
     └── api_integration.rs  # ✅ API integration tests (11 tests passing)
 ```
@@ -34,12 +34,12 @@ tui/
 |----------|-------------|----------|
 | 🔌 **API Client** | HTTP client for runtime API | ✅ DONE |
 | 🧪 **Integration Tests** | API endpoint verification | ✅ DONE |
-| 🏗️ **App Structure** | State management, event loop | P0 |
-| 🎨 **UI Layout** | Main layout with ratatui | P0 |
-| 📝 **Input Handling** | Keyboard events, commands | P1 |
-| 💬 **Chat Widget** | Message display, streaming | P1 |
-| 📋 **Sidebar** | Conversation list | P1 |
-| 🔧 **Modals** | Agent/Model selection | P2 |
+| 🏗️ **App Structure** | State management, event loop | ✅ DONE (basic) |
+| 🎨 **UI Layout** | Main layout with ratatui | ✅ DONE (basic) |
+| 📝 **Input Handling** | Keyboard events, commands | ✅ DONE (basic) |
+| 💬 **Chat Widget** | Message display, streaming | 🔄 IN PROGRESS |
+| 📋 **Sidebar** | Conversation list | ✅ DONE (basic) |
+| 🔧 **Modals** | Agent/Model selection | ✅ DONE (basic) |
 | 📄 **Markdown** | Render markdown in responses | P2 |
 | 📚 **Documentation** | README, usage guide | P3 |
 
@@ -103,11 +103,11 @@ tui/
 
 ---
 
-## Phase 1: Application Core (Week 1-2)
+## Phase 1: Application Core ✅ MOSTLY COMPLETED
 
 ### 🏗️ App Structure
 
-- [ ] **APP-001**: Define App state struct
+- [x] **APP-001**: Define App state struct ✅ *2026-01-25*
   ```rust
   pub struct App {
       api_client: DoomsdayClient,
@@ -120,13 +120,13 @@ tui/
   }
   ```
 
-- [ ] **APP-002**: Define Mode enum (Normal, Input, Command, Modal)
-- [ ] **APP-003**: Define Focus enum (Sidebar, Chat, Input)
-- [ ] **APP-004**: Implement app initialization
+- [x] **APP-002**: Define Mode enum (Normal, Input, Command, Modal) ✅ *2026-01-25*
+- [x] **APP-003**: Define Focus enum (Sidebar, Chat, Input) ✅ *2026-01-25*
+- [x] **APP-004**: Implement app initialization ✅ *2026-01-25*
   - Connect to API
   - Fetch initial data (health, agents, models, conversations)
 
-- [ ] **APP-005**: Implement main event loop
+- [x] **APP-005**: Implement main event loop ✅ *2026-01-25*
   ```rust
   loop {
       terminal.draw(|f| ui::render(f, &app))?;
@@ -135,38 +135,37 @@ tui/
   }
   ```
 
-- [ ] **APP-006**: Implement graceful shutdown
+- [x] **APP-006**: Implement graceful shutdown ✅ *2026-01-25*
   - Restore terminal state
   - Cancel pending requests
 
 ### 📝 Event Handling
 
-- [ ] **EVT-001**: Create event types
+- [x] **EVT-001**: Create event types ✅ *2026-01-25*
   ```rust
   pub enum AppEvent {
       Key(KeyEvent),
       Resize(u16, u16),
-      ChatChunk(ChatEvent),
       Tick,
   }
   ```
 
-- [ ] **EVT-002**: Implement crossterm event reader (async)
-- [ ] **EVT-003**: Implement key mapping
+- [x] **EVT-002**: Implement crossterm event reader (async) ✅ *2026-01-25*
+- [x] **EVT-003**: Implement key mapping ✅ *2026-01-25*
   - Normal mode: j/k/g/G/Tab/m/n/q/?
   - Input mode: Enter/Shift+Enter/Esc
   - Command mode: :command parsing
 
-- [ ] **EVT-004**: Implement mode transitions
-- [ ] **EVT-005**: Implement command parsing (`:model`, `:kiwix`, `:quit`)
+- [x] **EVT-004**: Implement mode transitions ✅ *2026-01-25*
+- [x] **EVT-005**: Implement command parsing (`:model`, `:quit`) ✅ *2026-01-25*
 
 ---
 
-## Phase 2: UI Layout (Week 2-3)
+## Phase 2: UI Layout ✅ BASIC IMPLEMENTATION
 
 ### 🎨 Main Layout
 
-- [ ] **UI-001**: Implement main layout structure
+- [x] **UI-001**: Implement main layout structure ✅ *2026-01-25*
   ```
   ┌─────────────────────────────────────┐
   │ Header                              │
@@ -180,40 +179,40 @@ tui/
   └─────────────────────────────────────┘
   ```
 
-- [ ] **UI-002**: Implement Header widget
+- [x] **UI-002**: Implement Header widget ✅ *2026-01-25*
   - App title
   - Current model indicator
   - Current agent indicator
 
-- [ ] **UI-003**: Implement StatusBar widget
+- [x] **UI-003**: Implement StatusBar widget ✅ *2026-01-25*
   - Keybinding hints
   - Connection status indicators
 
-- [ ] **UI-004**: Implement theme/colors
+- [x] **UI-004**: Implement theme/colors ✅ *2026-01-25*
   - Dark theme (green/cyan accents)
   - Focused/unfocused states
 
 ### 📋 Sidebar Widget
 
-- [ ] **SIDE-001**: Implement ConversationList widget
-- [ ] **SIDE-002**: Implement ConversationItem rendering
+- [x] **SIDE-001**: Implement ConversationList widget ✅ *2026-01-25*
+- [x] **SIDE-002**: Implement ConversationItem rendering ✅ *2026-01-25*
   - Title (truncated)
   - Agent icon
   - Selected state
 
-- [ ] **SIDE-003**: Implement list navigation (j/k)
-- [ ] **SIDE-004**: Implement conversation selection (Enter)
-- [ ] **SIDE-005**: Implement new conversation (n)
+- [x] **SIDE-003**: Implement list navigation (j/k) ✅ *2026-01-25*
+- [x] **SIDE-004**: Implement conversation selection (Enter) ✅ *2026-01-25* (partial)
+- [x] **SIDE-005**: Implement new conversation (n) ✅ *2026-01-25*
 
 ### 💬 Chat Widget
 
-- [ ] **CHAT-001**: Implement ChatArea widget
-- [ ] **CHAT-002**: Implement MessageWidget
+- [x] **CHAT-001**: Implement ChatArea widget ✅ *2026-01-25*
+- [x] **CHAT-002**: Implement MessageWidget ✅ *2026-01-25*
   - User messages (right-aligned or distinct color)
   - Assistant messages (markdown rendered)
   - Tool calls (collapsible or dimmed)
 
-- [ ] **CHAT-003**: Implement scrolling (j/k/g/G)
+- [x] **CHAT-003**: Implement scrolling (j/k/g/G) ✅ *2026-01-25*
 - [ ] **CHAT-004**: Implement auto-scroll on new messages
 - [ ] **CHAT-005**: Implement streaming response display
   - Show partial response as it arrives
@@ -221,19 +220,19 @@ tui/
 
 ### 📝 Input Widget
 
-- [ ] **INPUT-001**: Implement ChatInput widget
-- [ ] **INPUT-002**: Implement text editing
+- [x] **INPUT-001**: Implement ChatInput widget ✅ *2026-01-25*
+- [x] **INPUT-002**: Implement text editing ✅ *2026-01-25*
   - Character input
   - Backspace, Delete
   - Cursor movement (arrow keys)
 
-- [ ] **INPUT-003**: Implement multi-line support (Shift+Enter)
-- [ ] **INPUT-004**: Implement send on Enter
+- [x] **INPUT-003**: Implement multi-line support (Shift+Enter) ✅ *2026-01-25*
+- [x] **INPUT-004**: Implement send on Enter ✅ *2026-01-25*
 - [ ] **INPUT-005**: Show send indicator / loading state
 
 ---
 
-## Phase 3: Chat Functionality (Week 3-4)
+## Phase 3: Chat Functionality (IN PROGRESS)
 
 ### 💬 Chat Flow
 
@@ -260,29 +259,29 @@ tui/
 
 ---
 
-## Phase 4: Modals (Week 4-5)
+## Phase 4: Modals ✅ BASIC IMPLEMENTATION
 
 ### 🔧 Modal System
 
-- [ ] **MODAL-001**: Implement modal rendering (centered overlay)
-- [ ] **MODAL-002**: Implement modal keybindings (Esc to close, j/k to navigate)
+- [x] **MODAL-001**: Implement modal rendering (centered overlay) ✅ *2026-01-25*
+- [x] **MODAL-002**: Implement modal keybindings (Esc to close, j/k to navigate) ✅ *2026-01-25*
 
 ### 🤖 Agent Selector Modal
 
-- [ ] **AGENT-001**: Implement AgentSelectorModal
-- [ ] **AGENT-002**: Show agent list with descriptions
-- [ ] **AGENT-003**: Implement selection and close
+- [x] **AGENT-001**: Implement AgentSelectorModal ✅ *2026-01-25*
+- [x] **AGENT-002**: Show agent list with descriptions ✅ *2026-01-25*
+- [x] **AGENT-003**: Implement selection and close ✅ *2026-01-25*
 
 ### 🧠 Model Selector Modal
 
-- [ ] **MODEL-001**: Implement ModelSelectorModal
-- [ ] **MODEL-002**: Show model list with active indicator
+- [x] **MODEL-001**: Implement ModelSelectorModal ✅ *2026-01-25*
+- [x] **MODEL-002**: Show model list with active indicator ✅ *2026-01-25*
 - [ ] **MODEL-003**: Implement selection and API call
 
 ### ❓ Help Modal
 
-- [ ] **HELP-001**: Implement HelpModal
-- [ ] **HELP-002**: Show all keybindings organized by section
+- [x] **HELP-001**: Implement HelpModal ✅ *2026-01-25*
+- [x] **HELP-002**: Show all keybindings organized by section ✅ *2026-01-25*
 
 ---
 
@@ -315,10 +314,10 @@ tui/
 | Milestone | Target | Deliverable |
 |-----------|--------|-------------|
 | **M0: API Client** | ✅ Done | Working API client with tests |
-| **M1: Basic TUI** | Week 2 | Layout renders, no interaction |
-| **M2: Navigation** | Week 3 | Keyboard navigation works |
-| **M3: Chat** | Week 4 | Can send/receive messages |
-| **M4: Complete** | Week 5 | Modals, polish, documentation |
+| **M1: Basic TUI** | ✅ Done | Layout renders, basic navigation |
+| **M2: Navigation** | ✅ Done | Keyboard navigation, modals work |
+| **M3: Chat** | In Progress | Can send/receive messages |
+| **M4: Complete** | Week 5 | Polish, documentation |
 
 ---
 

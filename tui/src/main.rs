@@ -32,7 +32,7 @@ async fn main() -> Result<()> {
     let args = Args::parse();
 
     // Initialize logging
-    let log_level = if args.debug { "debug" } else { "info" };
+    let log_level = if args.debug { "debug" } else { "warn" };
     tracing_subscriber::fmt()
         .with_env_filter(log_level)
         .init();
@@ -41,13 +41,21 @@ async fn main() -> Result<()> {
     tracing::info!("API URL: {}", args.api_url);
     tracing::info!("Kiwix URL: {}", args.kiwix_url);
 
-    // For now, just print a message - TUI implementation will come later
-    println!("Doomsday TUI - Connecting to {}", args.api_url);
-    println!("TUI implementation in progress...");
+    // Create the application
+    let mut app = app::App::new(&args.api_url, &args.kiwix_url)?;
 
-    // TODO: Start the TUI application
-    // let mut app = app::App::new(args.api_url, args.kiwix_url);
-    // app.run().await?;
+    // Initialize - fetch data from API
+    app.init().await?;
 
-    Ok(())
+    // Initialize terminal
+    let mut terminal = ratatui::init();
+
+    // Run the application
+    let result = app.run(&mut terminal).await;
+
+    // Restore terminal
+    ratatui::restore();
+
+    // Return result
+    result
 }
