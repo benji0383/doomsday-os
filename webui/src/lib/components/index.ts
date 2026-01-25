@@ -5,3 +5,4 @@ export { default as ChatPanel } from './ChatPanel.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
 export { default as ToolCallDisplay } from './ToolCallDisplay.svelte';
 export { default as StreamingToolCalls } from './StreamingToolCalls.svelte';
+export { default as CitationDisplay } from './CitationDisplay.svelte';

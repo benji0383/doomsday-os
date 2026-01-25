@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Message } from '$lib/types';
 	import ToolCallDisplay from './ToolCallDisplay.svelte';
+	import CitationDisplay from './CitationDisplay.svelte';
 
 	interface Props {
 		message: Message;
@@ -54,6 +55,11 @@
 				toolResults={message.tool_results}
 				collapsed={true}
 			/>
+		{/if}
+
+		<!-- Citations if present -->
+		{#if message.citations && message.citations.length > 0}
+			<CitationDisplay citations={message.citations} />
 		{/if}
 
 		<!-- Timestamp -->

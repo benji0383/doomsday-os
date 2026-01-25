@@ -87,6 +87,13 @@ export type ChatEvent =
 	| { type: 'done'; conversation_id: string; message_count: number }
 	| { type: 'error'; message: string; details?: string };
 
+export interface Citation {
+	book: string;
+	path: string;
+	title: string;
+	section: string | null;
+}
+
 export interface Message {
 	id: string;
 	role: 'user' | 'assistant' | 'system' | 'tool';
@@ -94,6 +101,7 @@ export interface Message {
 	timestamp: string;
 	tool_calls?: ToolCall[];
 	tool_results?: ToolResult[];
+	citations?: Citation[];
 }
 
 export interface ToolCall {

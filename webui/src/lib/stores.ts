@@ -166,8 +166,16 @@ export async function selectModel(modelId: string): Promise<void> {
 export async function loadConversation(conversationId: string): Promise<void> {
 	try {
 		const conversation = await api.getConversation(conversationId);
+		// Ensure all messages have IDs (fallback for older data)
+		const messagesWithIds = conversation.messages.map((msg, idx) => ({
+			...msg,
+			id: msg.id || `fallback-${conversationId}-${idx}`
+		}));
 		selectedConversationId.set(conversationId);
-		currentConversation.set(conversation);
+		currentConversation.set({
+			...conversation,
+			messages: messagesWithIds
+		});
 		// Also select the agent for this conversation
 		selectedAgentId.set(conversation.agent_id);
 	} catch (e) {
