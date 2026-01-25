@@ -26,6 +26,7 @@ from doomsday.tui.widgets import (
     ConversationItem,
     CurrentAgentDisplay,
     EmptyState,
+    HelpModal,
     MessageData,
     MessageList,
     ModelSelectorModal,
@@ -67,8 +68,8 @@ class DoomsdayApp(App):
         Binding("G", "scroll_bottom", "Scroll Bottom", show=False),
     ]
     
-    # Available TUI commands
-    COMMANDS = {
+    # Available TUI commands (renamed from COMMANDS to avoid conflict with Textual command palette)
+    TUI_COMMANDS = {
         "kiwix": "Open Kiwix browser",
         "gui": "Open web UI in browser",
         "model": "Switch model (e.g., :model qwen3:4b)",
@@ -98,7 +99,7 @@ class DoomsdayApp(App):
         self.current_conversation_id: str | None = None
         self._is_processing = False
         self._show_welcome = True
-        self._in_command_mode = False
+        self._in_command_mode = True  # Start in command mode so keybindings work
         
         # Multi-model support
         self.models: list[ModelInfo] = []
@@ -456,7 +457,7 @@ class DoomsdayApp(App):
     def _cmd_help(self) -> None:
         """Show available TUI commands."""
         help_text = "Available commands:\n"
-        for cmd, desc in self.COMMANDS.items():
+        for cmd, desc in self.TUI_COMMANDS.items():
             help_text += f"  :{cmd} - {desc}\n"
         help_text += "\nExamples:\n  :kiwix aspirin\n  :model qwen3:1.7b"
         self.notify(help_text, title="TUI Commands")
@@ -653,25 +654,8 @@ class DoomsdayApp(App):
             self.notify(f"Failed to switch to model: {model_id}", severity="error")
     
     def action_show_help(self) -> None:
-        """Show help dialog."""
-        self.notify(
-            "Keybindings:\n"
-            "  q - Quit\n"
-            "  n - New chat (select agent)\n"
-            "  m - Select model\n"
-            "  j/k - Scroll up/down\n"
-            "  g/G - Scroll to top/bottom\n"
-            "  Esc - Enter command mode\n"
-            "  Enter - Send message\n"
-            "  Shift+Enter - New line\n\n"
-            "Commands (type in chat):\n"
-            "  :kiwix [query] - Open Kiwix browser\n"
-            "  :gui - Open web UI\n"
-            "  :model <id> - Switch model\n"
-            "  :models - List available models\n"
-            "  :help - Show commands",
-            title="Help",
-        )
+        """Show help dialog as a modal."""
+        self.push_screen(HelpModal())
     
     def action_enter_command_mode(self) -> None:
         """Enter command mode (blur input)."""

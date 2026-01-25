@@ -192,13 +192,13 @@ class TestDoomsdayAppCommands:
         assert app._is_command(" :kiwix") is False  # Space before colon
     
     def test_commands_dict_exists(self):
-        """Test that COMMANDS dict is defined."""
+        """Test that TUI_COMMANDS dict is defined (renamed from COMMANDS)."""
         from doomsday.tui.app import DoomsdayApp
         
-        assert "kiwix" in DoomsdayApp.COMMANDS
-        assert "gui" in DoomsdayApp.COMMANDS
-        assert "help" in DoomsdayApp.COMMANDS
-        assert "quit" in DoomsdayApp.COMMANDS
+        assert "kiwix" in DoomsdayApp.TUI_COMMANDS
+        assert "gui" in DoomsdayApp.TUI_COMMANDS
+        assert "help" in DoomsdayApp.TUI_COMMANDS
+        assert "quit" in DoomsdayApp.TUI_COMMANDS
     
     def test_cmd_kiwix_basic(self):
         """Test _cmd_kiwix opens correct URL."""

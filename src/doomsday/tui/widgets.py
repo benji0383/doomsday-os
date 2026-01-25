@@ -207,6 +207,153 @@ class WelcomeScreen(Vertical):
 
 
 # ============================================================
+# Help Modal
+# ============================================================
+
+
+class HelpModal(ModalScreen):
+    """
+    Help modal showing keyboard shortcuts.
+    Same content as welcome screen but as a dismissible modal.
+    """
+    
+    DEFAULT_CSS = """
+    HelpModal {
+        align: center middle;
+    }
+    
+    HelpModal #help-container {
+        width: 75;
+        height: auto;
+        max-height: 90%;
+        background: #16213e;
+        border: round #4ade80;
+        padding: 2;
+    }
+    
+    HelpModal .help-title {
+        text-align: center;
+        color: #4ade80;
+        text-style: bold;
+        margin-bottom: 2;
+    }
+    
+    HelpModal .shortcuts-title {
+        color: #60a5fa;
+        text-align: center;
+        text-style: bold;
+        margin-bottom: 1;
+    }
+    
+    HelpModal .shortcut-row {
+        height: 1;
+        margin: 0 2;
+    }
+    
+    HelpModal .key {
+        width: 25;
+        color: #fef08a;
+        text-style: bold;
+    }
+    
+    HelpModal .desc {
+        width: 1fr;
+        color: #f8fafc;
+    }
+    
+    HelpModal .section-title {
+        color: #f472b6;
+        text-style: bold;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    
+    HelpModal .hint {
+        color: #94a3b8;
+        text-align: center;
+        margin-top: 2;
+        text-style: italic;
+    }
+    
+    HelpModal #close-btn {
+        margin-top: 2;
+        width: 100%;
+        background: #334155;
+        color: #f8fafc;
+    }
+    """
+    
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("q", "close", "Close", show=False),
+        Binding("?", "close", "Close", show=False),
+        Binding("enter", "close", "Close", show=False),
+    ]
+    
+    def compose(self) -> ComposeResult:
+        with Vertical(id="help-container"):
+            yield Static("⌨️  Keyboard Shortcuts", classes="help-title")
+            
+            yield Static("Navigation", classes="section-title")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("n", classes="key")
+                yield Static("New chat (select agent)", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("m", classes="key")
+                yield Static("Select model", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("j / k", classes="key")
+                yield Static("Scroll messages up/down", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("g / G", classes="key")
+                yield Static("Scroll to top/bottom", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("Esc", classes="key")
+                yield Static("Enter command mode", classes="desc")
+            
+            yield Static("Input", classes="section-title")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("Enter", classes="key")
+                yield Static("Send message", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("Shift+Enter / Ctrl+Enter", classes="key")
+                yield Static("Insert new line", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("i", classes="key")
+                yield Static("Enter insert mode (from command mode)", classes="desc")
+            
+            yield Static("TUI Commands (type in chat)", classes="section-title")
+            with Horizontal(classes="shortcut-row"):
+                yield Static(":kiwix [query]", classes="key")
+                yield Static("Open Kiwix browser", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static(":gui", classes="key")
+                yield Static("Open web interface", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static(":model <id>", classes="key")
+                yield Static("Switch to model", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static(":models", classes="key")
+                yield Static("List available models", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static(":help", classes="key")
+                yield Static("Show this help", classes="desc")
+            with Horizontal(classes="shortcut-row"):
+                yield Static("q / :quit", classes="key")
+                yield Static("Exit application", classes="desc")
+            
+            yield Button("Close (Esc)", id="close-btn", variant="default")
+            yield Static("Press Esc, Enter, or ? to close", classes="hint")
+    
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "close-btn":
+            self.dismiss()
+    
+    def action_close(self) -> None:
+        self.dismiss()
+
+
+# ============================================================
 # Agent Selector Modal
 # ============================================================
 
@@ -297,6 +444,11 @@ class AgentSelectorModal(ModalScreen):
     
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
+        Binding("j", "focus_next", "Next", show=False),
+        Binding("k", "focus_previous", "Previous", show=False),
+        Binding("down", "focus_next", "Next", show=False),
+        Binding("up", "focus_previous", "Previous", show=False),
+        Binding("enter", "select_focused", "Select", show=False),
     ]
     
     class AgentSelected(Message):
@@ -310,21 +462,30 @@ class AgentSelectorModal(ModalScreen):
     def __init__(self, agents: list[dict], **kwargs):
         super().__init__(**kwargs)
         self.agents = agents
+        self._focused_index = 0
     
     def compose(self) -> ComposeResult:
         with Vertical(id="modal-container"):
             yield Static("Select an Agent", classes="modal-title")
             
             for agent in self.agents:
+                # Sanitize agent ID for valid Textual widget ID
+                safe_id = agent["id"].replace(":", "_").replace(".", "_").replace("/", "_")
                 yield AgentOption(
                     agent_id=agent["id"],
                     name=agent["name"],
                     description=agent.get("description", ""),
-                    id=f"agent-opt-{agent['id']}",
+                    id=f"agent-opt-{safe_id}",
                 )
             
             yield Button("Cancel", id="cancel-btn", variant="default")
-            yield Static("Press Esc to cancel", classes="modal-hint")
+            yield Static("Press Esc to cancel | j/k to navigate | Enter to select", classes="modal-hint")
+    
+    def on_mount(self) -> None:
+        """Focus the first agent option on mount."""
+        options = self.query(AgentOption)
+        if options:
+            options.first().focus()
     
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-btn":
@@ -337,6 +498,25 @@ class AgentSelectorModal(ModalScreen):
     
     def action_cancel(self) -> None:
         self.dismiss(None)
+    
+    def action_focus_next(self) -> None:
+        """Focus the next agent option."""
+        self.screen.focus_next()
+    
+    def action_focus_previous(self) -> None:
+        """Focus the previous agent option."""
+        self.screen.focus_previous()
+    
+    def action_select_focused(self) -> None:
+        """Select the currently focused option."""
+        focused = self.app.focused
+        if isinstance(focused, AgentOption):
+            self.dismiss({
+                "agent_id": focused.agent_id,
+                "agent_name": focused.agent_name,
+            })
+        elif focused and hasattr(focused, "id") and focused.id == "cancel-btn":
+            self.dismiss(None)
 
 
 # ============================================================
@@ -433,6 +613,11 @@ class ModelSelectorModal(ModalScreen):
     
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
+        Binding("j", "focus_next", "Next", show=False),
+        Binding("k", "focus_previous", "Previous", show=False),
+        Binding("down", "focus_next", "Next", show=False),
+        Binding("up", "focus_previous", "Previous", show=False),
+        Binding("enter", "select_focused", "Select", show=False),
     ]
     
     class ModelSelected(Message):
@@ -458,15 +643,23 @@ class ModelSelectorModal(ModalScreen):
             yield Static("Select Model", classes="modal-title")
             
             for model in self.models:
+                # Sanitize model ID for valid Textual widget ID (no colons, periods, etc.)
+                safe_id = model["id"].replace(":", "_").replace(".", "_").replace("/", "_")
                 yield ModelOption(
                     model_id=model["id"],
                     name=model.get("name", model["id"]),
                     active=model.get("active", False),
-                    id=f"model-opt-{model['id'].replace(':', '-')}",
+                    id=f"model-opt-{safe_id}",
                 )
             
             yield Button("Cancel", id="cancel-btn", variant="default")
-            yield Static("Press Esc to cancel", classes="modal-hint")
+            yield Static("Press Esc to cancel | j/k to navigate | Enter to select", classes="modal-hint")
+    
+    def on_mount(self) -> None:
+        """Focus the first model option on mount."""
+        options = self.query(ModelOption)
+        if options:
+            options.first().focus()
     
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-btn":
@@ -479,6 +672,25 @@ class ModelSelectorModal(ModalScreen):
     
     def action_cancel(self) -> None:
         self.dismiss(None)
+    
+    def action_focus_next(self) -> None:
+        """Focus the next model option."""
+        self.screen.focus_next()
+    
+    def action_focus_previous(self) -> None:
+        """Focus the previous model option."""
+        self.screen.focus_previous()
+    
+    def action_select_focused(self) -> None:
+        """Select the currently focused option."""
+        focused = self.app.focused
+        if isinstance(focused, ModelOption):
+            self.dismiss({
+                "model_id": focused.model_id,
+                "model_name": focused.model_name,
+            })
+        elif focused and hasattr(focused, "id") and focused.id == "cancel-btn":
+            self.dismiss(None)
 
 
 # ============================================================
@@ -798,17 +1010,17 @@ class ChatInput(Vertical):
             return
         
         # In insert mode, handle Enter vs Shift+Enter/Ctrl+Enter
-        if event.key == "enter":
-            # Check for shift or ctrl modifier
-            if event.shift or event.ctrl:
-                # Insert newline - let it through
-                return
-            else:
-                # Send message
-                if not self._disabled:
-                    self._submit()
-                event.prevent_default()
-                event.stop()
+        # In Textual, modified keys are named like "shift+enter", "ctrl+enter"
+        key = event.key
+        if key in ("shift+enter", "ctrl+enter"):
+            # Insert newline - let it through
+            return
+        elif key == "enter":
+            # Send message
+            if not self._disabled:
+                self._submit()
+            event.prevent_default()
+            event.stop()
     
     def _submit(self) -> None:
         text_area = self.query_one("#input-text", TextArea)

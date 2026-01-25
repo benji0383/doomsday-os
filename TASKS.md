@@ -595,6 +595,13 @@ doomsday-os/
   - Connect to runtime API
 - [x] **TUI-022**: Write TUI client tests ✅ *2026-01-24*
   - 14 tests for APIClient, ChatEvent, HealthStatus
+- [x] **TUI-023**: Fix TUI bugs and usability issues ✅ *2026-01-25*
+  - Fix initial state (keybindings work immediately on startup)
+  - Fix CTRL+P command palette crash (renamed COMMANDS to TUI_COMMANDS)
+  - Fix model selector crash (sanitize model IDs with colons/periods)
+  - Add j/k navigation in agent/model selector modals
+  - Fix Enter key to send message (vs Shift+Enter for newline)
+  - Add proper HelpModal (closable with Esc/Enter/?)
 
 ---
 
