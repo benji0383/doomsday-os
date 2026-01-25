@@ -34,6 +34,8 @@ pub enum Mode {
     ModelModal,
     /// Help modal.
     HelpModal,
+    /// Kiwix book browser modal.
+    KiwixModal,
 }
 
 // ============================================================
@@ -143,6 +145,8 @@ pub struct App {
     // -- Scroll State --
     /// Scroll offset for chat messages.
     pub chat_scroll: usize,
+    /// Total lines in chat for scroll calculations.
+    pub chat_total_lines: usize,
     /// Scroll offset for conversation list.
     pub sidebar_scroll: usize,
 
@@ -153,6 +157,23 @@ pub struct App {
     // -- Status --
     /// Status message to display.
     pub status_message: Option<String>,
+
+    // -- Kiwix State --
+    /// List of available Kiwix books.
+    pub kiwix_books: Vec<KiwixBook>,
+    /// Selected book index in Kiwix modal.
+    pub selected_book_idx: usize,
+    /// Whether this is the first startup (show agent modal).
+    pub is_first_startup: bool,
+}
+
+/// Kiwix book information.
+#[derive(Debug, Clone)]
+pub struct KiwixBook {
+    /// Book ID/filename.
+    pub id: String,
+    /// Human-readable title.
+    pub title: String,
 }
 
 /// Information about a tool call in progress.
@@ -194,9 +215,13 @@ impl App {
             chat_rx: None,
             health: HealthStatus::default(),
             chat_scroll: 0,
+            chat_total_lines: 0,
             sidebar_scroll: 0,
             current_tool_call: None,
             status_message: None,
+            kiwix_books: Vec::new(),
+            selected_book_idx: 0,
+            is_first_startup: true,
         })
     }
 
@@ -247,7 +272,58 @@ impl App {
             }
         }
 
+        // Fetch Kiwix books
+        self.fetch_kiwix_books().await;
+
+        // Show agent selection modal on first startup
+        if self.is_first_startup && !self.agents.is_empty() {
+            self.mode = Mode::AgentModal;
+            self.is_first_startup = false;
+        }
+
         Ok(())
+    }
+
+    /// Fetch available Kiwix books from the Kiwix server.
+    async fn fetch_kiwix_books(&mut self) {
+        // Try to get the list of books from Kiwix server
+        let client = reqwest::Client::new();
+        let catalog_url = format!("{}/catalog/v2/entries", self.kiwix_url);
+        
+        match client.get(&catalog_url).send().await {
+            Ok(response) => {
+                if let Ok(text) = response.text().await {
+                    // Parse XML response to extract book entries
+                    // Simple parsing - look for <entry> elements with title
+                    self.kiwix_books = parse_kiwix_catalog(&text);
+                    if self.kiwix_books.is_empty() {
+                        // Fallback: try to get from content listing
+                        self.kiwix_books = self.fetch_kiwix_books_fallback().await;
+                    }
+                }
+            }
+            Err(_) => {
+                // Fallback to manual detection
+                self.kiwix_books = self.fetch_kiwix_books_fallback().await;
+            }
+        }
+    }
+
+    /// Fallback method to get Kiwix books by querying the content endpoint.
+    async fn fetch_kiwix_books_fallback(&self) -> Vec<KiwixBook> {
+        let client = reqwest::Client::new();
+        // Try the content endpoint
+        let content_url = format!("{}/content", self.kiwix_url);
+        
+        if let Ok(response) = client.get(&content_url).send().await {
+            if let Ok(text) = response.text().await {
+                // Look for links to .zim files
+                return parse_kiwix_content_page(&text);
+            }
+        }
+        
+        // If all else fails, return empty
+        Vec::new()
     }
 
     /// Get the currently selected agent.
@@ -332,21 +408,34 @@ impl App {
             Mode::AgentModal => self.handle_agent_modal_key(key),
             Mode::ModelModal => self.handle_model_modal_key(key).await,
             Mode::HelpModal => self.handle_help_modal_key(key),
+            Mode::KiwixModal => self.handle_kiwix_modal_key(key).await,
         }
     }
 
     /// Handle key in Normal mode.
     async fn handle_normal_key(&mut self, key: KeyEvent) {
         match key.code {
-            // Quit
+            // Quit (only 'q', not Esc)
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Esc => self.should_quit = true,
+            
+            // Esc in normal mode does nothing (we're already in normal mode)
+            KeyCode::Esc => {}
 
             // Help
             KeyCode::Char('?') => self.mode = Mode::HelpModal,
 
-            // Enter input mode
-            KeyCode::Char('i') | KeyCode::Enter => {
+            // Enter: either load selected conversation (sidebar) or enter input mode
+            KeyCode::Enter => {
+                if self.focus == Focus::Sidebar && !self.conversations.is_empty() {
+                    self.load_selected_conversation().await;
+                } else {
+                    self.mode = Mode::Input;
+                    self.focus = Focus::Input;
+                }
+            }
+
+            // Enter input mode with 'i'
+            KeyCode::Char('i') => {
                 self.mode = Mode::Input;
                 self.focus = Focus::Input;
             }
@@ -375,6 +464,14 @@ impl App {
             // Agent/Model modals
             KeyCode::Char('a') => self.mode = Mode::AgentModal,
             KeyCode::Char('m') => self.mode = Mode::ModelModal,
+
+            // Focus conversations sidebar
+            KeyCode::Char('c') => {
+                self.focus = Focus::Sidebar;
+            }
+
+            // Open Kiwix book browser
+            KeyCode::Char('o') => self.mode = Mode::KiwixModal,
 
             // New conversation
             KeyCode::Char('n') => self.new_conversation(),
@@ -499,7 +596,9 @@ impl App {
                         }
                     }
                 }
-                self.mode = Mode::Normal;
+                // After agent selection, go directly into input mode
+                self.mode = Mode::Input;
+                self.focus = Focus::Input;
             }
             KeyCode::Char('j') | KeyCode::Down => {
                 if !self.agents.is_empty() {
@@ -556,6 +655,75 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Handle key in Kiwix Modal.
+    async fn handle_kiwix_modal_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
+            KeyCode::Enter => {
+                // Open selected book in a terminal browser
+                if !self.kiwix_books.is_empty() {
+                    let book_id = self.kiwix_books[self.selected_book_idx].id.clone();
+                    self.open_kiwix_book(&book_id).await;
+                } else {
+                    // No books, just open Kiwix main page
+                    self.open_kiwix_main().await;
+                }
+                self.mode = Mode::Normal;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                if !self.kiwix_books.is_empty() {
+                    self.selected_book_idx = (self.selected_book_idx + 1) % self.kiwix_books.len();
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if !self.kiwix_books.is_empty() {
+                    self.selected_book_idx = self
+                        .selected_book_idx
+                        .checked_sub(1)
+                        .unwrap_or(self.kiwix_books.len() - 1);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Open a Kiwix book in a terminal browser.
+    async fn open_kiwix_book(&mut self, book_id: &str) {
+        let url = format!("{}/{}", self.kiwix_url, book_id);
+        self.launch_terminal_browser(&url).await;
+    }
+
+    /// Open Kiwix main page in a terminal browser.
+    async fn open_kiwix_main(&mut self) {
+        self.launch_terminal_browser(&self.kiwix_url.clone()).await;
+    }
+
+    /// Launch a terminal browser with the given URL.
+    async fn launch_terminal_browser(&mut self, url: &str) {
+        // Try browsers in order of preference: w3m, lynx, links, elinks
+        let browsers = ["w3m", "lynx", "links", "elinks"];
+        
+        for browser in browsers {
+            if let Ok(status) = std::process::Command::new("which")
+                .arg(browser)
+                .output()
+            {
+                if status.status.success() {
+                    self.status_message = Some(format!("Opening {} in {}...", url, browser));
+                    
+                    // Spawn browser - it will take over the terminal
+                    let _ = std::process::Command::new(browser)
+                        .arg(url)
+                        .status();
+                    
+                    return;
+                }
+            }
+        }
+        
+        self.status_message = Some("No terminal browser found. Install w3m, lynx, links, or elinks.".to_string());
     }
 
     /// Cycle focus forward.
@@ -687,7 +855,10 @@ impl App {
                 }
             }
             Focus::Chat => {
-                // Scroll would go to end of messages if we tracked total lines
+                // Scroll to the end - use a large number since chat_total_lines
+                // is updated during rendering. Using a large value ensures
+                // we always scroll to the actual bottom.
+                self.chat_scroll = self.chat_total_lines.saturating_sub(1).max(10000);
             }
             Focus::Input => {}
         }
@@ -1001,4 +1172,86 @@ mod tests {
         assert_eq!(app.mode, Mode::Input);
         assert_eq!(app.focus, Focus::Input);
     }
+}
+
+// ============================================================
+// Helper Functions for Kiwix Book Parsing
+// ============================================================
+
+/// Parse Kiwix OPDS catalog XML to extract book entries.
+fn parse_kiwix_catalog(xml: &str) -> Vec<KiwixBook> {
+    let mut books = Vec::new();
+    
+    // Simple XML parsing - look for <entry> elements
+    // Format: <entry><title>...</title><link href="..." /></entry>
+    for entry in xml.split("<entry") {
+        if let Some(title_start) = entry.find("<title>") {
+            if let Some(title_end) = entry.find("</title>") {
+                let title = &entry[title_start + 7..title_end];
+                
+                // Look for the content link
+                if let Some(href_start) = entry.find("href=\"/") {
+                    if let Some(href_end) = entry[href_start + 6..].find('"') {
+                        let href = &entry[href_start + 6..href_start + 6 + href_end];
+                        // Extract the book ID from href (e.g., "/wikipedia_en_medicine_maxi_2025-09")
+                        let id = href.trim_start_matches('/').to_string();
+                        if !id.is_empty() && !id.contains("catalog") {
+                            books.push(KiwixBook {
+                                id,
+                                title: html_decode(title),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    books
+}
+
+/// Parse Kiwix content page HTML to extract book links.
+fn parse_kiwix_content_page(html: &str) -> Vec<KiwixBook> {
+    let mut books = Vec::new();
+    
+    // Look for links to content (books)
+    // Typical format: <a href="/wikipedia_en_medicine_maxi_2025-09">Wikipedia Medicine</a>
+    for line in html.lines() {
+        if line.contains("href=\"/") && !line.contains("catalog") && !line.contains("skin") {
+            if let Some(href_start) = line.find("href=\"/") {
+                let rest = &line[href_start + 7..];
+                if let Some(href_end) = rest.find('"') {
+                    let id = rest[..href_end].to_string();
+                    
+                    // Try to extract title from the link text
+                    let title = if let Some(text_start) = rest.find('>') {
+                        if let Some(text_end) = rest[text_start..].find('<') {
+                            rest[text_start + 1..text_start + text_end].trim().to_string()
+                        } else {
+                            id.clone()
+                        }
+                    } else {
+                        id.clone()
+                    };
+                    
+                    if !id.is_empty() && !id.starts_with("static") {
+                        books.push(KiwixBook { id, title });
+                    }
+                }
+            }
+        }
+    }
+    
+    // Remove duplicates
+    books.dedup_by(|a, b| a.id == b.id);
+    books
+}
+
+/// Simple HTML entity decoding.
+fn html_decode(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
 }

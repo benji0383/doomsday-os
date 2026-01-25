@@ -223,17 +223,24 @@ data: {"type":"done","conversation_id":"abc123","message_count":4}
 
 | Key | Action |
 |-----|--------|
-| `Tab` | Cycle through agents |
+| `Tab` | Cycle through focus areas |
+| `a` | Open agent selector modal |
 | `m` | Open model selector modal |
 | `n` | New conversation |
-| `/` | Search conversations |
+| `c` | Focus conversations sidebar |
+| `o` | Open Kiwix book browser |
 | `j` / `k` | Scroll down/up |
 | `g` / `G` | Go to top/bottom |
-| `Enter` | Send message |
+| `{` / `}` | Page up/down |
+| `Ctrl+u` / `Ctrl+d` | Half page up/down |
+| `i` | Enter input mode |
+| `Enter` | Send message (input) / Load conversation (sidebar) |
 | `Shift+Enter` | New line in input |
-| `Esc` | Close modal / cancel |
+| `Esc` | Return to normal mode (does not quit) |
 | `?` | Show help |
 | `q` | Quit |
+
+**Note**: On first startup, the agent selection modal is shown automatically. After selecting an agent, the TUI enters input mode directly.
 
 ### 4.4 Commands
 
@@ -243,8 +250,9 @@ Type `:` to enter command mode:
 |---------|--------|
 | `:model <id>` | Switch to specified model |
 | `:models` | List available models |
-| `:kiwix [query]` | Open Kiwix in browser |
-| `:gui` | Open web UI in browser |
+| `:agents` | List available agents |
+| `:refresh` / `:r` | Refresh data from API |
+| `:help` | Show help modal |
 | `:q` / `:quit` | Quit |
 
 ---

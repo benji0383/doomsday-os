@@ -2,7 +2,7 @@
 
 > **Version:** 0.1.0  
 > **Created:** January 25, 2026  
-> **Status:** Phase 3 Complete, Phase 5 In Progress  
+> **Status:** Phase 5 In Progress - Ergonomics Improved  
 
 ---
 
@@ -18,9 +18,9 @@ tui/
 │   ├── lib.rs              # ✅ Library exports
 │   ├── main.rs             # ✅ Binary entry point (working)
 │   ├── api.rs              # ✅ HTTP API client (complete)
-│   ├── app.rs              # ✅ Application state (async chat + vim nav)
+│   ├── app.rs              # ✅ Application state (async chat + vim nav + kiwix)
 │   ├── events.rs           # ✅ Event handling (with chat events)
-│   ├── ui.rs               # ✅ UI rendering (tool call display)
+│   ├── ui.rs               # ✅ UI rendering (tool call display + kiwix modal)
 │   └── widgets.rs          # ✅ Custom widgets (basic impl)
 └── tests/
     └── api_integration.rs  # ✅ API integration tests (11 tests passing)
@@ -39,7 +39,7 @@ tui/
 | 📝 **Input Handling** | Keyboard events, commands | ✅ DONE |
 | 💬 **Chat Widget** | Message display, streaming | ✅ DONE (basic) |
 | 📋 **Sidebar** | Conversation list | ✅ DONE |
-| 🔧 **Modals** | Agent/Model selection | ✅ DONE |
+| 🔧 **Modals** | Agent/Model/Kiwix selection | ✅ DONE |
 | 📄 **Markdown** | Render markdown in responses | P2 |
 | 📚 **Documentation** | README, usage guide | P3 |
 
@@ -291,6 +291,12 @@ tui/
 - [x] **HELP-001**: Implement HelpModal ✅ *2026-01-25*
 - [x] **HELP-002**: Show all keybindings organized by section ✅ *2026-01-25*
 
+### 📖 Kiwix Browser Modal
+
+- [x] **KIWIX-001**: Implement KiwixModal ✅ *2026-01-25*
+- [x] **KIWIX-002**: Fetch available books from Kiwix server ✅ *2026-01-25*
+- [x] **KIWIX-003**: Open selected book in terminal browser (w3m/lynx) ✅ *2026-01-25*
+
 ---
 
 ## Phase 5: Polish (Week 5-6)
@@ -300,8 +306,14 @@ tui/
 - [ ] **UX-001**: Add loading spinners/indicators
 - [x] **UX-002**: Add error messages in status bar ✅ *2026-01-25*
 - [x] **UX-003**: Add success confirmations ✅ *2026-01-25*
-- [ ] **UX-004**: Improve focus transitions
+- [x] **UX-004**: Improve focus transitions ✅ *2026-01-25*
+  - Esc returns to normal mode (doesn't quit)
+  - 'c' focuses conversations sidebar
+  - Enter on sidebar loads selected conversation
+  - Agent selection enters input mode directly
 - [ ] **UX-005**: Add conversation title auto-generation
+- [x] **UX-006**: Show agent modal on first startup ✅ *2026-01-25*
+- [x] **UX-007**: Fix G keybind to scroll to bottom ✅ *2026-01-25*
 
 ### 🧪 Testing
 

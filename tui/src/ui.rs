@@ -83,6 +83,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         Mode::HelpModal => render_help_modal(frame, app),
         Mode::AgentModal => render_agent_modal(frame, app),
         Mode::ModelModal => render_model_modal(frame, app),
+        Mode::KiwixModal => render_kiwix_modal(frame, app),
         _ => {}
     }
 }
@@ -377,10 +378,11 @@ fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
         Mode::AgentModal => "AGENT",
         Mode::ModelModal => "MODEL",
         Mode::HelpModal => "HELP",
+        Mode::KiwixModal => "KIWIX",
     };
 
     let help_text = match app.mode {
-        Mode::Normal => "[i] Input  [a] Agent  [m] Model  [?] Help  [q] Quit",
+        Mode::Normal => "[i] Input  [a] Agent  [m] Model  [c] Conv  [o] Kiwix  [?] Help  [q] Quit",
         Mode::Input => "[Enter] Send  [Esc] Cancel",
         Mode::Command => "[Enter] Execute  [Esc] Cancel",
         _ => "[Esc] Close  [j/k] Navigate  [Enter] Select",
@@ -447,12 +449,14 @@ fn render_help_modal(frame: &mut Frame, _app: &App) {
         Line::from("  g/G       Go to top/bottom"),
         Line::from("  {/}       Page up/down"),
         Line::from("  Ctrl+u/d  Half page up/down"),
+        Line::from("  c         Focus conversations"),
         Line::from(""),
         Line::from(Span::styled("Actions", Style::default().fg(colors::PRIMARY))),
         Line::from("  i/Enter   Enter input mode"),
         Line::from("  n         New conversation"),
         Line::from("  a         Select agent"),
         Line::from("  m         Select model"),
+        Line::from("  o         Open Kiwix browser"),
         Line::from("  :         Enter command mode"),
         Line::from(""),
         Line::from(Span::styled("Commands", Style::default().fg(colors::PRIMARY))),
@@ -460,6 +464,7 @@ fn render_help_modal(frame: &mut Frame, _app: &App) {
         Line::from("  :help     Show this help"),
         Line::from("  :model X  Switch to model X"),
         Line::from(""),
+        Line::from(Span::styled("Note: Esc returns to normal mode (does not quit)", Style::default().fg(colors::DIM))),
         Line::from(Span::styled("Press Esc or ? to close", Style::default().fg(colors::DIM))),
     ];
 
@@ -563,6 +568,80 @@ fn render_model_modal(frame: &mut Frame, app: &App) {
     );
 
     frame.render_widget(list, area);
+}
+
+fn render_kiwix_modal(frame: &mut Frame, app: &App) {
+    let area = centered_rect(60, 50, frame.area());
+
+    // Clear the area behind the modal
+    frame.render_widget(Clear, area);
+
+    if app.kiwix_books.is_empty() {
+        // No books found - show message
+        let message = vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                "No Kiwix books detected.",
+                Style::default().fg(colors::DIM),
+            )),
+            Line::from(""),
+            Line::from("Press Enter to open Kiwix main page in browser."),
+            Line::from(""),
+            Line::from(Span::styled(
+                "Requires: w3m, lynx, links, or elinks",
+                Style::default().fg(colors::DIM),
+            )),
+        ];
+
+        let para = Paragraph::new(message).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(colors::ACCENT))
+                .title(" Kiwix Browser "),
+        );
+
+        frame.render_widget(para, area);
+    } else {
+        // Show book list
+        let items: Vec<ListItem> = app
+            .kiwix_books
+            .iter()
+            .enumerate()
+            .map(|(i, book)| {
+                let is_selected = i == app.selected_book_idx;
+                
+                let style = if is_selected {
+                    Style::default()
+                        .fg(colors::HIGHLIGHT)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+
+                let prefix = if is_selected { "> " } else { "  " };
+
+                ListItem::new(vec![
+                    Line::from(Span::styled(
+                        format!("{}{}", prefix, book.title),
+                        style,
+                    )),
+                    Line::from(Span::styled(
+                        format!("    {}", book.id),
+                        Style::default().fg(colors::DIM),
+                    )),
+                ])
+            })
+            .collect();
+
+        let list = List::new(items).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(colors::ACCENT))
+                .title(" Select Book to Open (Enter to browse) "),
+        );
+
+        frame.render_widget(list, area);
+    }
 }
 
 #[cfg(test)]
