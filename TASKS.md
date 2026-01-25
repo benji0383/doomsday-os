@@ -770,8 +770,6 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
   - ToolCallDisplay component for message history
   - StreamingToolCalls component for live tool usage
 - [ ] Citation display with Kiwix links
-- [ ] Static build configuration
-- [ ] Runtime integration (serve static files)
 
 ---
 
