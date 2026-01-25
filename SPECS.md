@@ -651,7 +651,36 @@ GET /api/health
   Returns: Service health status including active model
 ```
 
-### 7.3 Boot Sequence
+### 7.3 Streaming Event Architecture
+
+The `/api/chat` endpoint returns a Server-Sent Event (SSE) stream that provides
+real-time visibility into the agent's reasoning and tool usage. Events are
+streamed as JSON objects with a `type` field:
+
+```
+Event Types:
+  - tool_call:   Agent is calling a tool (before execution)
+  - tool_result: Tool execution completed (after execution)
+  - message:     A chunk of the agent's response text
+  - done:        Response is complete
+  - error:       An error occurred
+
+Example Stream:
+  data: {"type": "tool_call", "name": "kiwix_search", "arguments": {"query": "aspirin dosage"}}
+  data: {"type": "tool_result", "name": "kiwix_search", "success": true, "result": "Found 5 articles"}
+  data: {"type": "tool_call", "name": "kiwix_read_article_section", "arguments": {...}}
+  data: {"type": "tool_result", "name": "kiwix_read_article_section", "success": true, "result": "..."}
+  data: {"type": "message", "content": "The maximum daily dose of aspirin..."}
+  data: {"type": "done", "conversation_id": "abc123", "message_count": 2}
+```
+
+This architecture enables:
+- Real-time display of tool usage in both TUI and Web UI
+- Progress indicators during tool execution
+- Debugging of agent reasoning
+- Cancellation of long-running operations
+
+### 7.4 Boot Sequence
 
 ```
 ┌─────────────────────────────────────────────────────────────┐

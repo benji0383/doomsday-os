@@ -31,6 +31,12 @@ from doomsday.agents import (
     SimpleAgent,
     create_simple_agent,
     get_builtin_agents_path,
+    # Event types
+    ToolCallEvent,
+    ToolResultEvent,
+    MessageChunkEvent,
+    DoneEvent,
+    ErrorEvent,
 )
 from doomsday.runtime.kiwix_client import KiwixClient
 from doomsday.runtime.ollama_client import OllamaClient
@@ -512,7 +518,8 @@ async def _stream_chat_response(
 
     Event types:
     - message: Text chunk from the agent
-    - tool_call: Agent is calling a tool
+    - tool_call: Agent is calling a tool (with name and arguments)
+    - tool_result: Tool execution completed (with result)
     - done: Response complete
     - error: An error occurred
     """
@@ -521,29 +528,63 @@ async def _stream_chat_response(
         user_msg = Message(role="user", content=message)
         conversation.add_message(user_msg)
 
-        # Stream response from agent
+        # Stream events from agent
         full_response = ""
-        async for chunk in agent.process(message, conversation):
-            full_response += chunk
-            event_data = {"type": "message", "content": chunk}
-            yield f"event: message\ndata: {json.dumps(event_data)}\n\n"
-
-        # Add assistant response to conversation
-        assistant_msg = Message(role="assistant", content=full_response)
-        conversation.add_message(assistant_msg)
-
-        # Send completion event
-        done_data = {
-            "type": "done",
-            "conversation_id": conversation.id,
-            "message_count": len(conversation.messages),
-        }
-        yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+        async for event in agent.process_events(message, conversation):
+            if isinstance(event, ToolCallEvent):
+                # Yield tool call event
+                event_data = {
+                    "type": "tool_call",
+                    "name": event.tool_name,
+                    "arguments": event.arguments,
+                }
+                yield f"data: {json.dumps(event_data)}\n\n"
+                
+            elif isinstance(event, ToolResultEvent):
+                # Yield tool result event
+                event_data = {
+                    "type": "tool_result",
+                    "name": event.tool_name,
+                    "success": event.success,
+                    "result": event.result,
+                    "error": event.error,
+                }
+                yield f"data: {json.dumps(event_data)}\n\n"
+                
+            elif isinstance(event, MessageChunkEvent):
+                # Yield message chunk
+                full_response += event.content
+                event_data = {
+                    "type": "message",
+                    "content": event.content,
+                }
+                yield f"data: {json.dumps(event_data)}\n\n"
+                
+            elif isinstance(event, DoneEvent):
+                # Add assistant response to conversation
+                assistant_msg = Message(role="assistant", content=full_response)
+                conversation.add_message(assistant_msg)
+                
+                # Send completion event
+                done_data = {
+                    "type": "done",
+                    "conversation_id": conversation.id,
+                    "message_count": len(conversation.messages),
+                }
+                yield f"data: {json.dumps(done_data)}\n\n"
+                
+            elif isinstance(event, ErrorEvent):
+                error_data = {
+                    "type": "error",
+                    "message": event.message,
+                    "details": event.details,
+                }
+                yield f"data: {json.dumps(error_data)}\n\n"
 
     except Exception as e:
         logger.exception("Error in chat stream")
-        error_data = {"type": "error", "error": str(e)}
-        yield f"event: error\ndata: {json.dumps(error_data)}\n\n"
+        error_data = {"type": "error", "message": str(e)}
+        yield f"data: {json.dumps(error_data)}\n\n"
 
 
 @app.post("/api/chat")

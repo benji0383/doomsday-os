@@ -8,6 +8,7 @@
 		name: string;
 		arguments: Record<string, unknown>;
 		result?: string;
+		success?: boolean;
 		status: 'calling' | 'complete';
 	}
 
@@ -48,11 +49,15 @@
 	<div class="flex justify-start mb-2">
 		<div class="max-w-[80%] rounded-lg px-4 py-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800">
 			<div class="text-xs font-semibold mb-2 text-amber-700 dark:text-amber-300 flex items-center gap-2">
-				<svg class="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-					<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-				</svg>
-				<span>Using tools...</span>
+				{#if toolCalls.some(t => t.status === 'calling')}
+					<svg class="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+						<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+						<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+					</svg>
+					<span>Using tools...</span>
+				{:else}
+					<span>Tools used:</span>
+				{/if}
 			</div>
 			<div class="space-y-1.5">
 				{#each toolCalls as tool, index (index)}
@@ -60,7 +65,11 @@
 						<span>{getToolIcon(tool.name)}</span>
 						<span class="font-medium text-amber-800 dark:text-amber-200">{formatToolName(tool.name)}</span>
 						{#if tool.status === 'complete'}
-							<span class="text-green-600 dark:text-green-400">✓</span>
+							{#if tool.success !== false}
+								<span class="text-green-600 dark:text-green-400">✓</span>
+							{:else}
+								<span class="text-red-600 dark:text-red-400">✗</span>
+							{/if}
 						{:else}
 							<span class="text-amber-600 dark:text-amber-400 animate-pulse">...</span>
 						{/if}
@@ -68,6 +77,11 @@
 					{#if tool.arguments && Object.keys(tool.arguments).length > 0}
 						<div class="ml-6 text-xs text-amber-600 dark:text-amber-400 font-mono truncate">
 							{formatArgs(tool.arguments)}
+						</div>
+					{/if}
+					{#if tool.status === 'complete' && tool.result}
+						<div class="ml-6 text-xs text-amber-600 dark:text-amber-400 truncate max-w-sm" title={tool.result}>
+							→ {tool.result.slice(0, 80)}{tool.result.length > 80 ? '...' : ''}
 						</div>
 					{/if}
 				{/each}

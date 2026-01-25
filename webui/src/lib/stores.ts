@@ -208,7 +208,7 @@ export async function deleteConversation(conversationId: string): Promise<void> 
  */
 export async function* sendMessage(
 	message: string
-): AsyncGenerator<{ type: string; content?: string; toolName?: string; toolArgs?: Record<string, unknown>; toolResult?: string }, void, unknown> {
+): AsyncGenerator<{ type: string; content?: string; toolName?: string; toolArgs?: Record<string, unknown>; toolResult?: string; success?: boolean }, void, unknown> {
 	const agentId = get(selectedAgentId);
 	if (!agentId) {
 		throw new Error('No agent selected');
@@ -254,35 +254,31 @@ export async function* sendMessage(
 		let conversationId = '';
 
 		for await (const event of api.chatStream(request)) {
-			switch (event.event) {
+			switch (event.type) {
 				case 'message':
-					assistantContent += (event.data.content as string) || '';
-					yield { type: 'message', content: event.data.content as string };
-					if (event.data.conversation_id) {
-						conversationId = event.data.conversation_id as string;
-					}
+					assistantContent += event.content || '';
+					yield { type: 'message', content: event.content };
 					break;
 				case 'tool_call':
 					yield {
 						type: 'tool_call',
-						toolName: event.data.name as string,
-						toolArgs: event.data.arguments as Record<string, unknown>
+						toolName: event.name,
+						toolArgs: event.arguments
 					};
 					break;
 				case 'tool_result':
 					yield {
 						type: 'tool_result',
-						toolName: event.data.name as string,
-						toolResult: event.data.result as string
+						toolName: event.name,
+						toolResult: event.result,
+						success: event.success
 					};
 					break;
 				case 'done':
-					if (event.data.conversation_id) {
-						conversationId = event.data.conversation_id as string;
-					}
+					conversationId = event.conversation_id || '';
 					break;
 				case 'error':
-					throw new Error((event.data.message as string) || 'Unknown error');
+					throw new Error(event.message || 'Unknown error');
 			}
 		}
 

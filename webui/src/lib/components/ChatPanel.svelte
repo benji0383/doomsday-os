@@ -15,6 +15,7 @@
 		name: string;
 		arguments: Record<string, unknown>;
 		result?: string;
+		success?: boolean;
 		status: 'calling' | 'complete';
 	}
 
@@ -56,10 +57,15 @@
 						}
 					];
 				} else if (chunk.type === 'tool_result' && chunk.toolName) {
-					// Mark tool call as complete
+					// Mark tool call as complete with result and success status
 					activeToolCalls = activeToolCalls.map((tc) =>
 						tc.name === chunk.toolName && tc.status === 'calling'
-							? { ...tc, status: 'complete' as const, result: chunk.toolResult }
+							? { 
+								...tc, 
+								status: 'complete' as const, 
+								result: chunk.toolResult,
+								success: chunk.success 
+							}
 							: tc
 					);
 				}

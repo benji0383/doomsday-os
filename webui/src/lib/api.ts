@@ -149,6 +149,13 @@ export class ApiClient {
 	/**
 	 * Send a chat message and receive streaming response.
 	 * Uses Server-Sent Events for streaming.
+	 * 
+	 * Yields events:
+	 * - message: A chunk of the assistant's response
+	 * - tool_call: Agent is calling a tool (before execution)
+	 * - tool_result: Tool execution completed (after execution)
+	 * - done: Response is complete
+	 * - error: An error occurred
 	 */
 	async *chatStream(request: ChatRequest): AsyncGenerator<ChatEvent, void, unknown> {
 		const url = `${this.baseUrl}/api/chat`;
@@ -213,7 +220,7 @@ export class ApiClient {
 	async chat(request: ChatRequest): Promise<{
 		content: string;
 		conversationId: string;
-		toolCalls: Array<{ name: string; arguments: Record<string, unknown>; result?: string }>;
+		toolCalls: Array<{ name: string; arguments: Record<string, unknown>; result?: string; success?: boolean }>;
 	}> {
 		let content = '';
 		let conversationId = '';
@@ -221,37 +228,34 @@ export class ApiClient {
 			name: string;
 			arguments: Record<string, unknown>;
 			result?: string;
+			success?: boolean;
 		}> = [];
 
 		for await (const event of this.chatStream(request)) {
-			switch (event.event) {
+			switch (event.type) {
 				case 'message':
-					content += (event.data.content as string) || '';
-					if (event.data.conversation_id) {
-						conversationId = event.data.conversation_id as string;
-					}
+					content += event.content || '';
 					break;
 				case 'tool_call':
 					toolCalls.push({
-						name: event.data.name as string,
-						arguments: event.data.arguments as Record<string, unknown>
+						name: event.name,
+						arguments: event.arguments
 					});
 					break;
 				case 'tool_result':
 					{
 						const lastTool = toolCalls[toolCalls.length - 1];
-						if (lastTool) {
-							lastTool.result = event.data.result as string;
+						if (lastTool && lastTool.name === event.name) {
+							lastTool.result = event.result;
+							lastTool.success = event.success;
 						}
 					}
 					break;
 				case 'done':
-					if (event.data.conversation_id) {
-						conversationId = event.data.conversation_id as string;
-					}
+					conversationId = event.conversation_id || '';
 					break;
 				case 'error':
-					throw new Error((event.data.message as string) || 'Unknown error');
+					throw new Error(event.message || 'Unknown error');
 			}
 		}
 

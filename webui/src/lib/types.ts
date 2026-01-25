@@ -70,10 +70,22 @@ export interface ChatRequest {
 	model_id?: string | null;
 }
 
-export interface ChatEvent {
-	event: 'message' | 'tool_call' | 'tool_result' | 'done' | 'error';
-	data: Record<string, unknown>;
-}
+/**
+ * Server-Sent Event from the chat stream.
+ * 
+ * Event types:
+ * - message: A chunk of the assistant's response
+ * - tool_call: Agent is calling a tool (before execution)
+ * - tool_result: Tool execution completed (after execution)
+ * - done: Response is complete
+ * - error: An error occurred
+ */
+export type ChatEvent =
+	| { type: 'message'; content: string }
+	| { type: 'tool_call'; name: string; arguments: Record<string, unknown> }
+	| { type: 'tool_result'; name: string; success: boolean; result: string; error: string | null }
+	| { type: 'done'; conversation_id: string; message_count: number }
+	| { type: 'error'; message: string; details?: string };
 
 export interface Message {
 	id: string;

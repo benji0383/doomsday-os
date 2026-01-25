@@ -720,10 +720,37 @@ doomsday-os/
 - [x] **WEB-006**: Implement message list with markdown ✅ *2026-01-25*
 - [x] **WEB-007**: Implement SSE client for streaming ✅ *2026-01-25*
 - [x] **WEB-008**: Add tool call visibility (collapsible) ✅ *2026-01-25*
+  - ToolCallDisplay component for message history
+  - StreamingToolCalls component for live tool usage
+  - Shows tool name, arguments, result, and success/failure status
 - [ ] **WEB-009**: Implement citation display with Kiwix links
 - [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
 - [ ] **WEB-011**: Build static assets
 - [ ] **WEB-012**: Integrate into agent-runtime (serve static files)
+
+### 🔄 Streaming Architecture (NEW) ✅ *2026-01-25*
+
+- [x] **STREAM-001**: Create AgentEvent types ✅ *2026-01-25*
+  - ThinkingEvent, ToolCallEvent, ToolResultEvent
+  - MessageChunkEvent, DoneEvent, ErrorEvent
+  - Located in `src/doomsday/agents/events.py`
+  
+- [x] **STREAM-002**: Refactor SimpleAgent.process_events() ✅ *2026-01-25*
+  - Yields events during agentic loop
+  - Tool call events streamed BEFORE execution
+  - Tool result events streamed AFTER execution
+  - Message content streamed when complete
+  
+- [x] **STREAM-003**: Update API _stream_chat_response() ✅ *2026-01-25*
+  - Converts AgentEvent objects to SSE JSON events
+  - Proper event type mapping
+  - Error handling with ErrorEvent
+  
+- [x] **STREAM-004**: Update Web UI event handling ✅ *2026-01-25*
+  - Updated ChatEvent type discriminated union
+  - Updated api.chatStream() to parse new format
+  - Updated stores.sendMessage() for new events
+  - StreamingToolCalls shows result and success status
 
 ---
 

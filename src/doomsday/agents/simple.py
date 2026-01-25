@@ -4,6 +4,9 @@ Simple agent implementation for YAML-defined agents.
 SimpleAgent uses an agentic loop with tool calling to answer questions.
 It's suitable for most use cases where agents are defined declaratively
 in YAML without needing custom Python logic.
+
+The agent yields AgentEvent objects during processing, enabling real-time
+visibility into tool calls and streaming of responses.
 """
 
 import json
@@ -15,6 +18,16 @@ from doomsday.agents.base import (
     Citation,
     Conversation,
     Message,
+)
+from doomsday.agents.events import (
+    AgentEvent,
+    AgentEventType,
+    ThinkingEvent,
+    ToolCallEvent,
+    ToolResultEvent,
+    MessageChunkEvent,
+    DoneEvent,
+    ErrorEvent,
 )
 from doomsday.runtime.ollama_client import OllamaClient, ToolCall
 from doomsday.runtime.kiwix_client import KiwixClient
@@ -157,20 +170,27 @@ class SimpleAgent(BaseAgent):
                 error=f"Tool execution failed: {str(e)}",
             )
     
-    async def process(
+    async def process_events(
         self,
         question: str,
         conversation: Conversation,
-    ) -> AsyncIterator[str]:
+    ) -> AsyncIterator[AgentEventType]:
         """
-        Process a user question using the agentic loop.
+        Process a user question, yielding events during the agentic loop.
+        
+        This method yields events for:
+        - Tool calls (before execution)
+        - Tool results (after execution)
+        - Message chunks (during final answer streaming)
+        - Done (when processing is complete)
+        - Error (if something goes wrong)
         
         Args:
             question: User's question
             conversation: Current conversation context
             
         Yields:
-            Response text chunks
+            AgentEvent objects representing processing state
         """
         # Build messages for LLM
         messages = [
@@ -186,6 +206,7 @@ class SimpleAgent(BaseAgent):
         # Agentic loop
         tools_used: list[str] = []
         iteration = 0
+        full_response = ""
         
         while iteration < self.config.max_tool_iterations:
             iteration += 1
@@ -197,7 +218,7 @@ class SimpleAgent(BaseAgent):
                     temperature=self.config.temperature,
                 )
             except Exception as e:
-                yield f"Error communicating with LLM: {str(e)}"
+                yield ErrorEvent(message=f"Error communicating with LLM: {str(e)}")
                 return
             
             # Check for tool call
@@ -205,8 +226,22 @@ class SimpleAgent(BaseAgent):
                 tool_call = response.tool_call
                 tools_used.append(tool_call.tool_name)
                 
+                # Yield tool call event BEFORE execution
+                yield ToolCallEvent(
+                    tool_name=tool_call.tool_name,
+                    arguments=tool_call.parameters,
+                )
+                
                 # Execute tool
                 result = await self._execute_tool(tool_call)
+                
+                # Yield tool result event AFTER execution
+                yield ToolResultEvent(
+                    tool_name=tool_call.tool_name,
+                    success=result.success,
+                    result=result.summary or str(result.data)[:500] if result.data else "",
+                    error=result.error,
+                )
                 
                 # Add tool interaction to messages
                 messages.append({
@@ -220,24 +255,53 @@ class SimpleAgent(BaseAgent):
                 
                 continue
             
-            # Final answer
+            # Final answer - stream it
             answer = self.ollama.extract_final_answer(response.content)
+            full_response = answer
             
-            # Add to conversation
-            conversation.add_message(Message(
-                role="user",
-                content=question,
-            ))
-            conversation.add_message(Message(
-                role="assistant",
-                content=answer,
-            ))
+            # Stream the answer in chunks for real-time display
+            # We yield the whole answer as one chunk for now (the LLM already gave us the full response)
+            # For true token-level streaming during final answer, we'd need to change the agentic loop
+            yield MessageChunkEvent(content=answer)
             
-            yield answer
+            # Yield done event
+            yield DoneEvent(
+                conversation_id=conversation.id,
+                full_response=full_response,
+            )
             return
         
         # Hit max iterations without final answer
-        yield "I was unable to fully process your question. Please try rephrasing it."
+        error_msg = "I was unable to fully process your question. Please try rephrasing it."
+        yield MessageChunkEvent(content=error_msg)
+        yield DoneEvent(
+            conversation_id=conversation.id,
+            full_response=error_msg,
+        )
+    
+    async def process(
+        self,
+        question: str,
+        conversation: Conversation,
+    ) -> AsyncIterator[str]:
+        """
+        Process a user question using the agentic loop.
+        
+        This is a simplified interface that only yields text chunks.
+        For full visibility into tool calls, use process_events() instead.
+        
+        Args:
+            question: User's question
+            conversation: Current conversation context
+            
+        Yields:
+            Response text chunks
+        """
+        async for event in self.process_events(question, conversation):
+            if isinstance(event, MessageChunkEvent):
+                yield event.content
+            elif isinstance(event, ErrorEvent):
+                yield event.message
     
     async def process_stream(
         self,
@@ -247,7 +311,7 @@ class SimpleAgent(BaseAgent):
         """
         Process a question with streaming response.
         
-        For tool-using agents, streaming happens after the gather phase.
+        This is an alias for process() for backwards compatibility.
         
         Args:
             question: User's question
@@ -256,8 +320,6 @@ class SimpleAgent(BaseAgent):
         Yields:
             Response text chunks
         """
-        # For now, delegate to non-streaming version
-        # A more sophisticated implementation could stream the final answer
         async for chunk in self.process(question, conversation):
             yield chunk
 

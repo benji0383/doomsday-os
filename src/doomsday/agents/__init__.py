@@ -13,6 +13,16 @@ from doomsday.agents.base import (
     Message,
     Citation,
 )
+from doomsday.agents.events import (
+    AgentEvent,
+    AgentEventType,
+    ThinkingEvent,
+    ToolCallEvent,
+    ToolResultEvent,
+    MessageChunkEvent,
+    DoneEvent,
+    ErrorEvent,
+)
 from doomsday.agents.registry import AgentRegistry
 from doomsday.agents.simple import SimpleAgent, create_simple_agent
 from doomsday.agents.builtin import get_builtin_agents_path
@@ -25,6 +35,15 @@ __all__ = [
     "Conversation",
     "Message",
     "Citation",
+    # Events
+    "AgentEvent",
+    "AgentEventType",
+    "ThinkingEvent",
+    "ToolCallEvent",
+    "ToolResultEvent",
+    "MessageChunkEvent",
+    "DoneEvent",
+    "ErrorEvent",
     # Registry
     "AgentRegistry",
     # Simple agent
