@@ -366,6 +366,11 @@ impl App {
             KeyCode::Char('k') | KeyCode::Up => self.scroll_up(),
             KeyCode::Char('g') => self.scroll_to_top(),
             KeyCode::Char('G') => self.scroll_to_bottom(),
+            // Vim-style paragraph/page navigation
+            KeyCode::Char('{') => self.scroll_page_up(),
+            KeyCode::Char('}') => self.scroll_page_down(),
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => self.scroll_half_page_up(),
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => self.scroll_half_page_down(),
 
             // Agent/Model modals
             KeyCode::Char('a') => self.mode = Mode::AgentModal,
@@ -608,6 +613,66 @@ impl App {
             Focus::Sidebar => self.selected_conversation_idx = 0,
             Focus::Chat => {
                 self.chat_scroll = 0;
+            }
+            Focus::Input => {}
+        }
+    }
+
+    /// Scroll up by a page (10 items/lines).
+    fn scroll_page_up(&mut self) {
+        match self.focus {
+            Focus::Sidebar => {
+                self.selected_conversation_idx =
+                    self.selected_conversation_idx.saturating_sub(10);
+            }
+            Focus::Chat => {
+                self.chat_scroll = self.chat_scroll.saturating_sub(10);
+            }
+            Focus::Input => {}
+        }
+    }
+
+    /// Scroll down by a page (10 items/lines).
+    fn scroll_page_down(&mut self) {
+        match self.focus {
+            Focus::Sidebar => {
+                if !self.conversations.is_empty() {
+                    self.selected_conversation_idx = (self.selected_conversation_idx + 10)
+                        .min(self.conversations.len() - 1);
+                }
+            }
+            Focus::Chat => {
+                self.chat_scroll = self.chat_scroll.saturating_add(10);
+            }
+            Focus::Input => {}
+        }
+    }
+
+    /// Scroll up by half a page (5 items/lines).
+    fn scroll_half_page_up(&mut self) {
+        match self.focus {
+            Focus::Sidebar => {
+                self.selected_conversation_idx =
+                    self.selected_conversation_idx.saturating_sub(5);
+            }
+            Focus::Chat => {
+                self.chat_scroll = self.chat_scroll.saturating_sub(5);
+            }
+            Focus::Input => {}
+        }
+    }
+
+    /// Scroll down by half a page (5 items/lines).
+    fn scroll_half_page_down(&mut self) {
+        match self.focus {
+            Focus::Sidebar => {
+                if !self.conversations.is_empty() {
+                    self.selected_conversation_idx = (self.selected_conversation_idx + 5)
+                        .min(self.conversations.len() - 1);
+                }
+            }
+            Focus::Chat => {
+                self.chat_scroll = self.chat_scroll.saturating_add(5);
             }
             Focus::Input => {}
         }

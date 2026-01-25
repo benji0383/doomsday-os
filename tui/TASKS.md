@@ -18,7 +18,7 @@ tui/
 │   ├── lib.rs              # ✅ Library exports
 │   ├── main.rs             # ✅ Binary entry point (working)
 │   ├── api.rs              # ✅ HTTP API client (complete)
-│   ├── app.rs              # ✅ Application state (async chat + auto-scroll)
+│   ├── app.rs              # ✅ Application state (async chat + vim nav)
 │   ├── events.rs           # ✅ Event handling (with chat events)
 │   ├── ui.rs               # ✅ UI rendering (tool call display)
 │   └── widgets.rs          # ✅ Custom widgets (basic impl)
@@ -152,7 +152,7 @@ tui/
 
 - [x] **EVT-002**: Implement crossterm event reader (async) ✅ *2026-01-25*
 - [x] **EVT-003**: Implement key mapping ✅ *2026-01-25*
-  - Normal mode: j/k/g/G/Tab/m/n/q/?
+  - Normal mode: j/k/g/G/{/}/Ctrl+u/d/Tab/m/n/q/?
   - Input mode: Enter/Shift+Enter/Esc
   - Command mode: :command parsing
 
@@ -212,7 +212,7 @@ tui/
   - Assistant messages (markdown rendered)
   - Tool calls (collapsible or dimmed)
 
-- [x] **CHAT-003**: Implement scrolling (j/k/g/G) ✅ *2026-01-25*
+- [x] **CHAT-003**: Implement scrolling (j/k/g/G/{/}/Ctrl+u/d) ✅ *2026-01-25*
 - [ ] **CHAT-004**: Implement auto-scroll on new messages (removed - caused issues)
 - [x] **CHAT-005**: Implement streaming response display ✅ *2026-01-25*
   - Show partial response as it arrives
@@ -306,10 +306,8 @@ tui/
 ### 🧪 Testing
 
 - [x] **TEST-020**: Add unit tests for state management ✅ *2026-01-25* (partial)
-  - test_auto_scroll_default
-  - test_needs_conversations_refresh_default
   - test_new_conversation_resets_state
-  - Now 22 unit tests passing
+  - Now 20 unit tests passing
 - [ ] **TEST-021**: Add unit tests for event handling
 - [ ] **TEST-022**: Add widget snapshot tests (if feasible)
 
@@ -328,7 +326,7 @@ tui/
 | **M0: API Client** | ✅ Done | Working API client with tests |
 | **M1: Basic TUI** | ✅ Done | Layout renders, basic navigation |
 | **M2: Navigation** | ✅ Done | Keyboard navigation, modals work |
-| **M3: Chat** | ✅ Done | Send/receive messages, streaming, auto-scroll, tool calls |
+| **M3: Chat** | ✅ Done | Send/receive messages, streaming, vim nav, tool calls |
 | **M4: Complete** | Week 5 | Polish, documentation |
 
 ---

@@ -445,6 +445,8 @@ fn render_help_modal(frame: &mut Frame, _app: &App) {
         Line::from("  Tab       Cycle focus"),
         Line::from("  j/k       Scroll down/up"),
         Line::from("  g/G       Go to top/bottom"),
+        Line::from("  {/}       Page up/down"),
+        Line::from("  Ctrl+u/d  Half page up/down"),
         Line::from(""),
         Line::from(Span::styled("Actions", Style::default().fg(colors::PRIMARY))),
         Line::from("  i/Enter   Enter input mode"),
