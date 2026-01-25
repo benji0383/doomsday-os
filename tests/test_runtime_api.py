@@ -127,7 +127,10 @@ class TestRuntimeState:
     def test_runtime_state_initialization(self):
         """RuntimeState initializes with empty state."""
         runtime = RuntimeState()
-        assert runtime.ollama is None
+        # Multi-model support: ollama_clients is a dict, not ollama attribute
+        assert runtime.ollama_clients == {}
+        assert runtime.active_model_id is None
+        assert runtime.available_models == []
         assert runtime.kiwix is None
         assert runtime.tool_registry is None
         assert runtime.agent_registry is None
@@ -144,7 +147,10 @@ class TestRuntimeState:
             kiwix_url="http://localhost:8080",
         )
 
-        assert runtime.ollama is not None
+        # Multi-model support: check active model and ollama clients
+        assert runtime.active_model_id == "qwen3:1.7b"
+        assert "qwen3:1.7b" in runtime.ollama_clients
+        assert runtime.get_active_ollama_client() is not None
         assert runtime.kiwix is not None
         assert runtime.tool_registry is not None
         assert runtime.agent_registry is not None

@@ -9,8 +9,9 @@ from unittest.mock import Mock, patch
 from doomsday.cli.init import (
     format_size,
     get_ram_tier,
+    get_model_compatibility_status,
     prompt_hardware,
-    prompt_model,
+    prompt_models,
     prompt_zim_files,
 )
 from doomsday.config.catalog import Catalog, ZimEntry, ModelEntry
@@ -63,11 +64,51 @@ class TestGetRamTier:
         assert get_ram_tier(32) == "Very High"
 
 
+class TestModelCompatibility:
+    """Tests for model compatibility status function."""
+
+    def test_model_fits_comfortably(self):
+        """Model requires much less RAM than available - green."""
+        model = ModelEntry(
+            id="small",
+            name="Small Model",
+            size_gb=1.0,
+            min_ram_gb=2,
+        )
+        status, style = get_model_compatibility_status(model, 8)
+        assert status == "✓"
+        assert style == "green"
+
+    def test_model_fits_tight(self):
+        """Model requires about the same RAM as available - yellow."""
+        model = ModelEntry(
+            id="medium",
+            name="Medium Model",
+            size_gb=2.5,
+            min_ram_gb=4,
+        )
+        status, style = get_model_compatibility_status(model, 4)
+        assert status == "~"
+        assert style == "yellow"
+
+    def test_model_wont_fit(self):
+        """Model requires more RAM than available - red."""
+        model = ModelEntry(
+            id="large",
+            name="Large Model",
+            size_gb=8.0,
+            min_ram_gb=16,
+        )
+        status, style = get_model_compatibility_status(model, 8)
+        assert status == "✗"
+        assert style == "red"
+
+
 class TestConfigSaveLoad:
     """Tests for config save/load roundtrip."""
 
     def test_save_and_load_config(self, tmp_path: Path):
-        """Test saving and loading a configuration."""
+        """Test saving and loading a configuration with multi-model support."""
         config = DoomsdayConfig(
             name="Test Build",
             hardware=HardwareConfig(
@@ -75,11 +116,21 @@ class TestConfigSaveLoad:
                 storage_gb=32,
                 has_gpu=False,
             ),
-            model=ModelConfig(
-                id="qwen3:4b",
-                name="Qwen 3 4B",
-                min_ram_gb=4,
-            ),
+            models=[
+                ModelConfig(
+                    id="qwen3:4b",
+                    name="Qwen 3 4B",
+                    min_ram_gb=4,
+                    size_gb=2.5,
+                ),
+                ModelConfig(
+                    id="qwen3:1.7b",
+                    name="Qwen 3 1.7B",
+                    min_ram_gb=2,
+                    size_gb=1.4,
+                ),
+            ],
+            active_model_id="qwen3:4b",
             zim_files=[
                 ZimConfig(
                     id="wikipedia_en_medicine_mini",
@@ -99,9 +150,40 @@ class TestConfigSaveLoad:
         assert loaded.name == "Test Build"
         assert loaded.hardware.ram_gb == 8
         assert loaded.hardware.storage_gb == 32
-        assert loaded.model.id == "qwen3:4b"
+        assert len(loaded.models) == 2
+        assert loaded.models[0].id == "qwen3:4b"
+        assert loaded.active_model_id == "qwen3:4b"
         assert len(loaded.zim_files) == 1
         assert loaded.zim_files[0].id == "wikipedia_en_medicine_mini"
+
+    def test_save_and_load_backwards_compat(self, tmp_path: Path):
+        """Test that old single-model configs are loaded correctly."""
+        # Create config file manually with old format
+        config_content = """
+version = "1.0.0"
+name = "Old Format Build"
+
+[hardware]
+ram_gb = 8
+storage_gb = 32
+has_gpu = false
+
+[model]
+id = "qwen3:4b"
+name = "Qwen 3 4B"
+min_ram_gb = 4
+size_gb = 2.5
+"""
+        config_path = tmp_path / "old_format.toml"
+        config_path.write_text(config_content)
+
+        # Load it - should migrate to multi-model format
+        loaded = load_config(config_path)
+
+        assert loaded.name == "Old Format Build"
+        assert len(loaded.models) == 1
+        assert loaded.models[0].id == "qwen3:4b"
+        assert loaded.active_model_id == "qwen3:4b"
 
     def test_save_config_with_multiple_zims(self, tmp_path: Path):
         """Test saving config with multiple ZIM files."""

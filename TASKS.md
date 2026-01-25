@@ -461,6 +461,70 @@ doomsday-os/
 
 ---
 
+## Phase 4.5: Multi-Model Support (Week 8.5)
+
+> **Goal:** Support multiple LLM models per image with runtime selection.
+
+### 🔧 Configuration Schema Updates
+
+- [x] **MULTI-001**: Update `DoomsdayConfig` to support multiple models ✅ *2026-01-25*
+  - Change from `model: ModelConfig` to `models: list[ModelConfig]`
+  - Add backwards-compatible loading for old `[model]` format
+  - Add `active_model_id` field for default selection
+  ```python
+  class DoomsdayConfig(BaseModel):
+      models: list[ModelConfig] = Field(default_factory=list)
+      active_model_id: str | None = None
+  ```
+- [x] **MULTI-002**: Update config loader for backwards compatibility ✅ *2026-01-25*
+
+### 🖥️ CLI Updates for Multi-Model
+
+- [x] **MULTI-010**: Update `doomsday init` for multi-model selection ✅ *2026-01-25*
+  - Show model compatibility table (will run / won't run)
+  - Allow selecting multiple models
+  - Show total storage required
+  - No longer force single model recommendation
+- [x] **MULTI-011**: Update `doomsday download` for multiple models ✅ *2026-01-25*
+  - Download all selected models via Ollama
+  - Show progress for each model
+- [x] **MULTI-012**: Add `doomsday catalog models` improvements ✅ *2026-01-25*
+  - Show compatibility status per model given target RAM
+  - Color-code: green (will run), yellow (tight), red (won't run)
+
+### 🌐 Runtime API Updates
+
+- [x] **MULTI-020**: Add `/api/models` endpoint ✅ *2026-01-25*
+  - List all available models
+  - Show current active model
+  - Include RAM requirements and compatibility
+- [x] **MULTI-021**: Add `/api/models/{id}` endpoint ✅ *2026-01-25*
+- [x] **MULTI-022**: Add `/api/models/{id}/select` endpoint ✅ *2026-01-25*
+  - Switch active model at runtime
+  - Validate model exists
+- [x] **MULTI-023**: Update `/api/chat` to support `model_id` parameter ✅ *2026-01-25*
+  - Optional model override per request
+  - Default to active model
+- [x] **MULTI-024**: Update `/api/health` to include model info ✅ *2026-01-25*
+- [x] **MULTI-025**: Update RuntimeState to manage multiple models ✅ *2026-01-25*
+  - Track available models
+  - Track currently active model
+  - Support model switching
+
+### 🖥️ TUI Updates
+
+- [x] **MULTI-030**: Add model selector to TUI ✅ *2026-01-25*
+  - Show current model in header
+  - `m` key binding to open model selector modal
+- [x] **MULTI-031**: Add `:model` command ✅ *2026-01-25*
+  - `:model qwen3:4b` - switch to model
+  - `:models` - list available models
+- [x] **MULTI-032**: Update status bar with model info ✅ *2026-01-25*
+- [x] **MULTI-033**: Add ModelSelectorModal widget ✅ *2026-01-25*
+- [x] **MULTI-034**: Update TUI client for model endpoints ✅ *2026-01-25*
+
+---
+
 ## Phase 5: TUI Client (Weeks 9-10)
 
 ### 🖥️ Textual TUI

@@ -340,6 +340,148 @@ class AgentSelectorModal(ModalScreen):
 
 
 # ============================================================
+# Model Selector Modal (Multi-Model Support)
+# ============================================================
+
+
+class ModelOption(Button):
+    """A selectable model option in the modal."""
+    
+    DEFAULT_CSS = """
+    ModelOption {
+        width: 100%;
+        height: auto;
+        min-height: 3;
+        padding: 1;
+        margin: 0 0 1 0;
+        background: #1f3460;
+        border: solid #334155;
+        text-align: left;
+    }
+    
+    ModelOption:hover {
+        background: #334155;
+        border: solid #60a5fa;
+    }
+    
+    ModelOption:focus {
+        background: #334155;
+        border: solid #60a5fa;
+    }
+    
+    ModelOption.-active {
+        border: solid #4ade80;
+        background: #1e4620;
+    }
+    """
+    
+    def __init__(self, model_id: str, name: str, active: bool = False, **kwargs):
+        super().__init__(**kwargs)
+        self.model_id = model_id
+        self.model_name = name
+        self.is_active = active
+        if active:
+            self.add_class("-active")
+    
+    def compose(self) -> ComposeResult:
+        status = "✓ " if self.is_active else "  "
+        yield Label(f"{status}🧠 {self.model_name}", classes="model-name")
+
+
+class ModelSelectorModal(ModalScreen):
+    """Modal dialog for selecting a model."""
+    
+    DEFAULT_CSS = """
+    ModelSelectorModal {
+        align: center middle;
+    }
+    
+    ModelSelectorModal #modal-container {
+        width: 60;
+        height: auto;
+        max-height: 80%;
+        background: #16213e;
+        border: round #60a5fa;
+        padding: 2;
+    }
+    
+    ModelSelectorModal .modal-title {
+        text-align: center;
+        color: #60a5fa;
+        text-style: bold;
+        margin-bottom: 2;
+    }
+    
+    ModelSelectorModal .modal-hint {
+        text-align: center;
+        color: #94a3b8;
+        margin-top: 1;
+    }
+    
+    ModelSelectorModal .model-name {
+        color: #f8fafc;
+        text-style: bold;
+    }
+    
+    ModelSelectorModal #cancel-btn {
+        margin-top: 1;
+        width: 100%;
+        background: #334155;
+        color: #f8fafc;
+    }
+    """
+    
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+    ]
+    
+    class ModelSelected(Message):
+        """Message sent when a model is selected."""
+        
+        def __init__(self, model_id: str, model_name: str):
+            self.model_id = model_id
+            self.model_name = model_name
+            super().__init__()
+    
+    def __init__(self, models: list[dict], **kwargs):
+        """
+        Initialize the model selector.
+        
+        Args:
+            models: List of model dicts with 'id', 'name', 'active' keys
+        """
+        super().__init__(**kwargs)
+        self.models = models
+    
+    def compose(self) -> ComposeResult:
+        with Vertical(id="modal-container"):
+            yield Static("Select Model", classes="modal-title")
+            
+            for model in self.models:
+                yield ModelOption(
+                    model_id=model["id"],
+                    name=model.get("name", model["id"]),
+                    active=model.get("active", False),
+                    id=f"model-opt-{model['id'].replace(':', '-')}",
+                )
+            
+            yield Button("Cancel", id="cancel-btn", variant="default")
+            yield Static("Press Esc to cancel", classes="modal-hint")
+    
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel-btn":
+            self.dismiss(None)
+        elif isinstance(event.button, ModelOption):
+            self.dismiss({
+                "model_id": event.button.model_id,
+                "model_name": event.button.model_name,
+            })
+    
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+# ============================================================
 # Message Widget
 # ============================================================
 

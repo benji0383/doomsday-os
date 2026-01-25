@@ -17,7 +17,7 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Button, Footer, Header, Label, ListView, Static
 
-from doomsday.tui.client import APIClient, AgentInfo, ChatEvent
+from doomsday.tui.client import APIClient, AgentInfo, ChatEvent, ModelInfo
 from doomsday.tui.theme import DOOMSDAY_CSS
 from doomsday.tui.widgets import (
     AgentSelectorModal,
@@ -28,6 +28,7 @@ from doomsday.tui.widgets import (
     EmptyState,
     MessageData,
     MessageList,
+    ModelSelectorModal,
     StatusBar,
     ThinkingIndicator,
     WelcomeScreen,
@@ -57,6 +58,7 @@ class DoomsdayApp(App):
     BINDINGS = [
         Binding("q", "quit", "Quit", show=True, priority=True),
         Binding("n", "new_conversation", "New Chat", show=True, priority=True),
+        Binding("m", "select_model", "Models", show=True),
         Binding("?", "show_help", "Help", show=True),
         Binding("escape", "enter_command_mode", "Command Mode", show=False),
         Binding("j", "scroll_down", "Scroll Down", show=False),
@@ -69,6 +71,8 @@ class DoomsdayApp(App):
     COMMANDS = {
         "kiwix": "Open Kiwix browser",
         "gui": "Open web UI in browser",
+        "model": "Switch model (e.g., :model qwen3:4b)",
+        "models": "List available models",
         "help": "Show available commands",
         "quit": "Exit the application",
     }
@@ -95,6 +99,11 @@ class DoomsdayApp(App):
         self._is_processing = False
         self._show_welcome = True
         self._in_command_mode = False
+        
+        # Multi-model support
+        self.models: list[ModelInfo] = []
+        self.current_model_id: str | None = None
+        self.current_model_name: str = ""
     
     def compose(self) -> ComposeResult:
         yield Header()
@@ -145,6 +154,7 @@ class DoomsdayApp(App):
         # Check health and load data
         await self._check_health()
         await self._load_agents()
+        await self._load_models()
         await self._load_conversations()
         
         # Start health check timer
@@ -172,6 +182,14 @@ class DoomsdayApp(App):
                 kiwix=health.services.get("kiwix", False),
                 api=health.status == "healthy",
             )
+            # Update current model from health response
+            if health.active_model:
+                self.current_model_id = health.active_model
+                # Find model name
+                for m in self.models:
+                    if m.id == health.active_model:
+                        self.current_model_name = m.name
+                        break
         except Exception as e:
             logger.error(f"Health check failed: {e}")
             status_bar = self.query_one("#status-bar", StatusBar)
@@ -187,6 +205,23 @@ class DoomsdayApp(App):
         except Exception as e:
             logger.error(f"Failed to load agents: {e}")
             self.notify(f"Failed to load agents: {e}", severity="error")
+    
+    async def _load_models(self) -> None:
+        """Load available models from API."""
+        if not self._api_client:
+            return
+        
+        try:
+            self.models = await self._api_client.list_models()
+            # Set current model from loaded models
+            for m in self.models:
+                if m.active:
+                    self.current_model_id = m.id
+                    self.current_model_name = m.name
+                    break
+        except Exception as e:
+            logger.error(f"Failed to load models: {e}")
+            # Not critical, just log
     
     async def _load_conversations(self) -> None:
         """Load conversation list from API."""
@@ -382,6 +417,10 @@ class DoomsdayApp(App):
             self._cmd_kiwix(args)
         elif cmd == "gui":
             self._cmd_gui(args)
+        elif cmd == "model":
+            await self._cmd_model(args)
+        elif cmd == "models":
+            await self._cmd_models()
         elif cmd == "help" or cmd == "?":
             self._cmd_help()
         elif cmd == "quit" or cmd == "q":
@@ -419,8 +458,58 @@ class DoomsdayApp(App):
         help_text = "Available commands:\n"
         for cmd, desc in self.COMMANDS.items():
             help_text += f"  :{cmd} - {desc}\n"
-        help_text += "\nExample: :kiwix aspirin"
+        help_text += "\nExamples:\n  :kiwix aspirin\n  :model qwen3:1.7b"
         self.notify(help_text, title="TUI Commands")
+    
+    async def _cmd_model(self, args: str) -> None:
+        """Switch to a different model."""
+        if not args:
+            # Show current model
+            if self.current_model_name:
+                self.notify(f"Current model: {self.current_model_name}\nUse :model <id> to switch", title="Model")
+            else:
+                self.notify("No model selected\nUse :models to list available", severity="warning")
+            return
+        
+        if not self._api_client:
+            self.notify("API client not connected", severity="error")
+            return
+        
+        # Try to switch to specified model
+        model_id = args.strip()
+        success = await self._api_client.select_model(model_id)
+        
+        if success:
+            self.current_model_id = model_id
+            # Update model name
+            for m in self.models:
+                if m.id == model_id:
+                    self.current_model_name = m.name
+                    break
+            else:
+                self.current_model_name = model_id
+            
+            self.notify(f"Switched to model: {self.current_model_name}", title="Model")
+            # Reload models to update active status
+            await self._load_models()
+        else:
+            self.notify(f"Failed to switch to model: {model_id}", severity="error")
+    
+    async def _cmd_models(self) -> None:
+        """List available models."""
+        if not self.models:
+            await self._load_models()
+        
+        if not self.models:
+            self.notify("No models available", severity="warning")
+            return
+        
+        model_list = "Available models:\n"
+        for m in self.models:
+            active = " ✓" if m.active else ""
+            model_list += f"  {m.id} - {m.name}{active}\n"
+        model_list += "\nUse :model <id> to switch"
+        self.notify(model_list, title="Models")
     
     def _open_browser(self, url: str) -> None:
         """Open URL in system browser."""
@@ -519,12 +608,57 @@ class DoomsdayApp(App):
         """Start a new conversation by showing agent selector."""
         self._show_agent_selector()
     
+    def action_select_model(self) -> None:
+        """Show model selector modal."""
+        self._show_model_selector()
+    
+    def _show_model_selector(self) -> None:
+        """Show the model selector modal."""
+        if not self.models:
+            self.notify("No models available. Run :models to refresh.", severity="warning")
+            return
+        
+        # Convert models to dict format for modal
+        models_data = [
+            {
+                "id": model.id,
+                "name": model.name,
+                "active": model.active,
+            }
+            for model in self.models
+        ]
+        
+        def handle_model_selection(result: dict | None) -> None:
+            if result:
+                asyncio.create_task(
+                    self._switch_model(result["model_id"], result["model_name"])
+                )
+        
+        self.push_screen(ModelSelectorModal(models_data), handle_model_selection)
+    
+    async def _switch_model(self, model_id: str, model_name: str) -> None:
+        """Switch to a different model."""
+        if not self._api_client:
+            self.notify("API client not connected", severity="error")
+            return
+        
+        success = await self._api_client.select_model(model_id)
+        if success:
+            self.current_model_id = model_id
+            self.current_model_name = model_name
+            self.notify(f"Switched to model: {model_name}", title="Model")
+            # Reload models to update active status
+            await self._load_models()
+        else:
+            self.notify(f"Failed to switch to model: {model_id}", severity="error")
+    
     def action_show_help(self) -> None:
         """Show help dialog."""
         self.notify(
             "Keybindings:\n"
             "  q - Quit\n"
             "  n - New chat (select agent)\n"
+            "  m - Select model\n"
             "  j/k - Scroll up/down\n"
             "  g/G - Scroll to top/bottom\n"
             "  Esc - Enter command mode\n"
@@ -533,6 +667,8 @@ class DoomsdayApp(App):
             "Commands (type in chat):\n"
             "  :kiwix [query] - Open Kiwix browser\n"
             "  :gui - Open web UI\n"
+            "  :model <id> - Switch model\n"
+            "  :models - List available models\n"
             "  :help - Show commands",
             title="Help",
         )

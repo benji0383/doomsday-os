@@ -30,16 +30,20 @@ class ModelConfig(BaseModel):
     """LLM model configuration."""
     
     id: str = Field(
-        default="qwen2.5:1.5b",
+        default="qwen3:1.7b",
         description="Ollama model identifier",
     )
     name: str = Field(
-        default="Qwen 2.5 1.5B",
+        default="Qwen 3 1.7B",
         description="Human-readable model name",
     )
     min_ram_gb: int = Field(
-        default=8,
+        default=2,
         description="Minimum RAM required for this model",
+    )
+    size_gb: float = Field(
+        default=1.4,
+        description="Model size in GB for storage calculation",
     )
 
 
@@ -77,6 +81,8 @@ class DoomsdayConfig(BaseModel):
     Root configuration for a Doomsday OS build.
     
     This is the schema for doomsday.toml files.
+    
+    Supports multiple models per image for runtime selection.
     """
     
     version: str = Field(
@@ -91,9 +97,20 @@ class DoomsdayConfig(BaseModel):
         default_factory=HardwareConfig,
         description="Target hardware specifications",
     )
-    model: ModelConfig = Field(
-        default_factory=ModelConfig,
-        description="LLM model to use",
+    # Multi-model support: list of models
+    models: list[ModelConfig] = Field(
+        default_factory=list,
+        description="LLM models to include (supports multiple for runtime selection)",
+    )
+    # For backwards compatibility with old single-model config
+    model: ModelConfig | None = Field(
+        default=None,
+        description="Deprecated: Single model config. Use 'models' list instead.",
+    )
+    # Active model selection
+    active_model_id: str | None = Field(
+        default=None,
+        description="ID of the default active model",
     )
     zim_files: list[ZimConfig] = Field(
         default_factory=list,
@@ -109,3 +126,35 @@ class DoomsdayConfig(BaseModel):
         default=True,
         description="Include TUI interface in the build",
     )
+
+    def model_post_init(self, __context) -> None:
+        """Handle backwards compatibility for single model config."""
+        # If old single 'model' field is set but 'models' is empty, migrate
+        if self.model is not None and not self.models:
+            self.models = [self.model]
+            self.active_model_id = self.model.id
+            self.model = None
+        # Set default active model if not specified
+        if self.models and not self.active_model_id:
+            self.active_model_id = self.models[0].id
+
+    def get_active_model(self) -> ModelConfig | None:
+        """Get the currently active model configuration."""
+        if not self.models:
+            return None
+        if self.active_model_id:
+            for m in self.models:
+                if m.id == self.active_model_id:
+                    return m
+        return self.models[0] if self.models else None
+
+    def get_model_by_id(self, model_id: str) -> ModelConfig | None:
+        """Get a model configuration by its ID."""
+        for m in self.models:
+            if m.id == model_id:
+                return m
+        return None
+
+    def get_total_models_size_gb(self) -> float:
+        """Calculate total storage needed for all models."""
+        return sum(m.size_gb for m in self.models)

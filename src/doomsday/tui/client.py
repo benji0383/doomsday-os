@@ -62,11 +62,23 @@ class HealthStatus:
     status: str
     services: dict[str, bool]
     timestamp: str
+    active_model: str | None = None
     
     @property
     def is_healthy(self) -> bool:
         """Check if all services are healthy."""
         return self.status == "healthy" and all(self.services.values())
+
+
+@dataclass
+class ModelInfo:
+    """Information about an available model."""
+    
+    id: str
+    name: str
+    active: bool
+    min_ram_gb: int = 0
+    size_gb: float = 0.0
 
 
 class APIClient:
@@ -117,6 +129,7 @@ class APIClient:
                 status=data["status"],
                 services=data["services"],
                 timestamp=data["timestamp"],
+                active_model=data.get("active_model"),
             )
         except httpx.HTTPError as e:
             logger.warning(f"Health check failed: {e}")
@@ -125,6 +138,40 @@ class APIClient:
                 services={"api": False},
                 timestamp="",
             )
+    
+    # ============================================================
+    # Models (Multi-Model Support)
+    # ============================================================
+    
+    async def list_models(self) -> list[ModelInfo]:
+        """Get list of available models."""
+        try:
+            response = await self.client.get("/api/models")
+            response.raise_for_status()
+            data = response.json()
+            return [
+                ModelInfo(
+                    id=model["id"],
+                    name=model["name"],
+                    active=model["active"],
+                    min_ram_gb=model.get("min_ram_gb", 0),
+                    size_gb=model.get("size_gb", 0.0),
+                )
+                for model in data["models"]
+            ]
+        except httpx.HTTPError as e:
+            logger.warning(f"Failed to list models: {e}")
+            return []
+    
+    async def select_model(self, model_id: str) -> bool:
+        """Select a model as the active model."""
+        try:
+            response = await self.client.post(f"/api/models/{model_id}/select")
+            response.raise_for_status()
+            return True
+        except httpx.HTTPError as e:
+            logger.warning(f"Failed to select model: {e}")
+            return False
     
     # ============================================================
     # Agents
@@ -187,6 +234,7 @@ class APIClient:
         agent_id: str,
         message: str,
         conversation_id: str | None = None,
+        model_id: str | None = None,
     ) -> AsyncIterator[ChatEvent]:
         """
         Send a message and stream the response.
@@ -197,6 +245,7 @@ class APIClient:
             agent_id: ID of the agent to chat with
             message: User message
             conversation_id: Optional conversation ID for context
+            model_id: Optional model ID override for this chat
             
         Yields:
             ChatEvent objects (message, tool_call, tool_result, done, error)
@@ -207,6 +256,8 @@ class APIClient:
         }
         if conversation_id:
             payload["conversation_id"] = conversation_id
+        if model_id:
+            payload["model_id"] = model_id
         
         async with self.client.stream(
             "POST",

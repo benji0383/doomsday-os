@@ -172,14 +172,18 @@ async def _download_async(
                 "type": "zim",
             })
     
-    if not zim_only and cfg.model:
+    if not zim_only and cfg.models:
         # For models, we use Ollama to pull them
+        model_names = [m.name for m in cfg.models]
+        model_ids = [m.id for m in cfg.models]
         console.print(
             Panel(
-                f"[bold]Model:[/bold] {cfg.model.name}\n\n"
-                f"Use [cyan]ollama pull {cfg.model.id}[/cyan] to download the model.\n"
+                f"[bold]Models ({len(cfg.models)}):[/bold]\n"
+                + "\n".join(f"  • {m.name} ({m.id})" for m in cfg.models) + "\n\n"
+                f"Use the following commands to download:\n"
+                + "\n".join(f"  [cyan]ollama pull {m.id}[/cyan]" for m in cfg.models) + "\n\n"
                 "Ollama handles model management separately.",
-                title="[bold cyan]LLM Model[/bold cyan]",
+                title="[bold cyan]LLM Models[/bold cyan]",
                 border_style="cyan",
             )
         )

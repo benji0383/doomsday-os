@@ -4,6 +4,7 @@ FastAPI application for the Doomsday OS Agent Runtime.
 Provides REST API endpoints for agent interaction, including:
 - Health checks
 - Agent listing
+- Model listing and selection (multi-model support)
 - Chat with streaming responses via SSE
 - Conversation management
 """
@@ -11,6 +12,7 @@ Provides REST API endpoints for agent interaction, including:
 import asyncio
 import json
 import logging
+import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -48,6 +50,7 @@ class HealthResponse(BaseModel):
     status: str = Field(description="Overall health status")
     services: dict[str, bool] = Field(description="Individual service statuses")
     timestamp: str = Field(description="ISO timestamp of check")
+    active_model: str | None = Field(default=None, description="Currently active model ID")
 
 
 class AgentInfo(BaseModel):
@@ -67,6 +70,37 @@ class AgentListResponse(BaseModel):
     count: int = Field(description="Total number of agents")
 
 
+class ModelInfo(BaseModel):
+    """Public model information."""
+    
+    id: str = Field(description="Model identifier (e.g., qwen3:4b)")
+    name: str = Field(description="Human-readable name")
+    active: bool = Field(description="Whether this is the currently active model")
+    min_ram_gb: int = Field(default=0, description="Minimum RAM required")
+    size_gb: float = Field(default=0.0, description="Model size in GB")
+
+
+class ModelListResponse(BaseModel):
+    """Response for model listing endpoint."""
+    
+    models: list[ModelInfo] = Field(description="List of available models")
+    active_model_id: str | None = Field(description="Currently active model ID")
+    count: int = Field(description="Total number of models")
+
+
+class ModelSelectRequest(BaseModel):
+    """Request body for model selection endpoint."""
+    pass  # No body needed, model ID is in URL
+
+
+class ModelSelectResponse(BaseModel):
+    """Response for model selection endpoint."""
+    
+    status: str = Field(description="Selection status")
+    model_id: str = Field(description="Selected model ID")
+    model_name: str = Field(description="Selected model name")
+
+
 class ChatRequest(BaseModel):
     """Request body for chat endpoint."""
 
@@ -74,6 +108,9 @@ class ChatRequest(BaseModel):
     message: str = Field(description="User message")
     conversation_id: str | None = Field(
         default=None, description="Optional conversation ID for context"
+    )
+    model_id: str | None = Field(
+        default=None, description="Optional model ID override for this chat"
     )
 
 
@@ -111,22 +148,49 @@ class RuntimeState:
     """Global runtime state for the application."""
 
     def __init__(self) -> None:
-        self.ollama: OllamaClient | None = None
+        self.ollama_host: str = "http://localhost:11434"
         self.kiwix: KiwixClient | None = None
         self.tool_registry: ToolRegistry | None = None
         self.agent_registry: AgentRegistry | None = None
         self.conversations: dict[str, Conversation] = {}
         self.agents: dict[str, SimpleAgent] = {}
+        
+        # Multi-model support
+        self.available_models: list[dict[str, Any]] = []  # List of available models
+        self.active_model_id: str | None = None
+        self.ollama_clients: dict[str, OllamaClient] = {}  # Model ID -> OllamaClient
 
     async def initialize(
         self,
         ollama_host: str = "http://localhost:11434",
         ollama_model: str = "qwen3:1.7b",
         kiwix_url: str = "http://localhost:8080",
+        available_models: list[str] | None = None,
     ) -> None:
-        """Initialize all runtime components."""
-        # Initialize clients
-        self.ollama = OllamaClient(host=ollama_host, model=ollama_model)
+        """
+        Initialize all runtime components.
+        
+        Args:
+            ollama_host: Ollama server URL
+            ollama_model: Default model to use (will be the active model)
+            kiwix_url: Kiwix server URL
+            available_models: List of available model IDs (if None, just use ollama_model)
+        """
+        self.ollama_host = ollama_host
+        
+        # Initialize available models
+        if available_models:
+            self.available_models = [{"id": m, "name": m} for m in available_models]
+        else:
+            self.available_models = [{"id": ollama_model, "name": ollama_model}]
+        
+        # Set active model
+        self.active_model_id = ollama_model
+        
+        # Create Ollama client for active model
+        self.ollama_clients[ollama_model] = OllamaClient(host=ollama_host, model=ollama_model)
+        
+        # Initialize Kiwix client
         self.kiwix = KiwixClient(base_url=kiwix_url)
 
         # Initialize tool registry and load builtin tools
@@ -144,15 +208,67 @@ class RuntimeState:
             logger.info(f"Loaded {loaded} builtin agents")
 
         # Pre-create agent instances for registered configs
+        await self._recreate_agents()
+
+    async def _recreate_agents(self) -> None:
+        """Recreate agent instances with the current active model."""
+        if not self.agent_registry or not self.active_model_id:
+            return
+            
+        ollama = self.get_active_ollama_client()
+        if not ollama:
+            return
+            
+        self.agents.clear()
         for config in self.agent_registry.get_all_configs():
             agent = create_simple_agent(
                 config=config,
-                ollama_client=self.ollama,
+                ollama_client=ollama,
                 kiwix_client=self.kiwix,
                 tool_registry=self.tool_registry,
             )
             self.agents[config.id] = agent
             self.agent_registry.register(agent)
+
+    def get_active_ollama_client(self) -> OllamaClient | None:
+        """Get the Ollama client for the active model."""
+        if not self.active_model_id:
+            return None
+        return self.ollama_clients.get(self.active_model_id)
+
+    async def switch_model(self, model_id: str) -> bool:
+        """
+        Switch to a different model.
+        
+        Args:
+            model_id: The model ID to switch to
+            
+        Returns:
+            True if switch was successful, False otherwise
+        """
+        # Check if model is available
+        if not any(m["id"] == model_id for m in self.available_models):
+            return False
+        
+        # Create Ollama client for this model if not exists
+        if model_id not in self.ollama_clients:
+            self.ollama_clients[model_id] = OllamaClient(host=self.ollama_host, model=model_id)
+        
+        self.active_model_id = model_id
+        
+        # Recreate agents with new model
+        await self._recreate_agents()
+        
+        logger.info(f"Switched to model: {model_id}")
+        return True
+
+    def add_available_model(self, model_id: str, model_name: str | None = None) -> None:
+        """Add a model to the available models list."""
+        if not any(m["id"] == model_id for m in self.available_models):
+            self.available_models.append({
+                "id": model_id,
+                "name": model_name or model_id,
+            })
 
     async def shutdown(self) -> None:
         """Clean up resources."""
@@ -174,8 +290,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan handler."""
     # Startup
     logger.info("Starting Doomsday Agent Runtime...")
-    await state.initialize()
-    logger.info("Runtime initialized")
+    
+    # Read configuration from environment
+    ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+    ollama_model = os.environ.get("OLLAMA_MODEL", "qwen3:1.7b")
+    kiwix_url = os.environ.get("KIWIX_URL", "http://localhost:8080")
+    
+    # Parse available models from environment (comma-separated)
+    available_models_str = os.environ.get("AVAILABLE_MODELS", "")
+    if available_models_str:
+        available_models = [m.strip() for m in available_models_str.split(",") if m.strip()]
+    else:
+        available_models = None
+    
+    await state.initialize(
+        ollama_host=ollama_host,
+        ollama_model=ollama_model,
+        kiwix_url=kiwix_url,
+        available_models=available_models,
+    )
+    logger.info(f"Runtime initialized with model: {ollama_model}")
+    if state.available_models:
+        logger.info(f"Available models: {[m['id'] for m in state.available_models]}")
 
     yield
 
@@ -221,12 +357,14 @@ async def health_check() -> HealthResponse:
     - Ollama (LLM server)
     - Kiwix (knowledge server)
     - Runtime (this service)
+    - Active model
     """
     ollama_ok = False
     kiwix_ok = False
 
-    if state.ollama:
-        ollama_ok = await state.ollama.health_check()
+    ollama = state.get_active_ollama_client()
+    if ollama:
+        ollama_ok = await ollama.health_check()
 
     if state.kiwix:
         kiwix_ok = await state.kiwix.health_check()
@@ -243,6 +381,7 @@ async def health_check() -> HealthResponse:
         status=overall,
         services=services,
         timestamp=datetime.now().isoformat(),
+        active_model=state.active_model_id,
     )
 
 
@@ -283,6 +422,83 @@ async def get_agent(agent_id: str) -> AgentInfo:
         description=config.description,
         version=config.version,
         tools=config.tools,
+    )
+
+
+# ============================================================
+# Model Endpoints (Multi-Model Support)
+# ============================================================
+
+
+@app.get("/api/models", response_model=ModelListResponse)
+async def list_models() -> ModelListResponse:
+    """
+    List all available LLM models.
+    
+    Returns the list of models that can be used, along with
+    which model is currently active.
+    """
+    models = []
+    for model_info in state.available_models:
+        models.append(
+            ModelInfo(
+                id=model_info["id"],
+                name=model_info.get("name", model_info["id"]),
+                active=model_info["id"] == state.active_model_id,
+                min_ram_gb=model_info.get("min_ram_gb", 0),
+                size_gb=model_info.get("size_gb", 0.0),
+            )
+        )
+    
+    return ModelListResponse(
+        models=models,
+        active_model_id=state.active_model_id,
+        count=len(models),
+    )
+
+
+@app.get("/api/models/{model_id}", response_model=ModelInfo)
+async def get_model(model_id: str) -> ModelInfo:
+    """Get information about a specific model."""
+    for model_info in state.available_models:
+        if model_info["id"] == model_id:
+            return ModelInfo(
+                id=model_info["id"],
+                name=model_info.get("name", model_info["id"]),
+                active=model_info["id"] == state.active_model_id,
+                min_ram_gb=model_info.get("min_ram_gb", 0),
+                size_gb=model_info.get("size_gb", 0.0),
+            )
+    
+    raise HTTPException(status_code=404, detail=f"Model not found: {model_id}")
+
+
+@app.post("/api/models/{model_id}/select", response_model=ModelSelectResponse)
+async def select_model(model_id: str) -> ModelSelectResponse:
+    """
+    Select a model as the active model for new chats.
+    
+    This will switch the runtime to use the specified model
+    for all subsequent chat requests (unless overridden per-request).
+    """
+    success = await state.switch_model(model_id)
+    if not success:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Model not found or unavailable: {model_id}"
+        )
+    
+    # Get model name
+    model_name = model_id
+    for model_info in state.available_models:
+        if model_info["id"] == model_id:
+            model_name = model_info.get("name", model_id)
+            break
+    
+    return ModelSelectResponse(
+        status="selected",
+        model_id=model_id,
+        model_name=model_name,
     )
 
 
@@ -340,11 +556,24 @@ async def chat(request: ChatRequest) -> StreamingResponse:
     - tool_call events: When the agent calls a tool
     - done events: When the response is complete
     - error events: If an error occurs
+    
+    Supports optional model_id override to use a different model for this chat.
     """
     if not state.agent_registry:
         raise HTTPException(status_code=503, detail="Runtime not initialized")
 
-    # Get agent
+    # Handle model override for this request
+    original_model_id = state.active_model_id
+    if request.model_id and request.model_id != state.active_model_id:
+        # Temporarily switch to requested model
+        success = await state.switch_model(request.model_id)
+        if not success:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Model not available: {request.model_id}"
+            )
+
+    # Get agent (may have been recreated with new model)
     agent = state.agents.get(request.agent_id)
     if not agent:
         raise HTTPException(status_code=404, detail=f"Agent not found: {request.agent_id}")

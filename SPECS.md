@@ -483,9 +483,29 @@ ram_gb = 16                    # Target system RAM
 storage_gb = 64                # Target storage size
 mode = "ai"                    # "ai" or "kiwix-only"
 
-[model]
-llm = "qwen2.5:7b-instruct"    # Ollama model name
-# Options: qwen2.5:1.5b, qwen2.5:3b, qwen2.5:7b, mistral:7b, llama3.2:3b
+# Multi-Model Support
+# -------------------
+# Users can include multiple LLM models in their image, providing flexibility
+# to choose different models at runtime based on:
+# - Task complexity (larger model for complex reasoning)
+# - Speed requirements (smaller model for quick responses)
+# - Resource availability (swap models based on current RAM usage)
+
+[[models]]
+id = "qwen3:4b"                # Primary model - best balance
+name = "Qwen 3 4B"
+min_ram_gb = 4
+
+[[models]]
+id = "qwen3:1.7b"              # Fallback model - for low resources
+name = "Qwen 3 1.7B"
+min_ram_gb = 2
+
+# For single model, omit additional entries:
+# [[models]]
+# id = "qwen2.5:7b-instruct"
+# name = "Qwen 2.5 7B"
+# min_ram_gb = 16
 
 [knowledge]
 # ZIM files to include
@@ -514,19 +534,19 @@ compression = "zstd"
 ├──────────────────────────────────────────────────────────────┤
 │                                                              │
 │  1. VALIDATE CONFIG                                          │
-│     ├─► Check target RAM supports selected model             │
+│     ├─► Check target RAM supports all selected models        │
 │     ├─► Calculate total storage requirements                 │
-│     └─► Warn if ZIM selection exceeds storage                │
+│     └─► Warn if ZIM/models selection exceeds storage         │
 │                                                              │
 │  2. DOWNLOAD ASSETS                                          │
 │     ├─► Download ZIM files (with resume support)             │
-│     ├─► Download LLM model (GGUF via Ollama)                 │
+│     ├─► Download all LLM models (GGUF via Ollama)            │
 │     └─► Verify BLAKE3 checksums                              │
 │                                                              │
 │  3. ASSEMBLE IMAGE                                           │
 │     ├─► Create base OS (mkosi)                               │
 │     ├─► Copy ZIM files to /data/zim/                         │
-│     ├─► Configure Ollama with model                          │
+│     ├─► Configure Ollama with all models                     │
 │     ├─► Install agent runtime + tools                        │
 │     ├─► Configure systemd services                           │
 │     └─► Set up GRUB bootloader with branding                 │
@@ -580,7 +600,7 @@ compression = "zstd"
 
 ```
 POST /api/chat
-  Body: { agent_id, conversation_id?, message }
+  Body: { agent_id, conversation_id?, message, model_id? }
   Returns: SSE stream of response chunks
 
 GET /api/agents
@@ -595,8 +615,19 @@ GET /api/conversations/{id}
 DELETE /api/conversations/{id}
   Deletes conversation
 
+GET /api/models
+  Returns: List of available LLM models with compatibility info
+  
+GET /api/models/{id}
+  Returns: Detailed model information (size, RAM requirements, etc.)
+
+POST /api/models/{id}/select
+  Body: { }
+  Selects a model as the active model for new chats
+  Returns: { status, model_id, model_name }
+
 GET /api/health
-  Returns: Service health status
+  Returns: Service health status including active model
 ```
 
 ### 7.3 Boot Sequence
@@ -643,10 +674,11 @@ GET /api/health
 │                                                             │
 │  Conversations          │  Chat                             │
 │  ─────────────────────  │  ─────────────────────────────    │
-│  > Flu medication ⚕️    │                                   │
-│    Water purification 🏕️│  You: I took Theraflu for my     │
-│    Snake bites 🏕️      │  cold. Can I take Tylenol too?   │
-│    General questions    │                                   │
+│  > Flu medication ⚕️    │  Model: [Qwen 3 4B ▾]             │
+│    Water purification 🏕️│                                   │
+│    Snake bites 🏕️      │  You: I took Theraflu for my     │
+│    General questions    │  cold. Can I take Tylenol too?   │
+│                         │                                   │
 │                         │  Medical Agent:                   │
 │                         │  ⚠️ CAUTION - CHECK LABELS FIRST  │
 │                         │                                   │
@@ -658,17 +690,20 @@ GET /api/health
 │                         │   Cold medicine - Wikipedia]      │
 │                         │                                   │
 ├─────────────────────────┴───────────────────────────────────┤
-│ [Tab] Switch agent  [/] Search  [?] Help  [:q] Quit         │
+│ [Tab] Switch agent  [m] Models  [/] Search  [?] Help  [:q] Quit │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 **Key Bindings:**
 - `Tab` — Cycle between agents
+- `m` — Open model selector
 - `/` — Search conversations
 - `j/k` — Navigate messages
 - `g/G` — Top/bottom
 - `o` — Open source in Kiwix browser
 - `:kiwix` — Open Kiwix browser
+- `:model [name]` — Switch to specified model
+- `:models` — List available models
 - `:gui` — Switch to GUI mode
 - `:q` — Quit
 
@@ -750,14 +785,24 @@ CREATE TABLE citations (
 | **CPU** | x86_64, 4 cores | x86_64, 2 cores |
 | **Boot** | UEFI or Legacy BIOS | UEFI or Legacy BIOS |
 
-### 10.2 Model Recommendations
+### 10.2 Model Compatibility
 
-| Target RAM | Recommended Model | Notes |
-|------------|-------------------|-------|
-| 8-11 GB | `qwen2.5:1.5b` | Fast, basic capability |
-| 12-15 GB | `qwen2.5:3b` | Good balance |
-| 16-23 GB | `qwen2.5:7b` | Best quality |
-| 24+ GB | `mistral:7b` or `llama3.2:8b` | Premium |
+The model recommender shows which models will run on the target hardware and which won't, without forcing a specific choice. Users can include multiple models in their image.
+
+| Model | Min RAM | Size | Use Case |
+|-------|---------|------|----------|
+| `qwen3:1.7b` | 2 GB | 1.4 GB | Ultra-lightweight, basic capability |
+| `gemma2:2b` | 2 GB | 1.6 GB | Simple tasks, summarization |
+| `llama3.2:3b` | 4 GB | 2.0 GB | Fast general-purpose |
+| `phi4-mini` | 4 GB | 2.4 GB | Strong math/logic |
+| `qwen3:4b` | 4 GB | 2.5 GB | Best balance of size/quality |
+| `nemotron-mini:4b` | 4 GB | 2.7 GB | Optimized RAG/function calling |
+| `mistral:7b` | 8 GB | 4.1 GB | Premium quality |
+
+**Multi-Model Strategy:**
+- Include a primary model for best quality (e.g., `qwen3:4b`)
+- Include a fallback model for resource-constrained scenarios (e.g., `qwen3:1.7b`)
+- Users can switch models at runtime via TUI (:model command) or API
 
 ### 10.3 Storage Estimates
 
