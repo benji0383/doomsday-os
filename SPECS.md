@@ -655,26 +655,45 @@ GET /api/health
 
 The `/api/chat` endpoint returns a Server-Sent Event (SSE) stream that provides
 real-time visibility into the agent's reasoning and tool usage. Events are
-streamed as JSON objects with a `type` field:
+streamed as JSON objects with a `type` field.
+
+**Two-Phase Processing:**
+1. **Gather Phase**: Agent uses tools to collect information (JSON mode for structured output)
+2. **Answer Phase**: Agent streams the final answer token-by-token (natural language mode)
 
 ```
 Event Types:
   - tool_call:   Agent is calling a tool (before execution)
   - tool_result: Tool execution completed (after execution)
-  - message:     A chunk of the agent's response text
+  - message:     A chunk of the agent's response text (streamed token-by-token)
   - done:        Response is complete
   - error:       An error occurred
 
-Example Stream:
+Example Stream (simple question):
+  data: {"type": "message", "content": "Hello"}
+  data: {"type": "message", "content": ","}
+  data: {"type": "message", "content": " how"}
+  data: {"type": "message", "content": " can"}
+  data: {"type": "message", "content": " I"}
+  data: {"type": "message", "content": " help"}
+  data: {"type": "message", "content": "?"}
+  data: {"type": "done", "conversation_id": "abc123", "message_count": 2}
+
+Example Stream (with tool usage):
   data: {"type": "tool_call", "name": "kiwix_search", "arguments": {"query": "aspirin dosage"}}
-  data: {"type": "tool_result", "name": "kiwix_search", "success": true, "result": "Found 5 articles"}
+  data: {"type": "tool_result", "name": "kiwix_search", "success": true, "result": "Found 5 articles..."}
   data: {"type": "tool_call", "name": "kiwix_read_article_section", "arguments": {...}}
   data: {"type": "tool_result", "name": "kiwix_read_article_section", "success": true, "result": "..."}
-  data: {"type": "message", "content": "The maximum daily dose of aspirin..."}
+  data: {"type": "message", "content": "The"}
+  data: {"type": "message", "content": " maximum"}
+  data: {"type": "message", "content": " daily"}
+  data: {"type": "message", "content": " dose"}
+  ... (more tokens)
   data: {"type": "done", "conversation_id": "abc123", "message_count": 2}
 ```
 
 This architecture enables:
+- **Real-time token streaming** of the agent's response as it's generated
 - Real-time display of tool usage in both TUI and Web UI
 - Progress indicators during tool execution
 - Debugging of agent reasoning

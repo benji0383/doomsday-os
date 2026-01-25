@@ -752,6 +752,15 @@ doomsday-os/
   - Updated stores.sendMessage() for new events
   - StreamingToolCalls shows result and success status
 
+- [x] **STREAM-005**: Token-level streaming for agent responses ✅ *2026-01-26*
+  - Added `StreamChunk` dataclass and `chat_stream_with_response()` to OllamaClient
+  - Refactored SimpleAgent to two-phase processing:
+    - Phase 1 (Gather): JSON mode for tool calling, events streamed
+    - Phase 2 (Answer): Natural language mode with token-by-token streaming
+  - Message events now stream individual tokens as they're generated
+  - Updated Rust TUI SSE parser to read event type from JSON `type` field
+  - Real-time response display in both TUI and Web UI
+
 ---
 
 ## Phase 8: Testing & Polish (Weeks 16-18)

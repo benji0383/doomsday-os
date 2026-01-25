@@ -2,12 +2,13 @@
 Ollama LLM client for the Doomsday OS runtime.
 
 Provides async access to Ollama for LLM inference with tool calling support.
+Supports both complete responses and streaming for real-time token display.
 """
 
 import json
 import re
-from dataclasses import dataclass
-from typing import Any, AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any, AsyncIterator, Literal
 
 import httpx
 import ollama
@@ -42,6 +43,24 @@ class LLMResponse:
     
     is_ready_to_answer: bool = False
     """Whether the agent signals it has gathered enough info and is ready to answer."""
+
+
+@dataclass
+class StreamChunk:
+    """
+    A chunk from the streaming response.
+    
+    Used to differentiate between token chunks and final parsed response.
+    """
+    
+    type: Literal["token", "complete"]
+    """Type of chunk: 'token' for streaming text, 'complete' when done."""
+    
+    content: str = ""
+    """The text content of this chunk."""
+    
+    response: LLMResponse | None = None
+    """The complete parsed response (only set when type='complete')."""
 
 
 class OllamaClient:
@@ -157,6 +176,58 @@ class OllamaClient:
                     continue
         
         raise last_error or Exception("Unknown error in chat")
+    
+    async def chat_stream_with_response(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        format: str | None = "json",
+        temperature: float = 0.7,
+    ) -> AsyncIterator[StreamChunk]:
+        """
+        Send a chat request, stream tokens, and return the parsed response.
+        
+        This method streams individual tokens for real-time display,
+        then at the end yields a 'complete' chunk with the parsed response
+        including tool call detection.
+        
+        Args:
+            messages: List of messages in OpenAI format
+            model: Model to use (defaults to instance model)
+            format: Output format ("json" or None)
+            temperature: Sampling temperature
+            
+        Yields:
+            StreamChunk with type='token' for each token,
+            then StreamChunk with type='complete' at the end
+        """
+        client = self._get_client()
+        model = model or self.model
+        
+        options = {"temperature": temperature}
+        full_content = ""
+        
+        try:
+            stream = client.chat(
+                model=model,
+                messages=messages,
+                format=format,
+                options=options,
+                stream=True,
+            )
+            
+            for chunk in stream:
+                content = chunk.get("message", {}).get("content", "")
+                if content:
+                    full_content += content
+                    yield StreamChunk(type="token", content=content)
+            
+            # Parse the complete response to detect tool calls
+            response = self._parse_response(full_content)
+            yield StreamChunk(type="complete", content=full_content, response=response)
+                    
+        except Exception as e:
+            raise e
     
     async def chat_stream(
         self,

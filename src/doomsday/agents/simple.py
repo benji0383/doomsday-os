@@ -6,7 +6,7 @@ It's suitable for most use cases where agents are defined declaratively
 in YAML without needing custom Python logic.
 
 The agent yields AgentEvent objects during processing, enabling real-time
-visibility into tool calls and streaming of responses.
+visibility into tool calls and streaming of responses token-by-token.
 """
 
 import json
@@ -29,13 +29,13 @@ from doomsday.agents.events import (
     DoneEvent,
     ErrorEvent,
 )
-from doomsday.runtime.ollama_client import OllamaClient, ToolCall
+from doomsday.runtime.ollama_client import OllamaClient, ToolCall, StreamChunk
 from doomsday.runtime.kiwix_client import KiwixClient
 from doomsday.tools.base import ToolContext, ToolResult
 from doomsday.tools.registry import ToolRegistry
 
 
-# Default system prompt template for tool-using agents
+# Default system prompt template for tool-using agents (agentic phase)
 DEFAULT_TOOL_PROMPT = """You are a helpful AI assistant with access to knowledge tools.
 
 Your task is to answer the user's question by using the available tools to gather information.
@@ -49,18 +49,33 @@ ALWAYS respond with a JSON object. Choose ONE of these actions:
 1. To use a tool:
 {{"action": "tool_call", "tool": "tool_name", "params": {{"param1": "value1"}}}}
 
-2. To provide your final answer:
-{{"action": "final_answer", "answer": "Your detailed answer here"}}
+2. When you have gathered enough information and are ready to answer:
+{{"action": "ready_to_answer"}}
 
 ## Guidelines
 - Use tools to search for and read relevant information before answering
 - You can call multiple tools in sequence to gather complete information
-- When you have enough information, provide a comprehensive final answer
-- Always cite your sources when providing factual information
-- If you cannot find information, say so honestly
+- When you have enough information, respond with ready_to_answer
+- If you cannot find information using tools, still respond with ready_to_answer
 
 {custom_instructions}
 """
+
+# System prompt for the answer generation phase (streaming)
+ANSWER_PROMPT = """You are a helpful AI assistant. Based on the information gathered from your research, provide a clear and comprehensive answer to the user's question.
+
+## Guidelines
+- Provide a direct, helpful answer based on the information gathered
+- Always cite your sources when providing factual information
+- Be concise but thorough
+- If you couldn't find enough information, say so honestly
+
+{custom_instructions}
+
+## Information Gathered
+{gathered_info}
+
+Now provide your final answer to the user's question:"""
 
 
 class SimpleAgent(BaseAgent):
@@ -170,6 +185,14 @@ class SimpleAgent(BaseAgent):
                 error=f"Tool execution failed: {str(e)}",
             )
     
+    def _build_answer_prompt(self, gathered_info: str) -> str:
+        """Build the prompt for the answer generation phase."""
+        custom = self.config.system_prompt or ""
+        return ANSWER_PROMPT.format(
+            custom_instructions=custom,
+            gathered_info=gathered_info,
+        )
+    
     async def process_events(
         self,
         question: str,
@@ -178,10 +201,14 @@ class SimpleAgent(BaseAgent):
         """
         Process a user question, yielding events during the agentic loop.
         
+        Uses a two-phase approach:
+        1. Gather Phase: Use tools to collect information (JSON mode, not streamed)
+        2. Answer Phase: Generate final answer with token streaming
+        
         This method yields events for:
         - Tool calls (before execution)
         - Tool results (after execution)
-        - Message chunks (during final answer streaming)
+        - Message chunks (during final answer streaming, token by token)
         - Done (when processing is complete)
         - Error (if something goes wrong)
         
@@ -192,7 +219,11 @@ class SimpleAgent(BaseAgent):
         Yields:
             AgentEvent objects representing processing state
         """
-        # Build messages for LLM
+        # ============================================================
+        # PHASE 1: Gather Information (tool calling)
+        # ============================================================
+        
+        # Build messages for the gather phase
         messages = [
             {"role": "system", "content": self._build_system_prompt()},
         ]
@@ -203,28 +234,31 @@ class SimpleAgent(BaseAgent):
         # Add current question
         messages.append({"role": "user", "content": question})
         
-        # Agentic loop
-        tools_used: list[str] = []
+        # Track gathered information for the answer phase
+        gathered_info_parts: list[str] = []
         iteration = 0
-        full_response = ""
         
         while iteration < self.config.max_tool_iterations:
             iteration += 1
             
-            # Get LLM response
+            # Get LLM response (JSON mode for structured output)
             try:
                 response = await self.ollama.chat(
                     messages=messages,
                     temperature=self.config.temperature,
+                    format="json",
                 )
             except Exception as e:
                 yield ErrorEvent(message=f"Error communicating with LLM: {str(e)}")
                 return
             
+            # Check if ready to answer
+            if response.is_ready_to_answer or response.is_final_answer:
+                break
+            
             # Check for tool call
-            if response.tool_call and not response.is_final_answer:
+            if response.tool_call:
                 tool_call = response.tool_call
-                tools_used.append(tool_call.tool_name)
                 
                 # Yield tool call event BEFORE execution
                 yield ToolCallEvent(
@@ -243,6 +277,11 @@ class SimpleAgent(BaseAgent):
                     error=result.error,
                 )
                 
+                # Track gathered information
+                if result.success:
+                    info = f"From {tool_call.tool_name}: {result.summary or str(result.data)[:1000]}"
+                    gathered_info_parts.append(info)
+                
                 # Add tool interaction to messages
                 messages.append({
                     "role": "assistant",
@@ -255,28 +294,51 @@ class SimpleAgent(BaseAgent):
                 
                 continue
             
-            # Final answer - stream it
-            answer = self.ollama.extract_final_answer(response.content)
-            full_response = answer
-            
-            # Stream the answer in chunks for real-time display
-            # We yield the whole answer as one chunk for now (the LLM already gave us the full response)
-            # For true token-level streaming during final answer, we'd need to change the agentic loop
-            yield MessageChunkEvent(content=answer)
-            
-            # Yield done event
-            yield DoneEvent(
-                conversation_id=conversation.id,
-                full_response=full_response,
-            )
+            # No tool call and not ready - probably a simple question, break to answer
+            break
+        
+        # ============================================================
+        # PHASE 2: Generate Answer (streaming)
+        # ============================================================
+        
+        # Build the answer prompt with gathered information
+        gathered_info = "\n\n".join(gathered_info_parts) if gathered_info_parts else "No additional information was gathered from tools."
+        
+        # Build messages for the answer phase
+        answer_messages = [
+            {"role": "system", "content": self._build_answer_prompt(gathered_info)},
+        ]
+        
+        # Add conversation history
+        answer_messages.extend(conversation.to_llm_messages())
+        
+        # Add current question
+        answer_messages.append({"role": "user", "content": question})
+        
+        # Stream the answer token by token
+        full_response = ""
+        try:
+            async for chunk in self.ollama.chat_stream_with_response(
+                messages=answer_messages,
+                temperature=self.config.temperature,
+                format=None,  # No JSON format for streaming natural language
+            ):
+                if chunk.type == "token":
+                    # Yield each token as it arrives
+                    yield MessageChunkEvent(content=chunk.content)
+                    full_response += chunk.content
+                elif chunk.type == "complete":
+                    # Stream finished
+                    pass
+                    
+        except Exception as e:
+            yield ErrorEvent(message=f"Error generating answer: {str(e)}")
             return
         
-        # Hit max iterations without final answer
-        error_msg = "I was unable to fully process your question. Please try rephrasing it."
-        yield MessageChunkEvent(content=error_msg)
+        # Yield done event
         yield DoneEvent(
             conversation_id=conversation.id,
-            full_response=error_msg,
+            full_response=full_response,
         )
     
     async def process(

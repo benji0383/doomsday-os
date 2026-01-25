@@ -453,89 +453,87 @@ impl DoomsdayClient {
 }
 
 /// Parse an SSE event from the buffer.
+/// 
+/// Handles SSE events in the format:
+/// ```
+/// data: {"type": "message", "content": "Hello"}
+/// ```
+/// 
+/// The event type is determined from the "type" field inside the JSON data.
 fn parse_sse_event(buffer: &mut String) -> Option<ChatEvent> {
     // Look for a complete event (ends with double newline)
     let event_end = buffer.find("\n\n")?;
     let event_str = buffer[..event_end].to_string();
     buffer.drain(..=event_end + 1);
 
-    // Parse event type and data
-    let mut event_type = None;
+    // Parse the data field from the SSE event
     let mut data = None;
 
     for line in event_str.lines() {
-        if let Some(value) = line.strip_prefix("event: ") {
-            event_type = Some(value.to_string());
-        } else if let Some(value) = line.strip_prefix("data: ") {
+        if let Some(value) = line.strip_prefix("data: ") {
             data = Some(value.to_string());
         }
     }
 
-    let event_type = event_type?;
     let data = data?;
 
-    // Parse the JSON data based on event type
-    match event_type.as_str() {
+    // Parse the JSON data and determine event type from "type" field
+    let json: serde_json::Value = serde_json::from_str(&data).ok()?;
+    let event_type = json.get("type").and_then(|v| v.as_str())?;
+
+    match event_type {
         "message" => {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&data) {
-                if let Some(content) = json.get("content").and_then(|v| v.as_str()) {
-                    return Some(ChatEvent::Message {
-                        content: content.to_string(),
-                    });
-                }
-            }
-        }
-        "tool_call" => {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&data) {
-                let tool = json
-                    .get("tool")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let params = json.get("params").map(|v| v.to_string()).unwrap_or_default();
-                return Some(ChatEvent::ToolCall { tool, params });
-            }
-        }
-        "tool_result" => {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&data) {
-                let tool = json
-                    .get("tool")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let result = json
-                    .get("result")
-                    .map(|v| v.to_string())
-                    .unwrap_or_default();
-                return Some(ChatEvent::ToolResult { tool, result });
-            }
-        }
-        "done" => {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&data) {
-                let conversation_id = json
-                    .get("conversation_id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let message_count = json
-                    .get("message_count")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0) as usize;
-                return Some(ChatEvent::Done {
-                    conversation_id,
-                    message_count,
+            if let Some(content) = json.get("content").and_then(|v| v.as_str()) {
+                return Some(ChatEvent::Message {
+                    content: content.to_string(),
                 });
             }
         }
+        "tool_call" => {
+            // New format: name and arguments
+            let tool = json
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let params = json.get("arguments").map(|v| v.to_string()).unwrap_or_default();
+            return Some(ChatEvent::ToolCall { tool, params });
+        }
+        "tool_result" => {
+            let tool = json
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let result = json
+                .get("result")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            return Some(ChatEvent::ToolResult { tool, result });
+        }
+        "done" => {
+            let conversation_id = json
+                .get("conversation_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let message_count = json
+                .get("message_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            return Some(ChatEvent::Done {
+                conversation_id,
+                message_count,
+            });
+        }
         "error" => {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&data) {
-                let error = json
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string();
-                return Some(ChatEvent::Error { error });
-            }
+            let error = json
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Unknown error")
+                .to_string();
+            return Some(ChatEvent::Error { error });
         }
         _ => {}
     }
@@ -550,7 +548,7 @@ mod tests {
     #[test]
     fn test_parse_sse_message() {
         let mut buffer =
-            "event: message\ndata: {\"type\":\"message\",\"content\":\"Hello\"}\n\n".to_string();
+            "data: {\"type\":\"message\",\"content\":\"Hello\"}\n\n".to_string();
         let event = parse_sse_event(&mut buffer);
         assert!(matches!(event, Some(ChatEvent::Message { content }) if content == "Hello"));
     }
@@ -558,7 +556,7 @@ mod tests {
     #[test]
     fn test_parse_sse_done() {
         let mut buffer =
-            "event: done\ndata: {\"type\":\"done\",\"conversation_id\":\"123\",\"message_count\":2}\n\n"
+            "data: {\"type\":\"done\",\"conversation_id\":\"123\",\"message_count\":2}\n\n"
                 .to_string();
         let event = parse_sse_event(&mut buffer);
         assert!(
@@ -569,12 +567,30 @@ mod tests {
     #[test]
     fn test_parse_sse_error() {
         let mut buffer =
-            "event: error\ndata: {\"type\":\"error\",\"error\":\"Something went wrong\"}\n\n"
+            "data: {\"type\":\"error\",\"message\":\"Something went wrong\"}\n\n"
                 .to_string();
         let event = parse_sse_event(&mut buffer);
         assert!(
             matches!(event, Some(ChatEvent::Error { error }) if error == "Something went wrong")
         );
+    }
+    
+    #[test]
+    fn test_parse_sse_tool_call() {
+        let mut buffer =
+            "data: {\"type\":\"tool_call\",\"name\":\"calculator\",\"arguments\":{\"expr\":\"2+2\"}}\n\n"
+                .to_string();
+        let event = parse_sse_event(&mut buffer);
+        assert!(matches!(event, Some(ChatEvent::ToolCall { tool, .. }) if tool == "calculator"));
+    }
+    
+    #[test]
+    fn test_parse_sse_tool_result() {
+        let mut buffer =
+            "data: {\"type\":\"tool_result\",\"name\":\"calculator\",\"success\":true,\"result\":\"4\"}\n\n"
+                .to_string();
+        let event = parse_sse_event(&mut buffer);
+        assert!(matches!(event, Some(ChatEvent::ToolResult { tool, result }) if tool == "calculator" && result == "4"));
     }
 
     #[test]

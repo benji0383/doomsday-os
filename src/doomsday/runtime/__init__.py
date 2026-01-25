@@ -12,6 +12,7 @@ from doomsday.runtime.kiwix_client import (
 from doomsday.runtime.ollama_client import (
     OllamaClient,
     LLMResponse,
+    StreamChunk,
     ToolCall,
 )
 from doomsday.runtime.conversation_store import ConversationStore
@@ -31,6 +32,7 @@ __all__ = [
     # Ollama client
     "OllamaClient",
     "LLMResponse",
+    "StreamChunk",
     "ToolCall",
     # Conversation store
     "ConversationStore",
