@@ -85,9 +85,24 @@ doomsday-os/
 │       ├── ui.rs                # UI rendering
 │       └── widgets.rs           # Custom widgets
 │
-├── webui/                        # Web interface
+├── webui/                        # SvelteKit Web interface
 │   ├── package.json
+│   ├── svelte.config.js
+│   ├── vite.config.ts
 │   └── src/
+│       ├── app.html             # HTML template
+│       ├── lib/
+│       │   ├── api.ts           # API client
+│       │   ├── stores.ts        # Svelte stores
+│       │   ├── types.ts         # TypeScript types
+│       │   └── components/
+│       │       ├── ChatMessage.svelte
+│       │       ├── ChatInput.svelte
+│       │       ├── ChatPanel.svelte
+│       │       └── Sidebar.svelte
+│       └── routes/
+│           ├── +layout.svelte
+│           └── +page.svelte
 │
 ├── prototype/                    # Vertical slice (reference)
 │   ├── ai_tools_mode.py          # Two-phase agent reference
@@ -697,16 +712,16 @@ doomsday-os/
 
 ### 🌐 SvelteKit Frontend
 
-- [ ] **WEB-001**: Initialize SvelteKit project with static adapter
-- [ ] **WEB-002**: Configure Tailwind CSS (bundled)
-- [ ] **WEB-003**: Create chat layout component
-- [ ] **WEB-004**: Implement agent selector component
-- [ ] **WEB-005**: Implement conversation sidebar
-- [ ] **WEB-006**: Implement message list with markdown
-- [ ] **WEB-007**: Implement SSE client for streaming
+- [x] **WEB-001**: Initialize SvelteKit project with static adapter ✅ *2026-01-25*
+- [x] **WEB-002**: Configure Tailwind CSS (bundled) ✅ *2026-01-25*
+- [x] **WEB-003**: Create chat layout component ✅ *2026-01-25*
+- [x] **WEB-004**: Implement agent selector component ✅ *2026-01-25*
+- [x] **WEB-005**: Implement conversation sidebar ✅ *2026-01-25*
+- [x] **WEB-006**: Implement message list with markdown ✅ *2026-01-25*
+- [x] **WEB-007**: Implement SSE client for streaming ✅ *2026-01-25*
 - [ ] **WEB-008**: Add tool call visibility (collapsible)
 - [ ] **WEB-009**: Implement citation display with Kiwix links
-- [ ] **WEB-010**: Add dark theme
+- [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
 - [ ] **WEB-011**: Build static assets
 - [ ] **WEB-012**: Integrate into agent-runtime (serve static files)
 
@@ -755,7 +770,7 @@ doomsday-os/
 | **M5: TUI Client (Python)** | ⚠️ Deprecated | Python TUI has stability issues |
 | **M5.5: TUI Client (Rust)** | 🚧 In Progress | Rust TUI replacement |
 | **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
-| **M7: Web UI** | Week 15 | Working web interface |
+| **M7: Web UI** | 🚧 In Progress | Working web interface |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
 
 ### M4 Progress
@@ -800,6 +815,22 @@ doomsday-os/
 - [ ] Modal system
 
 See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
+
+### M7 Progress (Web UI) 🚧 *2026-01-25*
+- [x] SvelteKit project initialized with TypeScript
+- [x] Tailwind CSS v4 with typography plugin
+- [x] API client service (all endpoints)
+- [x] Svelte stores for state management
+- [x] ChatMessage component with styling
+- [x] ChatInput component with auto-resize
+- [x] ChatPanel component with streaming
+- [x] Sidebar component (agents, models, conversations)
+- [x] Dark theme support
+- [x] SSE client for streaming responses
+- [ ] Tool call visibility (collapsible)
+- [ ] Citation display with Kiwix links
+- [ ] Static build configuration
+- [ ] Runtime integration (serve static files)
 
 ---
 
