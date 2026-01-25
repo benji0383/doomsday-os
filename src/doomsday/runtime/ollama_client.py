@@ -94,20 +94,10 @@ class OllamaClient:
         self.model = model
         self.timeout = timeout
         self.max_retries = max_retries
-        self._client: ollama.Client | None = None
         self._async_client: ollama.AsyncClient | None = None
     
-    def _get_client(self) -> ollama.Client:
-        """Get or create the synchronous Ollama client."""
-        if self._client is None:
-            self._client = ollama.Client(
-                host=self.host,
-                timeout=httpx.Timeout(self.timeout),
-            )
-        return self._client
-    
     def _get_async_client(self) -> ollama.AsyncClient:
-        """Get or create the async Ollama client for streaming."""
+        """Get or create the async Ollama client."""
         if self._async_client is None:
             self._async_client = ollama.AsyncClient(
                 host=self.host,
@@ -123,8 +113,8 @@ class OllamaClient:
             True if the server is accessible and has models available
         """
         try:
-            client = self._get_client()
-            models = client.list()
+            client = self._get_async_client()
+            models = await client.list()
             return len(models.get("models", [])) > 0
         except Exception:
             return False
@@ -137,8 +127,8 @@ class OllamaClient:
             List of model names
         """
         try:
-            client = self._get_client()
-            response = client.list()
+            client = self._get_async_client()
+            response = await client.list()
             return [m.get("name", "") for m in response.get("models", [])]
         except Exception:
             return []
@@ -162,7 +152,7 @@ class OllamaClient:
         Returns:
             LLMResponse with content and optional tool call
         """
-        client = self._get_client()
+        client = self._get_async_client()
         model = model or self.model
         
         options = {"temperature": temperature}
@@ -170,7 +160,7 @@ class OllamaClient:
         last_error: Exception | None = None
         for attempt in range(self.max_retries):
             try:
-                response = client.chat(
+                response = await client.chat(
                     model=model,
                     messages=messages,
                     format=format,
