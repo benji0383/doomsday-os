@@ -207,23 +207,44 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
                 let (prefix, style) = match msg.role.as_str() {
                     "user" => ("You: ", Style::default().fg(colors::PRIMARY)),
                     "assistant" => ("Assistant: ", Style::default().fg(colors::SECONDARY)),
-                    "tool" => ("Tool: ", Style::default().fg(colors::DIM)),
+                    "tool" => ("", Style::default().fg(colors::DIM)),
                     _ => ("", Style::default()),
                 };
 
-                // Split content into lines
                 let mut lines: Vec<Line> = Vec::new();
-                lines.push(Line::from(Span::styled(
-                    format!("{}{}", prefix, msg.content.lines().next().unwrap_or("")),
-                    style,
-                )));
-
-                // Add remaining lines
-                for line in msg.content.lines().skip(1) {
+                
+                // Handle tool messages specially
+                if msg.role == "tool" {
+                    if let Some(tool_name) = &msg.tool_name {
+                        lines.push(Line::from(vec![
+                            Span::styled("🔧 ", Style::default().fg(colors::ACCENT)),
+                            Span::styled(tool_name.clone(), Style::default().fg(colors::ACCENT).add_modifier(ratatui::style::Modifier::BOLD)),
+                        ]));
+                        // Show truncated result
+                        let result_preview = if msg.content.len() > 100 {
+                            format!("{}...", &msg.content.chars().take(100).collect::<String>())
+                        } else {
+                            msg.content.clone()
+                        };
+                        lines.push(Line::from(Span::styled(
+                            format!("  └─ {}", result_preview),
+                            Style::default().fg(colors::DIM),
+                        )));
+                    }
+                } else {
+                    // Regular message rendering
                     lines.push(Line::from(Span::styled(
-                        format!("  {}", line),
+                        format!("{}{}", prefix, msg.content.lines().next().unwrap_or("")),
                         style,
                     )));
+
+                    // Add remaining lines
+                    for line in msg.content.lines().skip(1) {
+                        lines.push(Line::from(Span::styled(
+                            format!("  {}", line),
+                            style,
+                        )));
+                    }
                 }
 
                 lines.push(Line::from("")); // Empty line between messages
@@ -248,6 +269,29 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
 
     // Add pending response if streaming
     let mut display_lines = messages;
+    
+    // Show current tool call if any
+    if let Some(ref tool_call) = app.current_tool_call {
+        display_lines.push(Line::from(vec![
+            Span::styled("🔧 ", Style::default().fg(colors::ACCENT)),
+            Span::styled(
+                format!("Calling {}...", tool_call.tool_name),
+                Style::default().fg(colors::ACCENT).add_modifier(ratatui::style::Modifier::ITALIC),
+            ),
+        ]));
+        if let Some(ref result) = tool_call.result {
+            let preview = if result.len() > 50 {
+                format!("{}...", &result.chars().take(50).collect::<String>())
+            } else {
+                result.clone()
+            };
+            display_lines.push(Line::from(Span::styled(
+                format!("  └─ {}", preview),
+                Style::default().fg(colors::DIM),
+            )));
+        }
+    }
+    
     if app.is_streaming && !app.pending_response.is_empty() {
         display_lines.push(Line::from(Span::styled(
             format!("Assistant: {}", app.pending_response),
@@ -256,6 +300,12 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
         display_lines.push(Line::from(Span::styled(
             "▌",
             Style::default().fg(colors::ACCENT),
+        )));
+    } else if app.is_streaming {
+        // Show thinking indicator when streaming but no response yet
+        display_lines.push(Line::from(Span::styled(
+            "Assistant: thinking...",
+            Style::default().fg(colors::DIM).add_modifier(ratatui::style::Modifier::ITALIC),
         )));
     }
 

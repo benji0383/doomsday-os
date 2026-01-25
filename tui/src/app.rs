@@ -145,10 +145,27 @@ pub struct App {
     pub chat_scroll: usize,
     /// Scroll offset for conversation list.
     pub sidebar_scroll: usize,
+    /// Whether auto-scroll to bottom is enabled on new messages.
+    pub auto_scroll: bool,
+
+    // -- Tool Call State --
+    /// Current tool call being executed (for display).
+    pub current_tool_call: Option<ToolCallInfo>,
 
     // -- Status --
     /// Status message to display.
     pub status_message: Option<String>,
+}
+
+/// Information about a tool call in progress.
+#[derive(Debug, Clone)]
+pub struct ToolCallInfo {
+    /// Name of the tool being called.
+    pub tool_name: String,
+    /// Parameters (as JSON string).
+    pub params: String,
+    /// Result of the tool call (if completed).
+    pub result: Option<String>,
 }
 
 impl App {
@@ -180,6 +197,8 @@ impl App {
             health: HealthStatus::default(),
             chat_scroll: 0,
             sidebar_scroll: 0,
+            auto_scroll: true,
+            current_tool_call: None,
             status_message: None,
         })
     }
@@ -458,6 +477,26 @@ impl App {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
             KeyCode::Enter => {
+                // Select the agent and show confirmation
+                if let Some(agent) = self.agents.get(self.selected_agent_idx) {
+                    let agent_name = agent.name.clone();
+                    self.status_message = Some(format!("Agent: {}", agent_name));
+                    
+                    // If we have a current conversation with a different agent,
+                    // offer to start a new conversation
+                    if let Some(ref conv) = self.current_conversation {
+                        if conv.agent_id != agent.id {
+                            // Start a new conversation with the new agent
+                            self.current_conversation = None;
+                            self.pending_response.clear();
+                            self.chat_scroll = 0;
+                            self.status_message = Some(format!(
+                                "Switched to {}. Ready for new conversation.",
+                                agent_name
+                            ));
+                        }
+                    }
+                }
                 self.mode = Mode::Normal;
             }
             KeyCode::Char('j') | KeyCode::Down => {
@@ -547,6 +586,8 @@ impl App {
             }
             Focus::Chat => {
                 self.chat_scroll = self.chat_scroll.saturating_add(1);
+                // Disable auto-scroll when user manually scrolls
+                self.auto_scroll = false;
             }
             Focus::Input => {}
         }
@@ -561,6 +602,8 @@ impl App {
             }
             Focus::Chat => {
                 self.chat_scroll = self.chat_scroll.saturating_sub(1);
+                // Disable auto-scroll when user manually scrolls up
+                self.auto_scroll = false;
             }
             Focus::Input => {}
         }
@@ -570,7 +613,10 @@ impl App {
     fn scroll_to_top(&mut self) {
         match self.focus {
             Focus::Sidebar => self.selected_conversation_idx = 0,
-            Focus::Chat => self.chat_scroll = 0,
+            Focus::Chat => {
+                self.chat_scroll = 0;
+                self.auto_scroll = false;
+            }
             Focus::Input => {}
         }
     }
@@ -584,7 +630,9 @@ impl App {
                 }
             }
             Focus::Chat => {
-                // Would scroll to end of messages
+                // Re-enable auto-scroll when user scrolls to bottom
+                self.auto_scroll = true;
+                self.scroll_chat_to_bottom();
             }
             Focus::Input => {}
         }
@@ -751,14 +799,27 @@ impl App {
         match event {
             ChatEvent::Message { content } => {
                 self.pending_response.push_str(&content);
+                // Auto-scroll to bottom when receiving new content
+                if self.auto_scroll {
+                    self.scroll_chat_to_bottom();
+                }
             }
             ChatEvent::ToolCall { tool, params } => {
-                self.status_message = Some(format!("🔧 {}", tool));
-                let _ = params;
+                self.status_message = Some(format!("🔧 Calling {}...", tool));
+                self.current_tool_call = Some(ToolCallInfo {
+                    tool_name: tool,
+                    params,
+                    result: None,
+                });
             }
             ChatEvent::ToolResult { tool, result } => {
-                self.status_message = Some(format!("✓ {}", tool));
-                let _ = result;
+                self.status_message = Some(format!("✓ {} complete", tool));
+                // Update tool call with result
+                if let Some(ref mut tc) = self.current_tool_call {
+                    if tc.tool_name == tool {
+                        tc.result = Some(result);
+                    }
+                }
             }
             ChatEvent::Done {
                 conversation_id,
@@ -778,20 +839,60 @@ impl App {
                     }
                     // Update conversation ID if it was a new conversation
                     if conv.id.is_empty() {
-                        conv.id = conversation_id;
+                        conv.id = conversation_id.clone();
                     }
                 }
                 
+                // Final auto-scroll to show complete response
+                if self.auto_scroll {
+                    self.scroll_chat_to_bottom();
+                }
+                
                 self.pending_response.clear();
+                self.current_tool_call = None;
                 self.chat_rx = None;
                 self.status_message = Some(format!("✓ {} messages", message_count));
+                
+                // Note: User can press :refresh to update the conversations list
             }
             ChatEvent::Error { error } => {
                 self.is_streaming = false;
                 self.pending_response.clear();
+                self.current_tool_call = None;
                 self.chat_rx = None;
                 self.status_message = Some(format!("Error: {}", error));
             }
+        }
+    }
+    
+    /// Refresh conversations list from the API.
+    pub async fn refresh_conversations(&mut self) {
+        match self.api_client.list_conversations().await {
+            Ok(response) => {
+                self.conversations = response.conversations;
+                self.status_message = Some("Conversations refreshed".to_string());
+            }
+            Err(e) => {
+                self.status_message = Some(format!("Failed to refresh: {}", e));
+            }
+        }
+    }
+    
+    /// Scroll chat to the bottom to show latest content.
+    fn scroll_chat_to_bottom(&mut self) {
+        // Calculate approximate line count
+        // This is a rough estimate - the actual rendered lines may differ
+        if let Some(ref conv) = self.current_conversation {
+            let line_count: usize = conv.messages.iter()
+                .map(|m| m.content.lines().count() + 2) // +2 for prefix and spacing
+                .sum();
+            // Add pending response lines
+            let pending_lines = self.pending_response.lines().count() + 2;
+            let total_lines = line_count + pending_lines;
+            
+            // Set scroll to show the bottom (with some buffer)
+            // The exact calculation depends on the visible height, but we'll scroll far enough
+            self.chat_scroll = total_lines.saturating_sub(5);
         }
     }
 }
@@ -852,5 +953,30 @@ mod tests {
         assert!(status.ollama_ok);
         assert!(status.kiwix_ok);
         assert_eq!(status.active_model, Some("qwen3:1.7b".to_string()));
+    }
+
+    #[test]
+    fn test_auto_scroll_default() {
+        let app = App::new("http://localhost:8000", "http://localhost:8080").unwrap();
+        assert!(app.auto_scroll, "auto_scroll should be true by default");
+    }
+
+    #[test]
+    fn test_new_conversation_resets_state() {
+        let mut app = App::new("http://localhost:8000", "http://localhost:8080").unwrap();
+        app.input_buffer = "some text".to_string();
+        app.input_cursor = 5;
+        app.pending_response = "pending".to_string();
+        app.chat_scroll = 10;
+
+        app.new_conversation();
+
+        assert!(app.current_conversation.is_none());
+        assert!(app.input_buffer.is_empty());
+        assert_eq!(app.input_cursor, 0);
+        assert!(app.pending_response.is_empty());
+        assert_eq!(app.chat_scroll, 0);
+        assert_eq!(app.mode, Mode::Input);
+        assert_eq!(app.focus, Focus::Input);
     }
 }

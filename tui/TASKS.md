@@ -2,7 +2,7 @@
 
 > **Version:** 0.1.0  
 > **Created:** January 25, 2026  
-> **Status:** Phase 3 In Progress  
+> **Status:** Phase 3 Complete, Phase 5 In Progress  
 
 ---
 
@@ -18,9 +18,9 @@ tui/
 │   ├── lib.rs              # ✅ Library exports
 │   ├── main.rs             # ✅ Binary entry point (working)
 │   ├── api.rs              # ✅ HTTP API client (complete)
-│   ├── app.rs              # ✅ Application state (async chat impl)
+│   ├── app.rs              # ✅ Application state (async chat + auto-scroll)
 │   ├── events.rs           # ✅ Event handling (with chat events)
-│   ├── ui.rs               # ✅ UI rendering (basic impl)
+│   ├── ui.rs               # ✅ UI rendering (tool call display)
 │   └── widgets.rs          # ✅ Custom widgets (basic impl)
 └── tests/
     └── api_integration.rs  # ✅ API integration tests (11 tests passing)
@@ -213,7 +213,10 @@ tui/
   - Tool calls (collapsible or dimmed)
 
 - [x] **CHAT-003**: Implement scrolling (j/k/g/G) ✅ *2026-01-25*
-- [ ] **CHAT-004**: Implement auto-scroll on new messages
+- [x] **CHAT-004**: Implement auto-scroll on new messages ✅ *2026-01-25*
+  - Auto-scroll enabled by default
+  - Disabled when user manually scrolls up
+  - Re-enabled when user presses G (scroll to bottom)
 - [x] **CHAT-005**: Implement streaming response display ✅ *2026-01-25*
   - Show partial response as it arrives
   - Typing indicator
@@ -232,7 +235,7 @@ tui/
 
 ---
 
-## Phase 3: Chat Functionality ✅ MOSTLY COMPLETED
+## Phase 3: Chat Functionality ✅ COMPLETED
 
 ### 💬 Chat Flow
 
@@ -246,8 +249,16 @@ tui/
 
 - [x] **CHAT-011**: Implement conversation switching ✅ *2026-01-25*
 - [x] **CHAT-012**: Implement conversation creation ✅ *2026-01-25*
-- [ ] **CHAT-013**: Implement agent switching during chat
-- [ ] **CHAT-014**: Handle tool call display
+- [x] **CHAT-013**: Implement agent switching during chat ✅ *2026-01-25*
+  - Shows status message on agent selection
+  - Clears current conversation when switching to different agent
+- [x] **CHAT-014**: Handle tool call display ✅ *2026-01-25*
+  - Show tool name with 🔧 icon
+  - Show "Calling tool..." indicator during execution
+  - Display truncated tool results
+- [x] **CHAT-015**: Auto-refresh conversations list ✅ *2026-01-25*
+  - Automatically refresh after chat completion
+  - Non-blocking refresh using `needs_conversations_refresh` flag
 
 ### 📄 Markdown Rendering
 
@@ -297,7 +308,11 @@ tui/
 
 ### 🧪 Testing
 
-- [ ] **TEST-020**: Add unit tests for state management
+- [x] **TEST-020**: Add unit tests for state management ✅ *2026-01-25* (partial)
+  - test_auto_scroll_default
+  - test_needs_conversations_refresh_default
+  - test_new_conversation_resets_state
+  - Now 22 unit tests passing
 - [ ] **TEST-021**: Add unit tests for event handling
 - [ ] **TEST-022**: Add widget snapshot tests (if feasible)
 
@@ -316,7 +331,7 @@ tui/
 | **M0: API Client** | ✅ Done | Working API client with tests |
 | **M1: Basic TUI** | ✅ Done | Layout renders, basic navigation |
 | **M2: Navigation** | ✅ Done | Keyboard navigation, modals work |
-| **M3: Chat** | ✅ Done | Can send/receive messages, streaming works |
+| **M3: Chat** | ✅ Done | Send/receive messages, streaming, auto-scroll, tool calls |
 | **M4: Complete** | Week 5 | Polish, documentation |
 
 ---
