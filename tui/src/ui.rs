@@ -470,7 +470,7 @@ fn render_agent_modal(frame: &mut Frame, app: &App) {
 }
 
 fn render_model_modal(frame: &mut Frame, app: &App) {
-    let area = centered_rect(50, 40, frame.area());
+    let area = centered_rect(50, 50, frame.area());
 
     // Clear the area behind the modal
     frame.render_widget(Clear, area);
@@ -478,20 +478,26 @@ fn render_model_modal(frame: &mut Frame, app: &App) {
     let items: Vec<ListItem> = app
         .models
         .iter()
-        .map(|model| {
+        .enumerate()
+        .map(|(i, model)| {
+            let is_selected = i == app.selected_model_idx;
             let is_active = app.active_model_id.as_deref() == Some(&model.id);
-            let style = if is_active {
+            
+            let style = if is_selected {
                 Style::default()
                     .fg(colors::HIGHLIGHT)
                     .add_modifier(Modifier::BOLD)
+            } else if is_active {
+                Style::default().fg(colors::SECONDARY)
             } else {
                 Style::default()
             };
 
-            let active_marker = if is_active { " ✓" } else { "" };
+            let prefix = if is_selected { "> " } else { "  " };
+            let active_marker = if is_active { " ✓ (active)" } else { "" };
 
             ListItem::new(Line::from(Span::styled(
-                format!("  {}{}", model.name, active_marker),
+                format!("{}{}{}", prefix, model.name, active_marker),
                 style,
             )))
         })
@@ -501,7 +507,7 @@ fn render_model_modal(frame: &mut Frame, app: &App) {
         Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(colors::ACCENT))
-            .title(" Select Model "),
+            .title(" Select Model (Enter to switch) "),
     );
 
     frame.render_widget(list, area);

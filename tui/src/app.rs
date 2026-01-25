@@ -3,8 +3,8 @@
 //! Contains the TUI application state and main event loop.
 
 use crate::api::{
-    AgentInfo, ChatEvent, ConversationDetail, ConversationInfo, DoomsdayClient,
-    HealthResponse, ModelInfo,
+    AgentInfo, ChatEvent, ChatRequest, ConversationDetail, ConversationInfo, DoomsdayClient,
+    HealthResponse, Message, ModelInfo,
 };
 use crate::events::{AppEvent, EventHandler};
 use crate::ui;
@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::DefaultTerminal;
 use std::time::Duration;
+use tokio::sync::mpsc;
 
 // ============================================================
 // Application Mode
@@ -116,6 +117,8 @@ pub struct App {
     pub selected_conversation_idx: usize,
     /// ID of the currently active model.
     pub active_model_id: Option<String>,
+    /// Index of selected model in modal.
+    pub selected_model_idx: usize,
 
     // -- Input State --
     /// Message input buffer.
@@ -130,6 +133,8 @@ pub struct App {
     pub is_streaming: bool,
     /// Response being built during streaming.
     pub pending_response: String,
+    /// Channel to receive chat events from async stream.
+    pub chat_rx: Option<mpsc::Receiver<AppEvent>>,
 
     // -- Health --
     /// Current health status.
@@ -165,11 +170,13 @@ impl App {
             selected_agent_idx: 0,
             selected_conversation_idx: 0,
             active_model_id: None,
+            selected_model_idx: 0,
             input_buffer: String::new(),
             input_cursor: 0,
             command_buffer: String::new(),
             is_streaming: false,
             pending_response: String::new(),
+            chat_rx: None,
             health: HealthStatus::default(),
             chat_scroll: 0,
             sidebar_scroll: 0,
@@ -241,21 +248,52 @@ impl App {
 
     /// Run the main event loop.
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> Result<()> {
-        let mut events = EventHandler::new(Duration::from_millis(100));
+        let mut events = EventHandler::new(Duration::from_millis(50));
 
         loop {
             // Render UI
             terminal.draw(|frame| ui::render(frame, self))?;
 
-            // Handle events
+            // Check for chat events first (non-blocking)
+            // Collect events to process to avoid borrow issues
+            let chat_events: Vec<AppEvent> = {
+                if let Some(ref mut rx) = self.chat_rx {
+                    let mut collected = Vec::new();
+                    while let Ok(event) = rx.try_recv() {
+                        collected.push(event);
+                    }
+                    collected
+                } else {
+                    Vec::new()
+                }
+            };
+
+            // Process collected chat events
+            for event in chat_events {
+                match event {
+                    AppEvent::Chat(chat_event) => self.handle_chat_event(chat_event),
+                    AppEvent::ChatError(error) => {
+                        self.is_streaming = false;
+                        self.status_message = Some(format!("Error: {}", error));
+                    }
+                    _ => {}
+                }
+            }
+
+            // Handle keyboard events
             if let Some(event) = events.next().await {
                 match event {
-                    AppEvent::Key(key) => self.handle_key(key),
+                    AppEvent::Key(key) => self.handle_key(key).await,
                     AppEvent::Resize(_, _) => {
                         // Terminal will handle resize automatically
                     }
                     AppEvent::Tick => {
-                        // Could use for animations or polling
+                        // Used for polling chat events above
+                    }
+                    AppEvent::Chat(chat_event) => self.handle_chat_event(chat_event),
+                    AppEvent::ChatError(error) => {
+                        self.is_streaming = false;
+                        self.status_message = Some(format!("Error: {}", error));
                     }
                 }
             }
@@ -270,19 +308,19 @@ impl App {
     }
 
     /// Handle a key event.
-    pub fn handle_key(&mut self, key: KeyEvent) {
+    pub async fn handle_key(&mut self, key: KeyEvent) {
         match self.mode {
-            Mode::Normal => self.handle_normal_key(key),
-            Mode::Input => self.handle_input_key(key),
-            Mode::Command => self.handle_command_key(key),
+            Mode::Normal => self.handle_normal_key(key).await,
+            Mode::Input => self.handle_input_key(key).await,
+            Mode::Command => self.handle_command_key(key).await,
             Mode::AgentModal => self.handle_agent_modal_key(key),
-            Mode::ModelModal => self.handle_model_modal_key(key),
+            Mode::ModelModal => self.handle_model_modal_key(key).await,
             Mode::HelpModal => self.handle_help_modal_key(key),
         }
     }
 
     /// Handle key in Normal mode.
-    fn handle_normal_key(&mut self, key: KeyEvent) {
+    async fn handle_normal_key(&mut self, key: KeyEvent) {
         match key.code {
             // Quit
             KeyCode::Char('q') => self.should_quit = true,
@@ -320,12 +358,19 @@ impl App {
             // New conversation
             KeyCode::Char('n') => self.new_conversation(),
 
+            // Load selected conversation
+            KeyCode::Char('l') => {
+                if self.focus == Focus::Sidebar && !self.conversations.is_empty() {
+                    self.load_selected_conversation().await;
+                }
+            }
+
             _ => {}
         }
     }
 
     /// Handle key in Input mode.
-    fn handle_input_key(&mut self, key: KeyEvent) {
+    async fn handle_input_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
@@ -339,7 +384,7 @@ impl App {
                     self.input_cursor += 1;
                 } else {
                     // Enter: send message
-                    self.send_message();
+                    self.send_message().await;
                 }
             }
 
@@ -381,7 +426,7 @@ impl App {
     }
 
     /// Handle key in Command mode.
-    fn handle_command_key(&mut self, key: KeyEvent) {
+    async fn handle_command_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
@@ -389,7 +434,7 @@ impl App {
             }
 
             KeyCode::Enter => {
-                self.execute_command();
+                self.execute_command().await;
                 self.mode = Mode::Normal;
             }
 
@@ -434,18 +479,29 @@ impl App {
     }
 
     /// Handle key in Model Modal.
-    fn handle_model_modal_key(&mut self, key: KeyEvent) {
+    async fn handle_model_modal_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
             KeyCode::Enter => {
-                // Would select model here
+                // Select and switch to the model
+                if !self.models.is_empty() {
+                    let model_id = self.models[self.selected_model_idx].id.clone();
+                    self.select_model(&model_id).await;
+                }
                 self.mode = Mode::Normal;
             }
             KeyCode::Char('j') | KeyCode::Down => {
-                // Navigate models
+                if !self.models.is_empty() {
+                    self.selected_model_idx = (self.selected_model_idx + 1) % self.models.len();
+                }
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                // Navigate models
+                if !self.models.is_empty() {
+                    self.selected_model_idx = self
+                        .selected_model_idx
+                        .checked_sub(1)
+                        .unwrap_or(self.models.len() - 1);
+                }
             }
             _ => {}
         }
@@ -541,28 +597,132 @@ impl App {
         self.focus = Focus::Input;
         self.input_buffer.clear();
         self.input_cursor = 0;
+        self.pending_response.clear();
+        self.chat_scroll = 0;
     }
 
     /// Send the current message.
-    fn send_message(&mut self) {
+    async fn send_message(&mut self) {
         if self.input_buffer.trim().is_empty() {
             return;
         }
 
-        // Store the message for sending
-        let _message = self.input_buffer.clone();
+        let message = self.input_buffer.clone();
         self.input_buffer.clear();
         self.input_cursor = 0;
 
-        // TODO: Actually send the message via API
-        // This will be implemented when we add async message handling
+        // Build chat request
+        let request = ChatRequest {
+            agent_id: self.current_agent_id().to_string(),
+            message: message.clone(),
+            conversation_id: self.current_conversation.as_ref().map(|c| c.id.clone()),
+            model_id: self.active_model_id.clone(),
+        };
+
+        // Update UI state
+        self.is_streaming = true;
+        self.pending_response.clear();
         self.status_message = Some("Sending...".to_string());
         self.mode = Mode::Normal;
         self.focus = Focus::Chat;
+
+        // Add user message to current conversation display
+        if let Some(ref mut conv) = self.current_conversation {
+            conv.messages.push(Message {
+                role: "user".to_string(),
+                content: message.clone(),
+                tool_name: None,
+                tool_result: None,
+            });
+        } else {
+            // Create a placeholder conversation
+            self.current_conversation = Some(ConversationDetail {
+                id: String::new(),
+                agent_id: self.current_agent_id().to_string(),
+                title: message.chars().take(30).collect(),
+                messages: vec![Message {
+                    role: "user".to_string(),
+                    content: message.clone(),
+                    tool_name: None,
+                    tool_result: None,
+                }],
+                created_at: String::new(),
+                updated_at: String::new(),
+            });
+        }
+
+        // Start async chat stream
+        let (tx, rx) = mpsc::channel(100);
+        self.chat_rx = Some(rx);
+
+        let api_client = self.api_client.clone();
+        tokio::spawn(async move {
+            match api_client.chat_stream(request).await {
+                Ok(mut stream_rx) => {
+                    while let Some(result) = stream_rx.recv().await {
+                        match result {
+                            Ok(chat_event) => {
+                                if tx.send(AppEvent::Chat(chat_event)).await.is_err() {
+                                    break;
+                                }
+                            }
+                            Err(e) => {
+                                let _ = tx.send(AppEvent::ChatError(e.to_string())).await;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(AppEvent::ChatError(e.to_string())).await;
+                }
+            }
+        });
+    }
+
+    /// Load the selected conversation from the sidebar.
+    async fn load_selected_conversation(&mut self) {
+        if self.conversations.is_empty() {
+            return;
+        }
+
+        let conv_id = self.conversations[self.selected_conversation_idx].id.clone();
+        self.status_message = Some("Loading conversation...".to_string());
+
+        match self.api_client.get_conversation(&conv_id).await {
+            Ok(conv) => {
+                self.current_conversation = Some(conv);
+                self.chat_scroll = 0;
+                self.status_message = None;
+                self.focus = Focus::Chat;
+            }
+            Err(e) => {
+                self.status_message = Some(format!("Failed to load: {}", e));
+            }
+        }
+    }
+
+    /// Select a model via API.
+    async fn select_model(&mut self, model_id: &str) {
+        self.status_message = Some(format!("Switching to model: {}...", model_id));
+
+        match self.api_client.select_model(model_id).await {
+            Ok(response) => {
+                self.active_model_id = Some(response.model_id.clone());
+                // Update the models list to reflect new active state
+                for model in &mut self.models {
+                    model.active = model.id == response.model_id;
+                }
+                self.status_message = Some(format!("Switched to {}", response.model_name));
+            }
+            Err(e) => {
+                self.status_message = Some(format!("Failed to switch model: {}", e));
+            }
+        }
     }
 
     /// Execute a command.
-    fn execute_command(&mut self) {
+    async fn execute_command(&mut self) {
         let cmd = self.command_buffer.trim().to_string();
         self.command_buffer.clear();
 
@@ -571,10 +731,14 @@ impl App {
             "help" => self.mode = Mode::HelpModal,
             "agents" => self.mode = Mode::AgentModal,
             "models" => self.mode = Mode::ModelModal,
+            "refresh" | "r" => {
+                self.status_message = Some("Refreshing...".to_string());
+                let _ = self.init().await;
+                self.status_message = Some("Refreshed".to_string());
+            }
             _ if cmd.starts_with("model ") => {
                 let model_id = cmd.strip_prefix("model ").unwrap();
-                self.status_message = Some(format!("Switching to model: {}", model_id));
-                // TODO: Actually switch model via API
+                self.select_model(model_id).await;
             }
             _ => {
                 self.status_message = Some(format!("Unknown command: {}", cmd));
@@ -589,26 +753,43 @@ impl App {
                 self.pending_response.push_str(&content);
             }
             ChatEvent::ToolCall { tool, params } => {
-                self.status_message = Some(format!("Calling tool: {}", tool));
-                let _ = params; // Will be used in full implementation
+                self.status_message = Some(format!("🔧 {}", tool));
+                let _ = params;
             }
             ChatEvent::ToolResult { tool, result } => {
-                self.status_message = Some(format!("Tool {} completed", tool));
-                let _ = result; // Will be used in full implementation
+                self.status_message = Some(format!("✓ {}", tool));
+                let _ = result;
             }
             ChatEvent::Done {
                 conversation_id,
                 message_count,
             } => {
                 self.is_streaming = false;
-                self.status_message = Some(format!(
-                    "Response complete ({} messages)",
-                    message_count
-                ));
-                let _ = conversation_id; // Will be used in full implementation
+                
+                // Add assistant response to conversation
+                if let Some(ref mut conv) = self.current_conversation {
+                    if !self.pending_response.is_empty() {
+                        conv.messages.push(Message {
+                            role: "assistant".to_string(),
+                            content: self.pending_response.clone(),
+                            tool_name: None,
+                            tool_result: None,
+                        });
+                    }
+                    // Update conversation ID if it was a new conversation
+                    if conv.id.is_empty() {
+                        conv.id = conversation_id;
+                    }
+                }
+                
+                self.pending_response.clear();
+                self.chat_rx = None;
+                self.status_message = Some(format!("✓ {} messages", message_count));
             }
             ChatEvent::Error { error } => {
                 self.is_streaming = false;
+                self.pending_response.clear();
+                self.chat_rx = None;
                 self.status_message = Some(format!("Error: {}", error));
             }
         }

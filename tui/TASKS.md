@@ -2,7 +2,7 @@
 
 > **Version:** 0.1.0  
 > **Created:** January 25, 2026  
-> **Status:** Phase 1 In Progress  
+> **Status:** Phase 3 In Progress  
 
 ---
 
@@ -18,8 +18,8 @@ tui/
 │   ├── lib.rs              # ✅ Library exports
 │   ├── main.rs             # ✅ Binary entry point (working)
 │   ├── api.rs              # ✅ HTTP API client (complete)
-│   ├── app.rs              # ✅ Application state (basic impl)
-│   ├── events.rs           # ✅ Event handling (basic impl)
+│   ├── app.rs              # ✅ Application state (async chat impl)
+│   ├── events.rs           # ✅ Event handling (with chat events)
 │   ├── ui.rs               # ✅ UI rendering (basic impl)
 │   └── widgets.rs          # ✅ Custom widgets (basic impl)
 └── tests/
@@ -34,12 +34,12 @@ tui/
 |----------|-------------|----------|
 | 🔌 **API Client** | HTTP client for runtime API | ✅ DONE |
 | 🧪 **Integration Tests** | API endpoint verification | ✅ DONE |
-| 🏗️ **App Structure** | State management, event loop | ✅ DONE (basic) |
-| 🎨 **UI Layout** | Main layout with ratatui | ✅ DONE (basic) |
-| 📝 **Input Handling** | Keyboard events, commands | ✅ DONE (basic) |
-| 💬 **Chat Widget** | Message display, streaming | 🔄 IN PROGRESS |
-| 📋 **Sidebar** | Conversation list | ✅ DONE (basic) |
-| 🔧 **Modals** | Agent/Model selection | ✅ DONE (basic) |
+| 🏗️ **App Structure** | State management, event loop | ✅ DONE |
+| 🎨 **UI Layout** | Main layout with ratatui | ✅ DONE |
+| 📝 **Input Handling** | Keyboard events, commands | ✅ DONE |
+| 💬 **Chat Widget** | Message display, streaming | ✅ DONE (basic) |
+| 📋 **Sidebar** | Conversation list | ✅ DONE |
+| 🔧 **Modals** | Agent/Model selection | ✅ DONE |
 | 📄 **Markdown** | Render markdown in responses | P2 |
 | 📚 **Documentation** | README, usage guide | P3 |
 
@@ -201,7 +201,7 @@ tui/
   - Selected state
 
 - [x] **SIDE-003**: Implement list navigation (j/k) ✅ *2026-01-25*
-- [x] **SIDE-004**: Implement conversation selection (Enter) ✅ *2026-01-25* (partial)
+- [x] **SIDE-004**: Implement conversation selection (l) ✅ *2026-01-25*
 - [x] **SIDE-005**: Implement new conversation (n) ✅ *2026-01-25*
 
 ### 💬 Chat Widget
@@ -214,7 +214,7 @@ tui/
 
 - [x] **CHAT-003**: Implement scrolling (j/k/g/G) ✅ *2026-01-25*
 - [ ] **CHAT-004**: Implement auto-scroll on new messages
-- [ ] **CHAT-005**: Implement streaming response display
+- [x] **CHAT-005**: Implement streaming response display ✅ *2026-01-25*
   - Show partial response as it arrives
   - Typing indicator
 
@@ -228,15 +228,15 @@ tui/
 
 - [x] **INPUT-003**: Implement multi-line support (Shift+Enter) ✅ *2026-01-25*
 - [x] **INPUT-004**: Implement send on Enter ✅ *2026-01-25*
-- [ ] **INPUT-005**: Show send indicator / loading state
+- [x] **INPUT-005**: Show send indicator / loading state ✅ *2026-01-25*
 
 ---
 
-## Phase 3: Chat Functionality (IN PROGRESS)
+## Phase 3: Chat Functionality ✅ MOSTLY COMPLETED
 
 ### 💬 Chat Flow
 
-- [ ] **CHAT-010**: Implement send message flow
+- [x] **CHAT-010**: Implement send message flow ✅ *2026-01-25*
   1. Get message from input
   2. Clear input
   3. Add user message to display
@@ -244,8 +244,8 @@ tui/
   5. Display chunks as they arrive
   6. Handle done/error events
 
-- [ ] **CHAT-011**: Implement conversation switching
-- [ ] **CHAT-012**: Implement conversation creation
+- [x] **CHAT-011**: Implement conversation switching ✅ *2026-01-25*
+- [x] **CHAT-012**: Implement conversation creation ✅ *2026-01-25*
 - [ ] **CHAT-013**: Implement agent switching during chat
 - [ ] **CHAT-014**: Handle tool call display
 
@@ -276,7 +276,7 @@ tui/
 
 - [x] **MODEL-001**: Implement ModelSelectorModal ✅ *2026-01-25*
 - [x] **MODEL-002**: Show model list with active indicator ✅ *2026-01-25*
-- [ ] **MODEL-003**: Implement selection and API call
+- [x] **MODEL-003**: Implement selection and API call ✅ *2026-01-25*
 
 ### ❓ Help Modal
 
@@ -290,8 +290,8 @@ tui/
 ### 🎯 UX Improvements
 
 - [ ] **UX-001**: Add loading spinners/indicators
-- [ ] **UX-002**: Add error messages in status bar
-- [ ] **UX-003**: Add success confirmations
+- [x] **UX-002**: Add error messages in status bar ✅ *2026-01-25*
+- [x] **UX-003**: Add success confirmations ✅ *2026-01-25*
 - [ ] **UX-004**: Improve focus transitions
 - [ ] **UX-005**: Add conversation title auto-generation
 
@@ -316,7 +316,7 @@ tui/
 | **M0: API Client** | ✅ Done | Working API client with tests |
 | **M1: Basic TUI** | ✅ Done | Layout renders, basic navigation |
 | **M2: Navigation** | ✅ Done | Keyboard navigation, modals work |
-| **M3: Chat** | In Progress | Can send/receive messages |
+| **M3: Chat** | ✅ Done | Can send/receive messages, streaming works |
 | **M4: Complete** | Week 5 | Polish, documentation |
 
 ---

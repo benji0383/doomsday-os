@@ -2,6 +2,7 @@
 //!
 //! Handles keyboard and terminal events using crossterm.
 
+use crate::api::ChatEvent;
 use crossterm::event::{self, Event, KeyEvent};
 use std::time::Duration;
 
@@ -18,6 +19,10 @@ pub enum AppEvent {
     Resize(u16, u16),
     /// Tick event for animations/polling.
     Tick,
+    /// A chat event from streaming response.
+    Chat(ChatEvent),
+    /// Chat error occurred.
+    ChatError(String),
 }
 
 // ============================================================
