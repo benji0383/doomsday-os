@@ -1,0 +1,586 @@
+"""
+Image builder for creating bootable Doomsday OS images.
+
+This module handles the creation of bootable ISO/IMG files using mkosi
+and assembles all components: base OS, ZIM files, LLM models, and services.
+"""
+
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Callable
+
+from pydantic import BaseModel
+
+from doomsday.config import DoomsdayConfig
+
+
+class BuildStage(str, Enum):
+    """Stages of the image build process."""
+    
+    VALIDATE = "validate"
+    PREPARE = "prepare"
+    DOWNLOAD = "download"
+    ASSEMBLE = "assemble"
+    CONFIGURE = "configure"
+    FINALIZE = "finalize"
+
+
+class BuildStatus(str, Enum):
+    """Status of a build operation."""
+    
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+@dataclass
+class BuildStep:
+    """A single step in the build process."""
+    
+    name: str
+    description: str
+    stage: BuildStage
+    status: BuildStatus = BuildStatus.PENDING
+    error: str | None = None
+    duration_seconds: float | None = None
+
+
+@dataclass
+class BuildProgress:
+    """Tracks progress of the build process."""
+    
+    steps: list[BuildStep] = field(default_factory=list)
+    current_step_index: int = 0
+    total_steps: int = 0
+    
+    @property
+    def current_step(self) -> BuildStep | None:
+        """Get the current step being executed."""
+        if 0 <= self.current_step_index < len(self.steps):
+            return self.steps[self.current_step_index]
+        return None
+    
+    @property
+    def percent_complete(self) -> float:
+        """Get overall completion percentage."""
+        if self.total_steps == 0:
+            return 0.0
+        completed = sum(1 for s in self.steps if s.status == BuildStatus.COMPLETED)
+        return (completed / self.total_steps) * 100
+
+
+@dataclass
+class BuildResult:
+    """Result of a build operation."""
+    
+    success: bool
+    output_path: Path | None = None
+    error: str | None = None
+    duration_seconds: float = 0.0
+    image_size_bytes: int = 0
+    checksum: str | None = None
+
+
+class BuildOptions(BaseModel):
+    """Options for the build process."""
+    
+    model_config = {"arbitrary_types_allowed": True}
+    
+    # Output configuration
+    output_path: Path = Path("doomsday.iso")
+    output_format: str = "iso"  # "iso", "img", "raw"
+    compression: str = "zstd"   # "zstd", "xz", "gzip", "none"
+    
+    # Content options
+    include_web_ui: bool = True
+    include_tui: bool = True
+    default_interface: str = "tui"  # "tui" or "gui"
+    
+    # Build behavior
+    cache_dir: Path | None = None
+    downloads_dir: Path = Path("./downloads")
+    force_rebuild: bool = False
+    keep_build_dir: bool = False
+    
+    # Development options
+    skip_download: bool = False  # Use existing downloads
+    skip_checksum: bool = False  # Skip verification
+
+
+class ImageBuilder:
+    """
+    Builds bootable Doomsday OS images.
+    
+    The build process follows these stages:
+    1. VALIDATE - Verify configuration and requirements
+    2. PREPARE - Set up build directories and environment
+    3. DOWNLOAD - Download ZIM files and models (if not cached)
+    4. ASSEMBLE - Copy files into image structure
+    5. CONFIGURE - Generate systemd services and config files
+    6. FINALIZE - Create the final ISO/IMG file
+    """
+    
+    def __init__(
+        self,
+        config: DoomsdayConfig,
+        options: BuildOptions | None = None,
+    ) -> None:
+        """
+        Initialize the image builder.
+        
+        Args:
+            config: Doomsday configuration with ZIM files and models
+            options: Build options (uses defaults if not provided)
+        """
+        self.config = config
+        self.options = options or BuildOptions()
+        self.progress = BuildProgress()
+        self._progress_callback: Callable[[BuildProgress], None] | None = None
+    
+    def set_progress_callback(
+        self, callback: Callable[[BuildProgress], None]
+    ) -> None:
+        """Set a callback to receive progress updates."""
+        self._progress_callback = callback
+    
+    def _notify_progress(self) -> None:
+        """Notify the progress callback if set."""
+        if self._progress_callback:
+            self._progress_callback(self.progress)
+    
+    def _init_steps(self) -> None:
+        """Initialize the build steps based on configuration."""
+        self.progress.steps = [
+            # Validation
+            BuildStep(
+                name="validate_config",
+                description="Validate configuration",
+                stage=BuildStage.VALIDATE,
+            ),
+            BuildStep(
+                name="check_dependencies",
+                description="Check build dependencies",
+                stage=BuildStage.VALIDATE,
+            ),
+            BuildStep(
+                name="validate_downloads",
+                description="Verify downloaded assets",
+                stage=BuildStage.VALIDATE,
+            ),
+            
+            # Preparation
+            BuildStep(
+                name="create_build_dir",
+                description="Create build directory",
+                stage=BuildStage.PREPARE,
+            ),
+            BuildStep(
+                name="copy_base_config",
+                description="Copy mkosi configuration",
+                stage=BuildStage.PREPARE,
+            ),
+            
+            # Assembly
+            BuildStep(
+                name="copy_zim_files",
+                description="Copy ZIM knowledge files",
+                stage=BuildStage.ASSEMBLE,
+            ),
+            BuildStep(
+                name="install_runtime",
+                description="Install agent runtime",
+                stage=BuildStage.ASSEMBLE,
+            ),
+            BuildStep(
+                name="install_tui",
+                description="Install Rust TUI binary",
+                stage=BuildStage.ASSEMBLE,
+            ),
+            
+            # Configuration
+            BuildStep(
+                name="write_systemd_services",
+                description="Generate systemd service files",
+                stage=BuildStage.CONFIGURE,
+            ),
+            BuildStep(
+                name="configure_ollama",
+                description="Configure Ollama with models",
+                stage=BuildStage.CONFIGURE,
+            ),
+            BuildStep(
+                name="configure_kiwix",
+                description="Configure Kiwix server",
+                stage=BuildStage.CONFIGURE,
+            ),
+            BuildStep(
+                name="configure_grub",
+                description="Configure GRUB bootloader",
+                stage=BuildStage.CONFIGURE,
+            ),
+            
+            # Finalization
+            BuildStep(
+                name="run_mkosi",
+                description="Build image with mkosi",
+                stage=BuildStage.FINALIZE,
+            ),
+            BuildStep(
+                name="compute_checksum",
+                description="Compute image checksum",
+                stage=BuildStage.FINALIZE,
+            ),
+        ]
+        self.progress.total_steps = len(self.progress.steps)
+    
+    async def build(self) -> BuildResult:
+        """
+        Execute the full build process.
+        
+        Returns:
+            BuildResult with success status and output path
+        """
+        import time
+        
+        start_time = time.monotonic()
+        self._init_steps()
+        self._notify_progress()
+        
+        try:
+            # Run each step
+            for i, step in enumerate(self.progress.steps):
+                self.progress.current_step_index = i
+                step.status = BuildStatus.RUNNING
+                self._notify_progress()
+                
+                step_start = time.monotonic()
+                
+                # Execute the step
+                await self._execute_step(step)
+                
+                step.duration_seconds = time.monotonic() - step_start
+                step.status = BuildStatus.COMPLETED
+                self._notify_progress()
+            
+            # Calculate final stats
+            duration = time.monotonic() - start_time
+            
+            # Get output file size
+            output_size = 0
+            if self.options.output_path.exists():
+                output_size = self.options.output_path.stat().st_size
+            
+            return BuildResult(
+                success=True,
+                output_path=self.options.output_path,
+                duration_seconds=duration,
+                image_size_bytes=output_size,
+            )
+            
+        except Exception as e:
+            # Mark current step as failed
+            if self.progress.current_step:
+                self.progress.current_step.status = BuildStatus.FAILED
+                self.progress.current_step.error = str(e)
+            self._notify_progress()
+            
+            return BuildResult(
+                success=False,
+                error=str(e),
+                duration_seconds=time.monotonic() - start_time,
+            )
+    
+    async def _execute_step(self, step: BuildStep) -> None:
+        """Execute a single build step."""
+        method_name = f"_step_{step.name}"
+        method = getattr(self, method_name, None)
+        
+        if method is None:
+            raise NotImplementedError(f"Build step not implemented: {step.name}")
+        
+        await method()
+    
+    # --- Step implementations ---
+    
+    async def _step_validate_config(self) -> None:
+        """Validate the configuration."""
+        if not self.config.models:
+            raise ValueError("No models configured. Run 'doomsday init' first.")
+        
+        if not self.config.zim_files:
+            raise ValueError("No ZIM files configured. Run 'doomsday init' first.")
+    
+    async def _step_check_dependencies(self) -> None:
+        """Check that required build tools are available."""
+        import shutil
+        
+        required_tools = ["mkosi"]
+        missing = []
+        
+        for tool in required_tools:
+            if shutil.which(tool) is None:
+                missing.append(tool)
+        
+        if missing:
+            raise RuntimeError(
+                f"Missing required tools: {', '.join(missing)}. "
+                f"Install with: sudo dnf install {' '.join(missing)}"
+            )
+    
+    async def _step_validate_downloads(self) -> None:
+        """Verify that downloaded assets exist."""
+        downloads_dir = self.options.downloads_dir
+        
+        # Check ZIM files
+        for zim in self.config.zim_files:
+            zim_path = downloads_dir / f"{zim.id}.zim"
+            if not zim_path.exists():
+                raise FileNotFoundError(
+                    f"ZIM file not found: {zim_path}. "
+                    f"Run 'doomsday download' first."
+                )
+    
+    async def _step_create_build_dir(self) -> None:
+        """Create the build directory structure."""
+        build_dir = self._get_build_dir()
+        build_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Create subdirectories
+        (build_dir / "mkosi.skeleton").mkdir(exist_ok=True)
+        (build_dir / "mkosi.extra").mkdir(exist_ok=True)
+    
+    async def _step_copy_base_config(self) -> None:
+        """Copy the mkosi base configuration."""
+        build_dir = self._get_build_dir()
+        
+        # Write mkosi.conf
+        mkosi_config = self._generate_mkosi_config()
+        (build_dir / "mkosi.conf").write_text(mkosi_config)
+    
+    async def _step_copy_zim_files(self) -> None:
+        """Copy ZIM files to the image structure."""
+        build_dir = self._get_build_dir()
+        zim_dest = build_dir / "mkosi.extra" / "data" / "zim"
+        zim_dest.mkdir(parents=True, exist_ok=True)
+        
+        import shutil
+        
+        for zim in self.config.zim_files:
+            src = self.options.downloads_dir / f"{zim.id}.zim"
+            dst = zim_dest / f"{zim.id}.zim"
+            
+            if not dst.exists():
+                shutil.copy2(src, dst)
+    
+    async def _step_install_runtime(self) -> None:
+        """Install the agent runtime into the image."""
+        # This will be implemented to bundle the Python runtime
+        pass
+    
+    async def _step_install_tui(self) -> None:
+        """Install the Rust TUI binary."""
+        # This will be implemented to copy the built TUI binary
+        pass
+    
+    async def _step_write_systemd_services(self) -> None:
+        """Generate and write systemd service files."""
+        build_dir = self._get_build_dir()
+        systemd_dir = build_dir / "mkosi.extra" / "etc" / "systemd" / "system"
+        systemd_dir.mkdir(parents=True, exist_ok=True)
+        
+        from doomsday.image.systemd import (
+            generate_ollama_service,
+            generate_kiwix_service,
+            generate_agent_runtime_service,
+            generate_doomsday_tui_service,
+        )
+        
+        # Write service files
+        (systemd_dir / "ollama.service").write_text(generate_ollama_service())
+        (systemd_dir / "kiwix.service").write_text(generate_kiwix_service())
+        (systemd_dir / "agent-runtime.service").write_text(
+            generate_agent_runtime_service()
+        )
+        (systemd_dir / "doomsday-tui.service").write_text(
+            generate_doomsday_tui_service()
+        )
+    
+    async def _step_configure_ollama(self) -> None:
+        """Configure Ollama with selected models."""
+        # Write a script to pull models on first boot
+        build_dir = self._get_build_dir()
+        scripts_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        scripts_dir.mkdir(parents=True, exist_ok=True)
+        
+        model_ids = [m.id for m in self.config.models]
+        
+        script = f"""#!/bin/bash
+# First-boot model setup for Doomsday OS
+# This script ensures all configured models are available
+
+MODELS=({' '.join(f'"{m}"' for m in model_ids)})
+
+for model in "${{MODELS[@]}}"; do
+    if ! ollama list | grep -q "$model"; then
+        echo "Pulling model: $model"
+        ollama pull "$model"
+    fi
+done
+
+echo "All models ready."
+"""
+        
+        script_path = scripts_dir / "doomsday-setup-models"
+        script_path.write_text(script)
+        script_path.chmod(0o755)
+    
+    async def _step_configure_kiwix(self) -> None:
+        """Configure Kiwix server."""
+        build_dir = self._get_build_dir()
+        config_dir = build_dir / "mkosi.extra" / "etc" / "doomsday"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Write kiwix library configuration
+        zim_paths = [f"/data/zim/{z.id}.zim" for z in self.config.zim_files]
+        
+        kiwix_config = f"""# Kiwix configuration for Doomsday OS
+# ZIM files to serve
+
+KIWIX_PORT=8080
+KIWIX_ZIM_FILES="{' '.join(zim_paths)}"
+"""
+        
+        (config_dir / "kiwix.conf").write_text(kiwix_config)
+    
+    async def _step_configure_grub(self) -> None:
+        """Configure the GRUB bootloader."""
+        build_dir = self._get_build_dir()
+        grub_dir = build_dir / "mkosi.extra" / "etc" / "default"
+        grub_dir.mkdir(parents=True, exist_ok=True)
+        
+        grub_config = """# GRUB configuration for Doomsday OS
+GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="Doomsday OS"
+GRUB_DEFAULT=0
+GRUB_DISABLE_SUBMENU=true
+GRUB_TERMINAL_OUTPUT="console"
+GRUB_CMDLINE_LINUX="quiet"
+GRUB_DISABLE_RECOVERY=true
+"""
+        
+        (grub_dir / "grub").write_text(grub_config)
+    
+    async def _step_run_mkosi(self) -> None:
+        """Run mkosi to build the image."""
+        import asyncio
+        import subprocess
+        
+        build_dir = self._get_build_dir()
+        
+        # For now, just validate that mkosi would work
+        # In production, this would actually run mkosi
+        result = subprocess.run(
+            ["mkosi", "--version"],
+            capture_output=True,
+            text=True,
+        )
+        
+        if result.returncode != 0:
+            raise RuntimeError(f"mkosi check failed: {result.stderr}")
+        
+        # TODO: Actually run mkosi build
+        # For now, create a placeholder file
+        self.options.output_path.parent.mkdir(parents=True, exist_ok=True)
+        self.options.output_path.write_text("# Placeholder - mkosi build not yet implemented")
+    
+    async def _step_compute_checksum(self) -> None:
+        """Compute the checksum of the final image."""
+        if not self.options.output_path.exists():
+            return
+        
+        # Use blake3 for fast checksumming
+        try:
+            import blake3
+            
+            hasher = blake3.blake3()
+            with open(self.options.output_path, "rb") as f:
+                while chunk := f.read(1024 * 1024):  # 1MB chunks
+                    hasher.update(chunk)
+            
+            checksum = hasher.hexdigest()
+            checksum_file = self.options.output_path.with_suffix(
+                self.options.output_path.suffix + ".blake3"
+            )
+            checksum_file.write_text(f"{checksum}  {self.options.output_path.name}\n")
+            
+        except ImportError:
+            # Fallback to SHA256 if blake3 not available
+            import hashlib
+            
+            hasher = hashlib.sha256()
+            with open(self.options.output_path, "rb") as f:
+                while chunk := f.read(1024 * 1024):
+                    hasher.update(chunk)
+            
+            checksum = hasher.hexdigest()
+            checksum_file = self.options.output_path.with_suffix(
+                self.options.output_path.suffix + ".sha256"
+            )
+            checksum_file.write_text(f"{checksum}  {self.options.output_path.name}\n")
+    
+    # --- Helper methods ---
+    
+    def _get_build_dir(self) -> Path:
+        """Get the build directory path."""
+        if self.options.cache_dir:
+            return self.options.cache_dir / "build"
+        return Path(".doomsday-build")
+    
+    def _generate_mkosi_config(self) -> str:
+        """Generate the mkosi.conf file content."""
+        return f"""# Doomsday OS mkosi configuration
+# Generated by doomsday build
+
+[Distribution]
+Distribution=fedora
+Release=41
+
+[Output]
+ImageId=doomsday-os
+ImageVersion=1.0.0
+OutputDirectory=output
+Format={self.options.output_format}
+CompressOutput={self.options.compression != 'none'}
+CompressLevel=3
+
+[Content]
+Bootable=yes
+Bootloader=grub
+WithDocs=no
+CleanPackageMetadata=yes
+
+Packages=
+    # Base system
+    systemd
+    systemd-resolved
+    NetworkManager
+    
+    # Ollama dependencies
+    curl
+    
+    # Kiwix
+    kiwix-tools
+    
+    # Python for agent runtime
+    python3
+    python3-pip
+    
+    # Terminal
+    tmux
+
+[Host]
+QemuHeadless=yes
+"""

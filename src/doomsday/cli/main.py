@@ -268,25 +268,183 @@ def build(
         "--output", "-o",
         help="Output ISO file path.",
     ),
+    downloads_dir: str = typer.Option(
+        "./downloads",
+        "--downloads", "-d",
+        help="Directory containing downloaded ZIM files.",
+    ),
+    format: str = typer.Option(
+        "iso",
+        "--format", "-f",
+        help="Output format: iso, disk, or tar.",
+    ),
+    skip_download_check: bool = typer.Option(
+        False,
+        "--skip-download-check",
+        help="Skip verification of downloaded files.",
+    ),
+    keep_build_dir: bool = typer.Option(
+        False,
+        "--keep-build-dir",
+        help="Keep the build directory for debugging.",
+    ),
 ) -> None:
     """
     Build a bootable Doomsday OS image.
     
     Creates a hybrid ISO that can be written to USB or used in a VM.
+    Requires ZIM files to be downloaded first (doomsday download).
     """
+    asyncio.run(_build_async(
+        config_path=config,
+        output_path=output,
+        downloads_dir=downloads_dir,
+        output_format=format,
+        skip_download_check=skip_download_check,
+        keep_build_dir=keep_build_dir,
+    ))
+
+
+async def _build_async(
+    config_path: str,
+    output_path: str,
+    downloads_dir: str,
+    output_format: str,
+    skip_download_check: bool,
+    keep_build_dir: bool,
+) -> None:
+    """Async implementation of the build command."""
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+    from rich.live import Live
+    from rich.table import Table
+    
+    from doomsday.config import load_config
+    from doomsday.image import ImageBuilder, BuildOptions, BuildProgress, BuildStatus
+    
+    # Load configuration
+    try:
+        cfg = load_config(config_path)
+    except FileNotFoundError:
+        console.print(f"[red]Error:[/red] Configuration file not found: {config_path}")
+        console.print(
+            "\n[dim]Hint: Create a doomsday.toml file or run 'doomsday init'[/dim]"
+        )
+        raise typer.Exit(1)
+    except Exception as e:
+        console.print(f"[red]Error loading config:[/red] {e}")
+        raise typer.Exit(1)
+    
+    # Display build plan
+    console.print()
     console.print(
         Panel(
-            "[bold yellow]⚠️ Not yet implemented[/bold yellow]\n\n"
-            "The image builder is coming soon.\n"
-            "This will generate a bootable ISO with:\n"
-            "- Fedora IoT base\n"
-            "- Ollama + selected LLM\n"
-            "- Kiwix + selected ZIM files\n"
-            "- Agent runtime service",
-            title="[bold]doomsday build[/bold]",
-            border_style="yellow",
+            f"[bold]Building Doomsday OS Image[/bold]\n\n"
+            f"Configuration: [cyan]{config_path}[/cyan]\n"
+            f"Output: [cyan]{output_path}[/cyan]\n"
+            f"Format: [cyan]{output_format}[/cyan]\n\n"
+            f"[bold]Content:[/bold]\n"
+            f"  Models: {len(cfg.models)} ({', '.join(m.id for m in cfg.models)})\n"
+            f"  ZIM files: {len(cfg.zim_files)} ({', '.join(z.id for z in cfg.zim_files)})",
+            title="[bold cyan]Doomsday Build[/bold cyan]",
+            border_style="cyan",
         )
     )
+    console.print()
+    
+    # Create build options
+    options = BuildOptions(
+        output_path=Path(output_path),
+        output_format=output_format,
+        downloads_dir=Path(downloads_dir),
+        skip_checksum=skip_download_check,
+        keep_build_dir=keep_build_dir,
+    )
+    
+    # Create builder
+    builder = ImageBuilder(cfg, options)
+    
+    # Create progress display
+    def render_progress(progress: BuildProgress) -> Table:
+        """Render the build progress as a table."""
+        table = Table(show_header=True, header_style="bold")
+        table.add_column("Step", style="dim")
+        table.add_column("Description")
+        table.add_column("Status")
+        table.add_column("Time")
+        
+        for step in progress.steps:
+            status_style = {
+                BuildStatus.PENDING: "dim",
+                BuildStatus.RUNNING: "yellow",
+                BuildStatus.COMPLETED: "green",
+                BuildStatus.FAILED: "red",
+                BuildStatus.SKIPPED: "dim",
+            }.get(step.status, "")
+            
+            status_icon = {
+                BuildStatus.PENDING: "○",
+                BuildStatus.RUNNING: "◐",
+                BuildStatus.COMPLETED: "✓",
+                BuildStatus.FAILED: "✗",
+                BuildStatus.SKIPPED: "—",
+            }.get(step.status, "?")
+            
+            time_str = ""
+            if step.duration_seconds is not None:
+                time_str = f"{step.duration_seconds:.1f}s"
+            
+            table.add_row(
+                step.name,
+                step.description,
+                f"[{status_style}]{status_icon} {step.status.value}[/]",
+                time_str,
+            )
+        
+        return table
+    
+    # Run the build with live progress display
+    progress_state: BuildProgress | None = None
+    
+    def on_progress(progress: BuildProgress) -> None:
+        nonlocal progress_state
+        progress_state = progress
+    
+    builder.set_progress_callback(on_progress)
+    
+    # Execute build
+    console.print("[bold]Starting build...[/bold]\n")
+    
+    result = await builder.build()
+    
+    # Display final progress
+    if progress_state:
+        console.print(render_progress(progress_state))
+        console.print()
+    
+    # Display result
+    if result.success:
+        size_mb = result.image_size_bytes / (1024 * 1024) if result.image_size_bytes else 0
+        console.print(
+            Panel(
+                f"[bold green]✓ Build completed successfully![/bold green]\n\n"
+                f"Output: [cyan]{result.output_path}[/cyan]\n"
+                f"Size: [cyan]{size_mb:.1f} MB[/cyan]\n"
+                f"Duration: [cyan]{result.duration_seconds:.1f}s[/cyan]"
+                + (f"\nChecksum: [dim]{result.checksum}[/dim]" if result.checksum else ""),
+                title="[bold green]Build Complete[/bold green]",
+                border_style="green",
+            )
+        )
+    else:
+        console.print(
+            Panel(
+                f"[bold red]✗ Build failed[/bold red]\n\n"
+                f"Error: {result.error}",
+                title="[bold red]Build Failed[/bold red]",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(1)
 
 
 @app.command()

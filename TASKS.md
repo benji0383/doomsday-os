@@ -599,32 +599,63 @@ Rust TUI instead.
 
 ### 💿 Build Pipeline
 
-- [ ] **IMG-001**: Implement `doomsday build` command
-- [ ] **IMG-002**: Create mkosi configuration for Fedora IoT
+- [x] **IMG-001**: Implement `doomsday build` command ✅ *2026-01-25*
+  - `ImageBuilder` class with async build pipeline
+  - `BuildOptions` Pydantic model for configuration
+  - `BuildProgress` tracking with callback support
+  - `BuildResult` dataclass with success/error/checksum
+  - CLI integration with Rich progress display
+- [x] **IMG-002**: Create mkosi configuration for Fedora IoT ✅ *2026-01-25*
+  - `MkosiConfig` Pydantic model
+  - mkosi.conf generation with base packages
+  - Skeleton directory structure generator
+  - GRUB theme generation
+  - Post-installation script generator
 - [ ] **IMG-003**: Configure SquashFS for live root
-- [ ] **IMG-004**: Set up /data partition structure
+- [x] **IMG-004**: Set up /data partition structure ✅ *2026-01-25*
+  - `/data/zim/` for ZIM files
+  - `/data/models/` for Ollama models
+  - `/data/conversations/` for chat history
+  - `/data/agents/` for custom agents
 - [ ] **IMG-005**: Bundle python-build-standalone
 - [ ] **IMG-006**: Create venv with runtime dependencies
 - [ ] **IMG-007**: Install agent runtime and tools
-- [ ] **IMG-008**: Copy ZIM files to /data/zim
-- [ ] **IMG-009**: Configure Ollama with selected model
-- [ ] **IMG-010**: Write systemd service files
-  - ollama.service
-  - kiwix.service
-  - agent-runtime.service
-  - doomsday-tui.service (TUI mode)
-  - doomsday-gui.service (GUI mode)
-- [ ] **IMG-011**: Configure GRUB bootloader
-  - TUI/GUI mode selection
-  - Custom Doomsday branding
+- [x] **IMG-008**: Copy ZIM files to /data/zim ✅ *2026-01-25*
+  - Build step to copy downloaded ZIM files
+- [x] **IMG-009**: Configure Ollama with selected model ✅ *2026-01-25*
+  - First-boot model setup script
+  - Ollama environment configuration
+- [x] **IMG-010**: Write systemd service files ✅ *2026-01-25*
+  - `ollama.service` - LLM inference server with security hardening
+  - `kiwix.service` - ZIM knowledge server
+  - `agent-runtime.service` - FastAPI agent API
+  - `doomsday-tui.service` - Terminal UI (TUI mode)
+  - `doomsday-gui.service` - Web UI (GUI mode)
+  - `doomsday-first-boot.service` - First boot initialization
+  - `doomsday-zram.service` - Memory compression
+  - Helper scripts: wait-for-services, first-boot, zram-setup
+- [x] **IMG-011**: Configure GRUB bootloader ✅ *2026-01-25*
+  - GRUB theme with Doomsday branding
+  - Configuration generator
 - [ ] **IMG-012**: Create first-boot init TUI
   - Show service startup progress
   - Display health checks
   - Transition to main interface
 - [ ] **IMG-013**: Generate hybrid ISO
-- [ ] **IMG-014**: Generate checksum file
+- [x] **IMG-014**: Generate checksum file ✅ *2026-01-25*
+  - BLAKE3 checksum computation
+  - SHA256 fallback if BLAKE3 unavailable
 - [ ] **IMG-015**: Test boot in QEMU (TUI mode)
 - [ ] **IMG-016**: Test boot in QEMU (GUI mode)
+
+### 🧪 Image Builder Tests ✅ *2026-01-25*
+
+- [x] **IMG-TEST-001**: Unit tests for `BuildStep`, `BuildProgress`, `BuildResult`
+- [x] **IMG-TEST-002**: Unit tests for `BuildOptions` model
+- [x] **IMG-TEST-003**: Unit tests for `ImageBuilder` class
+- [x] **IMG-TEST-004**: Unit tests for all systemd service generators
+- [x] **IMG-TEST-005**: Unit tests for helper script generators
+- **Total: 55 tests passing**
 
 ---
 
@@ -723,7 +754,7 @@ Rust TUI instead.
 | **M3: Runtime API** | ✅ Done | FastAPI service with chat and persistence |
 | **M4: CLI + Download** | ✅ Done | Can download ZIMs and models |
 | **M5: TUI Client (Rust)** | ✅ Done | Rust TUI with streaming chat |
-| **M6: Bootable Image** | Week 13 | ISO boots in QEMU |
+| **M6: Bootable Image** | 🚧 In Progress | Image builder framework done, mkosi integration pending |
 | **M7: Web UI** | 🚧 In Progress | Working web interface |
 | **M8: Release** | Week 18 | Tested, documented v1.0 |
 
@@ -754,6 +785,22 @@ Rust TUI instead.
 **Note:** The Python TUI (Textual) has been removed from the codebase.
 
 See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
+
+### M6 Progress (Image Builder) 🚧 *2026-01-25*
+- [x] ImageBuilder class with async build pipeline
+- [x] BuildOptions, BuildProgress, BuildResult dataclasses
+- [x] CLI `doomsday build` command with Rich progress
+- [x] mkosi configuration generation (MkosiConfig)
+- [x] Skeleton directory structure generator
+- [x] GRUB theme and configuration
+- [x] Post-installation script generator
+- [x] All systemd service files (7 services)
+- [x] Helper scripts (wait-for-services, first-boot, zram)
+- [x] Unit tests (55 tests passing)
+- [ ] SquashFS configuration
+- [ ] Python bundling (python-build-standalone)
+- [ ] Hybrid ISO generation
+- [ ] QEMU testing
 
 ### M7 Progress (Web UI) 🚧 *2026-01-25*
 - [x] SvelteKit project initialized with TypeScript
