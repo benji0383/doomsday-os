@@ -719,7 +719,7 @@ doomsday-os/
 - [x] **WEB-005**: Implement conversation sidebar ✅ *2026-01-25*
 - [x] **WEB-006**: Implement message list with markdown ✅ *2026-01-25*
 - [x] **WEB-007**: Implement SSE client for streaming ✅ *2026-01-25*
-- [ ] **WEB-008**: Add tool call visibility (collapsible)
+- [x] **WEB-008**: Add tool call visibility (collapsible) ✅ *2026-01-25*
 - [ ] **WEB-009**: Implement citation display with Kiwix links
 - [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
 - [ ] **WEB-011**: Build static assets
@@ -827,7 +827,9 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 - [x] Sidebar component (agents, models, conversations)
 - [x] Dark theme support
 - [x] SSE client for streaming responses
-- [ ] Tool call visibility (collapsible)
+- [x] Tool call visibility (collapsible) ✅ *2026-01-25*
+  - ToolCallDisplay component for message history
+  - StreamingToolCalls component for live tool usage
 - [ ] Citation display with Kiwix links
 - [ ] Static build configuration
 - [ ] Runtime integration (serve static files)
