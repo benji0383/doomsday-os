@@ -1,5 +1,11 @@
-@import 'tailwindcss';
-@plugin '@tailwindcss/typography';
+@import "tailwindcss";
+
+@plugin "@tailwindcss/typography";
+
+/* Ensure all source files are scanned */
+@source "../lib/**/*.svelte";
+@source "../lib/**/*.ts";
+@source "./**/*.svelte";
 
 /* Base styles */
 :root {
