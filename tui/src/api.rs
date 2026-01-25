@@ -455,7 +455,8 @@ impl DoomsdayClient {
 /// Parse an SSE event from the buffer.
 /// 
 /// Handles SSE events in the format:
-/// ```text
+/// 
+/// ```ignore
 /// data: {"type": "message", "content": "Hello"}
 /// ```
 /// 

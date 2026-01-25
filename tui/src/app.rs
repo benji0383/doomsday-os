@@ -309,16 +309,16 @@ impl App {
         }
     }
 
-    /// Fallback method to get Kiwix books by querying the content endpoint.
+    /// Fallback method to get Kiwix books by querying the nojs endpoint.
     async fn fetch_kiwix_books_fallback(&self) -> Vec<KiwixBook> {
         let client = reqwest::Client::new();
-        // Try the content endpoint
-        let content_url = format!("{}/content", self.kiwix_url);
+        // Try the nojs endpoint which provides a simpler HTML listing
+        let nojs_url = format!("{}/nojs", self.kiwix_url);
         
-        if let Ok(response) = client.get(&content_url).send().await {
+        if let Ok(response) = client.get(&nojs_url).send().await {
             if let Ok(text) = response.text().await {
-                // Look for links to .zim files
-                return parse_kiwix_content_page(&text);
+                // Look for book links
+                return parse_kiwix_nojs_page(&text);
             }
         }
         
@@ -1172,6 +1172,77 @@ mod tests {
         assert_eq!(app.mode, Mode::Input);
         assert_eq!(app.focus, Focus::Input);
     }
+
+    #[test]
+    fn test_parse_kiwix_catalog() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>All Entries</title>
+  <entry>
+    <id>urn:uuid:c89dc66d-43be-4f6c-0564-598ba2f063a6</id>
+    <title>WikiMed Medical Encyclopedia</title>
+    <link rel="http://opds-spec.org/image/thumbnail"
+          href="/catalog/v2/illustration/c89dc66d/?size=48"
+          type="image/png"/>
+    <link type="text/html" href="/content/wikipedia_en_medicine_maxi_2025-09" />
+  </entry>
+  <entry>
+    <id>urn:uuid:abc123</id>
+    <title>Test Book</title>
+    <link type="text/html" href="/content/test_book_2025" />
+  </entry>
+</feed>"#;
+
+        let books = parse_kiwix_catalog(xml);
+        assert_eq!(books.len(), 2);
+        assert_eq!(books[0].id, "wikipedia_en_medicine_maxi_2025-09");
+        assert_eq!(books[0].title, "WikiMed Medical Encyclopedia");
+        assert_eq!(books[1].id, "test_book_2025");
+        assert_eq!(books[1].title, "Test Book");
+    }
+
+    #[test]
+    fn test_parse_kiwix_nojs_page() {
+        let html = r#"<!DOCTYPE html>
+<html>
+<body>
+  <div class="book__list">
+    <div class="book__wrapper">
+      <a class="book__link" href="/content/wikipedia_en_medicine_maxi_2025-09" title="Preview">
+        <div class="book__icon"></div>
+        <div class="book__header">
+          <div id="book__title">WikiMed Medical Encyclopedia</div>
+        </div>
+      </a>
+    </div>
+    <div class="book__wrapper">
+      <a class="book__link" href="/content/another_book_2025" title="Preview">
+        <div id="book__title">Another Book</div>
+      </a>
+    </div>
+  </div>
+</body>
+</html>"#;
+
+        let books = parse_kiwix_nojs_page(html);
+        assert_eq!(books.len(), 2);
+        assert_eq!(books[0].id, "wikipedia_en_medicine_maxi_2025-09");
+        assert_eq!(books[0].title, "WikiMed Medical Encyclopedia");
+        assert_eq!(books[1].id, "another_book_2025");
+        assert_eq!(books[1].title, "Another Book");
+    }
+
+    #[test]
+    fn test_parse_kiwix_catalog_html_entities() {
+        let xml = r#"<entry>
+    <title>Test &amp; Book &lt;2025&gt;</title>
+    <link type="text/html" href="/content/test_book" />
+</entry>"#;
+
+        let books = parse_kiwix_catalog(xml);
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].title, "Test & Book <2025>");
+    }
 }
 
 // ============================================================
@@ -1183,23 +1254,32 @@ fn parse_kiwix_catalog(xml: &str) -> Vec<KiwixBook> {
     let mut books = Vec::new();
     
     // Simple XML parsing - look for <entry> elements
-    // Format: <entry><title>...</title><link href="..." /></entry>
+    // Format: <entry><title>...</title><link type="text/html" href="/content/..." /></entry>
     for entry in xml.split("<entry") {
         if let Some(title_start) = entry.find("<title>") {
             if let Some(title_end) = entry.find("</title>") {
                 let title = &entry[title_start + 7..title_end];
                 
-                // Look for the content link
-                if let Some(href_start) = entry.find("href=\"/") {
-                    if let Some(href_end) = entry[href_start + 6..].find('"') {
-                        let href = &entry[href_start + 6..href_start + 6 + href_end];
-                        // Extract the book ID from href (e.g., "/wikipedia_en_medicine_maxi_2025-09")
-                        let id = href.trim_start_matches('/').to_string();
-                        if !id.is_empty() && !id.contains("catalog") {
-                            books.push(KiwixBook {
-                                id,
-                                title: html_decode(title),
-                            });
+                // Look for the content link - must have type="text/html"
+                // The link format is: <link type="text/html" href="/content/book_id" />
+                if let Some(link_start) = entry.find("type=\"text/html\"") {
+                    // Find the href attribute in this link element
+                    let link_section = &entry[link_start..];
+                    if let Some(href_pos) = link_section.find("href=\"") {
+                        let href_start = href_pos + 6;
+                        if let Some(href_end) = link_section[href_start..].find('"') {
+                            let href = &link_section[href_start..href_start + href_end];
+                            // Extract the book ID from href (e.g., "/content/wikipedia_en_medicine_maxi_2025-09")
+                            let id = href
+                                .trim_start_matches('/')
+                                .trim_start_matches("content/")
+                                .to_string();
+                            if !id.is_empty() {
+                                books.push(KiwixBook {
+                                    id,
+                                    title: html_decode(title),
+                                });
+                            }
                         }
                     }
                 }
@@ -1210,33 +1290,43 @@ fn parse_kiwix_catalog(xml: &str) -> Vec<KiwixBook> {
     books
 }
 
-/// Parse Kiwix content page HTML to extract book links.
-fn parse_kiwix_content_page(html: &str) -> Vec<KiwixBook> {
+/// Parse Kiwix nojs page HTML to extract book links.
+/// The nojs page has structure like:
+/// <a class="book__link" href="/content/book_id" title="Preview">
+///   <div id="book__title">Book Title</div>
+/// </a>
+fn parse_kiwix_nojs_page(html: &str) -> Vec<KiwixBook> {
     let mut books = Vec::new();
     
-    // Look for links to content (books)
-    // Typical format: <a href="/wikipedia_en_medicine_maxi_2025-09">Wikipedia Medicine</a>
-    for line in html.lines() {
-        if line.contains("href=\"/") && !line.contains("catalog") && !line.contains("skin") {
-            if let Some(href_start) = line.find("href=\"/") {
-                let rest = &line[href_start + 7..];
-                if let Some(href_end) = rest.find('"') {
-                    let id = rest[..href_end].to_string();
-                    
-                    // Try to extract title from the link text
-                    let title = if let Some(text_start) = rest.find('>') {
-                        if let Some(text_end) = rest[text_start..].find('<') {
-                            rest[text_start + 1..text_start + text_end].trim().to_string()
+    // Look for book links in the nojs page
+    // Format: <a class="book__link" href="/content/book_id" ...>
+    for link_start in html.match_indices("class=\"book__link\"") {
+        let section = &html[link_start.0..];
+        
+        // Find the href attribute
+        if let Some(href_pos) = section.find("href=\"/content/") {
+            let href_start = href_pos + 15; // length of 'href="/content/'
+            if let Some(href_end) = section[href_start..].find('"') {
+                let id = section[href_start..href_start + href_end].to_string();
+                
+                // Try to find the title in book__title div
+                let title = if let Some(title_div_start) = section.find("id=\"book__title\"") {
+                    let title_section = &section[title_div_start..];
+                    if let Some(title_start) = title_section.find('>') {
+                        if let Some(title_end) = title_section[title_start + 1..].find('<') {
+                            html_decode(title_section[title_start + 1..title_start + 1 + title_end].trim())
                         } else {
                             id.clone()
                         }
                     } else {
                         id.clone()
-                    };
-                    
-                    if !id.is_empty() && !id.starts_with("static") {
-                        books.push(KiwixBook { id, title });
                     }
+                } else {
+                    id.clone()
+                };
+                
+                if !id.is_empty() {
+                    books.push(KiwixBook { id, title });
                 }
             }
         }
@@ -1254,4 +1344,5 @@ fn html_decode(s: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
+        .replace("&apos;", "'")
 }

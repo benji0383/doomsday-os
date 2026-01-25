@@ -295,7 +295,13 @@ tui/
 
 - [x] **KIWIX-001**: Implement KiwixModal ✅ *2026-01-25*
 - [x] **KIWIX-002**: Fetch available books from Kiwix server ✅ *2026-01-25*
+  - Fixed XML OPDS catalog parsing to handle `type="text/html"` links correctly
+  - Added `/nojs` fallback endpoint for simpler HTML parsing
 - [x] **KIWIX-003**: Open selected book in terminal browser (w3m/lynx) ✅ *2026-01-25*
+- [x] **KIWIX-004**: Fix "No Kiwix books detected" bug ✅ *2026-01-25*
+  - Root cause: `parse_kiwix_catalog` was matching catalog thumbnail links instead of content links
+  - Fixed by looking for `type="text/html"` attribute in link elements
+  - Added `parse_kiwix_nojs_page` as robust fallback parser
 
 ---
 
@@ -319,7 +325,11 @@ tui/
 
 - [x] **TEST-020**: Add unit tests for state management ✅ *2026-01-25* (partial)
   - test_new_conversation_resets_state
-  - Now 20 unit tests passing
+  - Now 23 unit tests passing
+- [x] **TEST-023**: Add unit tests for Kiwix book parsing ✅ *2026-01-25*
+  - test_parse_kiwix_catalog
+  - test_parse_kiwix_nojs_page  
+  - test_parse_kiwix_catalog_html_entities
 - [ ] **TEST-021**: Add unit tests for event handling
 - [ ] **TEST-022**: Add widget snapshot tests (if feasible)
 
