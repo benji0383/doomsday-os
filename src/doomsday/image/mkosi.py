@@ -116,6 +116,7 @@ QemuSmp=2
             
             # Boot
             "grub2-efi-x64",
+            "grub2-efi-x64-modules",  # Required for mkosi to build EFI bootloader
             "grub2-tools",
             "shim-x64",
             "efibootmgr",
