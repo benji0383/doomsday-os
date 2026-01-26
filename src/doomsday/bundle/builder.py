@@ -576,7 +576,8 @@ class BundleBuilder:
         if proc.returncode != 0:
             raise RuntimeError(f"Failed to build launcher: {stderr.decode()}")
         
-        return launcher_dir / "target" / "release" / "doomsday-launcher"
+        # The binary is named "doomsday" (as defined in [[bin]] in Cargo.toml)
+        return launcher_dir / "target" / "release" / "doomsday"
     
     async def _calculate_file_checksum(self, path: Path) -> str:
         """Calculate BLAKE3 or SHA256 checksum of a file."""

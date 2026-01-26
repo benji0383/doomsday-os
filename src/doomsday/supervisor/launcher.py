@@ -61,6 +61,7 @@ class SupervisorConfig:
         doomsday_root = os.environ.get("DOOMSDAY_ROOT")
         
         if doomsday_root:
+            # Running from fat binary - use embedded binaries
             root = Path(doomsday_root)
             bin_dir = root / "bin"
             
@@ -75,10 +76,65 @@ class SupervisorConfig:
             
             if self.tui_binary is None:
                 self.tui_binary = bin_dir / "doomsday-tui"
+        else:
+            # Running in development mode - auto-detect from component cache
+            self._detect_from_component_cache()
         
         # Set up default log config if not provided
         if self.log_config is None:
             self.log_config = LogConfig(level=self.log_level)
+    
+    def _detect_from_component_cache(self) -> None:
+        """
+        Auto-detect binary paths from the component download cache.
+        
+        This is used in development mode when not running from the fat binary.
+        Components are downloaded by `doomsday download-components` to
+        ~/.cache/doomsday/downloads/extracted/
+        """
+        import platform as plat
+        
+        cache_dir = Path.home() / ".cache" / "doomsday" / "downloads" / "extracted"
+        if not cache_dir.exists():
+            return
+        
+        # Determine platform suffix for kiwix
+        machine = plat.machine().lower()
+        if machine in ("x86_64", "amd64"):
+            kiwix_arch = "x86_64"
+        elif machine in ("aarch64", "arm64"):
+            kiwix_arch = "aarch64"
+        else:
+            kiwix_arch = machine
+        
+        # Find Ollama binary (search for any version)
+        if self.ollama_binary is None:
+            ollama_dir = cache_dir / "ollama"
+            if ollama_dir.exists():
+                for version_dir in sorted(ollama_dir.iterdir(), reverse=True):
+                    ollama_bin = version_dir / "bin" / "ollama"
+                    if ollama_bin.exists():
+                        self.ollama_binary = ollama_bin
+                        break
+        
+        # Find Kiwix binaries (search for any version)
+        if self.kiwix_serve_binary is None or self.kiwix_manage_binary is None:
+            kiwix_dir = cache_dir / "kiwix"
+            if kiwix_dir.exists():
+                for version_dir in sorted(kiwix_dir.iterdir(), reverse=True):
+                    # Look for the kiwix-tools subdirectory
+                    for subdir in version_dir.iterdir():
+                        if subdir.is_dir() and subdir.name.startswith("kiwix-tools"):
+                            serve_bin = subdir / "kiwix-serve"
+                            manage_bin = subdir / "kiwix-manage"
+                            if serve_bin.exists() and self.kiwix_serve_binary is None:
+                                self.kiwix_serve_binary = serve_bin
+                            if manage_bin.exists() and self.kiwix_manage_binary is None:
+                                self.kiwix_manage_binary = manage_bin
+                            if self.kiwix_serve_binary and self.kiwix_manage_binary:
+                                break
+                    if self.kiwix_serve_binary and self.kiwix_manage_binary:
+                        break
 
 
 class Supervisor:
