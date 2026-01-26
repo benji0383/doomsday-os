@@ -253,37 +253,37 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
             })
             .collect()
     } else {
-        // Empty chat - show Doomsday ASCII art
+        // Empty chat - show DoomsdayOS ASCII art
         vec![
             Line::from(""),
             Line::from(""),
             Line::from(Span::styled(
-                "██████╗  ██████╗  ██████╗ ███╗   ███╗███████╗██████╗  █████╗ ██╗   ██╗",
+                "██████╗  ██████╗  ██████╗ ███╗   ███╗███████╗██████╗  █████╗ ██╗   ██╗ ██████╗ ███████╗",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(Span::styled(
-                "██╔══██╗██╔═══██╗██╔═══██╗████╗ ████║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝",
+                "██╔══██╗██╔═══██╗██╔═══██╗████╗ ████║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝██╔═══██╗██╔════╝",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(Span::styled(
-                "██║  ██║██║   ██║██║   ██║██╔████╔██║███████╗██║  ██║███████║ ╚████╔╝ ",
+                "██║  ██║██║   ██║██║   ██║██╔████╔██║███████╗██║  ██║███████║ ╚████╔╝ ██║   ██║███████╗",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(Span::styled(
-                "██║  ██║██║   ██║██║   ██║██║╚██╔╝██║╚════██║██║  ██║██╔══██║  ╚██╔╝  ",
+                "██║  ██║██║   ██║██║   ██║██║╚██╔╝██║╚════██║██║  ██║██╔══██║  ╚██╔╝  ██║   ██║╚════██║",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(Span::styled(
-                "██████╔╝╚██████╔╝╚██████╔╝██║ ╚═╝ ██║███████║██████╔╝██║  ██║   ██║   ",
+                "██████╔╝╚██████╔╝╚██████╔╝██║ ╚═╝ ██║███████║██████╔╝██║  ██║   ██║   ╚██████╔╝███████║",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(Span::styled(
-                "╚═════╝  ╚═════╝  ╚═════╝ ╚═╝     ╚═╝╚══════╝╚═════╝ ╚═╝  ╚═╝   ╚═╝   ",
+                "╚═════╝  ╚═════╝  ╚═════╝ ╚═╝     ╚═╝╚══════╝╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚══════╝",
                 Style::default().fg(colors::PRIMARY),
             )),
             Line::from(""),
             Line::from(Span::styled(
-                "        AI Agents for the End of the World",
+                "            AI Agents for the End of the World",
                 Style::default().fg(colors::DIM),
             )),
             Line::from(""),
