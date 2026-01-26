@@ -195,6 +195,11 @@ class ImageBuilder:
                 stage=BuildStage.ASSEMBLE,
             ),
             BuildStep(
+                name="install_python_bundle",
+                description="Install Python standalone bundle",
+                stage=BuildStage.ASSEMBLE,
+            ),
+            BuildStep(
                 name="install_tui",
                 description="Install Rust TUI binary",
                 stage=BuildStage.ASSEMBLE,
@@ -412,6 +417,46 @@ aiosqlite>=0.19.0
         
         # Create a marker file indicating runtime should be installed
         (opt_dir / ".install-runtime").touch()
+    
+    async def _step_install_python_bundle(self) -> None:
+        """Install Python standalone bundle scripts and configuration."""
+        build_dir = self._get_build_dir()
+        extra_dir = build_dir / "mkosi.extra"
+        
+        from doomsday.image.python_bundle import (
+            PythonBundleConfig,
+            get_all_python_bundle_files,
+            get_python_bundle_url,
+        )
+        
+        # Generate Python bundle configuration
+        config = PythonBundleConfig()
+        
+        # Get all Python bundle files (scripts and configs)
+        bundle_files = get_all_python_bundle_files(config)
+        
+        for file_path, content in bundle_files.items():
+            full_path = extra_dir / file_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            full_path.write_text(content)
+            
+            # Make scripts executable
+            if file_path.startswith("usr/local/bin/"):
+                full_path.chmod(0o755)
+        
+        # Write the download URL to a config file for reference
+        config_dir = extra_dir / "etc" / "doomsday"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        
+        python_config = f"""# Python Bundle Configuration for Doomsday OS
+# This file contains the Python standalone build configuration.
+
+PYTHON_VERSION="{config.version}"
+PYTHON_RELEASE="{config.release}"
+PYTHON_DOWNLOAD_URL="{get_python_bundle_url(config)}"
+PYTHON_INSTALL_PATH="{config.install_path}"
+"""
+        (config_dir / "python.conf").write_text(python_config)
     
     async def _step_install_tui(self) -> None:
         """Install the Rust TUI binary."""

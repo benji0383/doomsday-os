@@ -623,7 +623,17 @@ Rust TUI instead.
   - `/data/models/` for Ollama models
   - `/data/conversations/` for chat history
   - `/data/agents/` for custom agents
-- [ ] **IMG-005**: Bundle python-build-standalone
+- [x] **IMG-005**: Bundle python-build-standalone ✅ *2026-01-26*
+  - `python_bundle.py` module for standalone Python builds
+  - `PythonBundleConfig` dataclass for configuration
+  - Support for Python 3.12 and 3.13
+  - Support for x86_64 and aarch64 architectures
+  - Support for glibc and musl platforms
+  - Download URL generation from astral-sh/python-build-standalone
+  - Environment setup script for PATH and PYTHONHOME
+  - Venv setup script with runtime dependencies
+  - Python installation and download scripts
+  - 32 unit tests for Python bundling module
 - [x] **IMG-006**: Create venv with runtime dependencies ✅ *2026-01-25*
   - `_step_install_runtime()` creates requirements.txt
   - Post-install script sets up venv
@@ -677,7 +687,8 @@ Rust TUI instead.
 - [x] **IMG-TEST-006**: Unit tests for first-boot TUI module ✅ *2026-01-25*
 - [x] **IMG-TEST-007**: Unit tests for SquashFS module ✅ *2026-01-26*
 - [x] **IMG-TEST-008**: Unit tests for QEMU module ✅ *2026-01-26*
-- **Total: 134 tests passing**
+- [x] **IMG-TEST-009**: Unit tests for Python bundling module ✅ *2026-01-26*
+- **Total: 166 tests passing**
 
 ---
 
@@ -844,8 +855,12 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
   - QemuConfig for VM configuration
   - Test script generation with port forwarding
   - Persistence disk setup scripts
-- [x] Unit tests (134 tests passing) ✅ *2026-01-26*
-- [ ] Python bundling (python-build-standalone)
+- [x] Python bundling (python-build-standalone) ✅ *2026-01-26*
+  - PythonBundleConfig for version/architecture selection
+  - Download URL generation from astral-sh releases
+  - Environment, install, and venv setup scripts
+  - Support for x86_64/aarch64 and glibc/musl
+- [x] Unit tests (166 tests passing) ✅ *2026-01-26*
 - [ ] Hybrid ISO generation (mkosi integration)
 - [ ] QEMU boot testing (manual verification)
 

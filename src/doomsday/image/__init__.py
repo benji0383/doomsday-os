@@ -61,6 +61,21 @@ from doomsday.image.qemu import (
     generate_setup_persistence_script,
     get_all_qemu_files,
 )
+from doomsday.image.python_bundle import (
+    Architecture,
+    Platform,
+    PythonBundleConfig,
+    PythonBundleResult,
+    PythonVersion,
+    calculate_bundle_size,
+    generate_python_download_script,
+    generate_python_env_script,
+    generate_python_install_script,
+    generate_python_venv_setup_script,
+    get_all_python_bundle_files,
+    get_python_bundle_filename,
+    get_python_bundle_url,
+)
 
 __all__ = [
     # Builder classes
@@ -113,4 +128,18 @@ __all__ = [
     "generate_qemu_test_script",
     "generate_setup_persistence_script",
     "get_all_qemu_files",
+    # Python bundling
+    "Architecture",
+    "Platform",
+    "PythonBundleConfig",
+    "PythonBundleResult",
+    "PythonVersion",
+    "calculate_bundle_size",
+    "generate_python_download_script",
+    "generate_python_env_script",
+    "generate_python_install_script",
+    "generate_python_venv_setup_script",
+    "get_all_python_bundle_files",
+    "get_python_bundle_filename",
+    "get_python_bundle_url",
 ]
