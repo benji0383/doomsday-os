@@ -866,10 +866,10 @@ impl App {
                 }
             }
             Focus::Chat => {
-                // Scroll to the end - use a large number since chat_total_lines
-                // is updated during rendering. Using a large value ensures
-                // we always scroll to the actual bottom.
-                self.chat_scroll = self.chat_total_lines.saturating_sub(1).max(10000);
+                // Scroll to the end - use usize::MAX since chat_total_lines
+                // is updated during rendering. The scroll value will be clamped
+                // during rendering, so using MAX ensures we always reach the bottom.
+                self.chat_scroll = usize::MAX;
             }
             Focus::Input => {}
         }

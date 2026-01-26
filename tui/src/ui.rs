@@ -338,9 +338,17 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
         " New Conversation ".to_string()
     };
 
+    // Calculate the maximum safe scroll value to prevent overflow in ratatui
+    // The inner height is area height minus 2 for borders
+    let inner_height = area.height.saturating_sub(2) as usize;
+    let total_lines = display_lines.len();
+    let max_scroll = total_lines.saturating_sub(inner_height);
+    // Clamp scroll to the valid range and ensure it fits in u16
+    let clamped_scroll = app.chat_scroll.min(max_scroll).min(u16::MAX as usize) as u16;
+
     let chat = Paragraph::new(display_lines)
         .wrap(Wrap { trim: false })
-        .scroll((app.chat_scroll as u16, 0))
+        .scroll((clamped_scroll, 0))
         .block(
             Block::default()
                 .borders(Borders::ALL)
