@@ -122,3 +122,5 @@ Desktop.ini
 *.bak
 *.tmp
 *.temp
+
+/tmp
