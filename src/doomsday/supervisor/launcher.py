@@ -135,6 +135,26 @@ class SupervisorConfig:
                                 break
                     if self.kiwix_serve_binary and self.kiwix_manage_binary:
                         break
+        
+        # Find TUI binary
+        # First check the component cache, then fall back to local development build
+        if self.tui_binary is None:
+            tui_dir = cache_dir / "tui"
+            if tui_dir.exists():
+                for version_dir in sorted(tui_dir.iterdir(), reverse=True):
+                    tui_bin = version_dir / "doomsday-tui"
+                    if tui_bin.exists():
+                        self.tui_binary = tui_bin
+                        break
+            
+            # Fall back to local development build
+            if self.tui_binary is None:
+                # Check relative to current file (src/doomsday/supervisor/launcher.py)
+                # Go up to project root and look in tui/target/release/
+                project_root = Path(__file__).parent.parent.parent.parent
+                local_tui = project_root / "tui" / "target" / "release" / "doomsday-tui"
+                if local_tui.exists():
+                    self.tui_binary = local_tui
 
 
 class Supervisor:
