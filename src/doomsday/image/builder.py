@@ -1043,8 +1043,7 @@ CleanPackageMetadata=yes
 SkeletonTrees=mkosi.skeleton
 ExtraTrees=mkosi.extra
 
-# Post-installation scripts
-PostInstallationScripts=mkosi.postinst.d
+# Post-installation scripts auto-discovered from mkosi.postinst.d/
 
 Packages=
     # Base system
