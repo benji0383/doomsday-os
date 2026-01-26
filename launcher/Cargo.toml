@@ -1,0 +1,47 @@
+[package]
+name = "doomsday-launcher"
+version = "0.1.0"
+edition = "2021"
+description = "Self-extracting launcher for Doomsday OS fat binary"
+authors = ["Doomsday OS Team"]
+license = "MIT"
+readme = "README.md"
+
+[[bin]]
+name = "doomsday"
+path = "src/main.rs"
+
+[dependencies]
+# CLI argument parsing
+clap = { version = "4.5", features = ["derive"] }
+
+# Compression
+zstd = "0.13"
+
+# Archive extraction
+tar = "0.4"
+
+# Directory utilities
+dirs = "5.0"
+
+# Hashing for integrity checks
+blake3 = "1.5"
+
+# Error handling
+thiserror = "1.0"
+anyhow = "1.0"
+
+# Memory mapping for embedded archive
+memmap2 = "0.9"
+
+[dev-dependencies]
+tempfile = "3.10"
+assert_cmd = "2.0"
+predicates = "3.1"
+
+[profile.release]
+opt-level = "z"      # Optimize for size
+lto = true           # Link-time optimization
+codegen-units = 1    # Better optimization
+panic = "abort"      # Smaller binary
+strip = true         # Strip symbols

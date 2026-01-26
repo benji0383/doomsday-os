@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 5)  
+> **Updated:** January 26, 2026 (Session 6)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -124,7 +124,7 @@ The following is already implemented and will be reused:
 
 ### 🚀 Rust Launcher Stub
 
-- [ ] **LAUNCH-001**: Create launcher Cargo project
+- [x] **LAUNCH-001**: Create launcher Cargo project ✅ (Session 6)
   ```
   launcher/
   ├── Cargo.toml
@@ -133,7 +133,7 @@ The following is already implemented and will be reused:
   ```
   Dependencies: clap, zstd, tar, dirs, blake3
 
-- [ ] **LAUNCH-002**: Implement CLI argument parsing
+- [x] **LAUNCH-002**: Implement CLI argument parsing ✅ (Session 6)
   ```rust
   #[derive(Parser)]
   struct Args {
@@ -155,33 +155,35 @@ The following is already implemented and will be reused:
   }
   ```
 
-- [ ] **LAUNCH-003**: Implement embedded archive detection
+- [x] **LAUNCH-003**: Implement embedded archive detection ✅ (Session 6)
   - Find `__DOOMSDAY_ARCHIVE__` marker in self
   - Read archive offset and size from trailer
   - Memory-map the archive section
 
-- [ ] **LAUNCH-004**: Implement archive extraction
+- [x] **LAUNCH-004**: Implement archive extraction ✅ (Session 6)
   - Check cache at `~/.cache/doomsday/{version}/`
   - If not cached: extract zstd → tar → filesystem
   - Verify extraction with quick checksum
   - Handle extraction failures gracefully
 
-- [ ] **LAUNCH-005**: Implement environment setup
+- [x] **LAUNCH-005**: Implement environment setup ✅ (Session 6)
   ```rust
   env::set_var("PYTHONHOME", extracted.join("python"));
   env::set_var("DOOMSDAY_ROOT", &extracted);
   env::set_var("DOOMSDAY_DATA", &args.data);
   ```
 
-- [ ] **LAUNCH-006**: Implement exec into Python
+- [x] **LAUNCH-006**: Implement exec into Python ✅ (Session 6)
   - For `doomsday --data ./data`: exec Python supervisor
   - For `doomsday tui`: exec TUI binary
   - For `doomsday extract`: just extract and exit
 
-- [ ] **LAUNCH-007**: Write launcher tests
-  - Test argument parsing
+- [x] **LAUNCH-007**: Write launcher tests ✅ (Session 6)
+  - Test argument parsing (10 tests)
   - Test cache directory creation
   - Test environment variable setup
+  - Test archive detection and extraction
+  - 29 tests total in launcher/src/
 
 ### 📦 Bundle Builder (Python)
 

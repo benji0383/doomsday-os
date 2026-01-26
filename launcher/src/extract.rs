@@ -1,0 +1,284 @@
+//! Archive extraction for the Doomsday fat binary.
+//!
+//! Handles extracting the embedded zstd-compressed tar archive
+//! to the cache directory or a specified output path.
+
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use crate::archive::{detect_archive, get_self_path, ArchiveInfo};
+use crate::config::get_cache_dir;
+use crate::error::{LauncherError, LauncherResult};
+
+/// Version of the current build (embedded at compile time).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Marker file that indicates a successful extraction.
+const EXTRACTION_COMPLETE_MARKER: &str = ".extraction_complete";
+
+/// Extract the embedded archive to the specified output directory.
+///
+/// This is used by the `doomsday extract` command.
+pub fn extract_to(output: &Path) -> LauncherResult<()> {
+    let self_path = get_self_path()?;
+    
+    let archive_info = detect_archive(&self_path)?
+        .ok_or(LauncherError::NotFatBinary)?;
+    
+    eprintln!("Extracting archive to: {}", output.display());
+    eprintln!("Archive size: {} bytes", archive_info.size);
+    
+    // Create output directory
+    fs::create_dir_all(output)?;
+    
+    // Extract the archive
+    extract_archive(&self_path, &archive_info, output)?;
+    
+    eprintln!("Extraction complete!");
+    Ok(())
+}
+
+/// Ensure the archive is extracted to the cache and return the extraction path.
+///
+/// If already extracted and valid, returns the cached path immediately.
+/// Otherwise extracts the archive first.
+pub fn ensure_extracted() -> LauncherResult<PathBuf> {
+    let self_path = get_self_path()?;
+    
+    let archive_info = detect_archive(&self_path)?
+        .ok_or(LauncherError::NotFatBinary)?;
+    
+    let cache_dir = get_cache_dir(VERSION)?;
+    
+    // Check if already extracted
+    if is_extraction_valid(&cache_dir) {
+        return Ok(cache_dir);
+    }
+    
+    // Need to extract
+    eprintln!("First run - extracting embedded archive...");
+    
+    // Clean up any partial extraction
+    if cache_dir.exists() {
+        fs::remove_dir_all(&cache_dir)?;
+    }
+    fs::create_dir_all(&cache_dir)?;
+    
+    // Extract
+    extract_archive(&self_path, &archive_info, &cache_dir)?;
+    
+    // Mark as complete
+    let marker_path = cache_dir.join(EXTRACTION_COMPLETE_MARKER);
+    File::create(&marker_path)?;
+    
+    eprintln!("Extraction complete.");
+    Ok(cache_dir)
+}
+
+/// Check if a previous extraction is valid.
+fn is_extraction_valid(cache_dir: &Path) -> bool {
+    if !cache_dir.exists() {
+        return false;
+    }
+    
+    // Check for the completion marker
+    let marker = cache_dir.join(EXTRACTION_COMPLETE_MARKER);
+    if !marker.exists() {
+        return false;
+    }
+    
+    // Check for essential directories
+    let essential = ["python", "bin", "app"];
+    for dir in essential {
+        if !cache_dir.join(dir).exists() {
+            return false;
+        }
+    }
+    
+    true
+}
+
+/// Extract a zstd-compressed tar archive from the fat binary.
+fn extract_archive(
+    fat_binary: &Path,
+    info: &ArchiveInfo,
+    output: &Path,
+) -> LauncherResult<()> {
+    let mut file = File::open(fat_binary)?;
+    
+    // Seek to archive start
+    file.seek(SeekFrom::Start(info.offset))?;
+    
+    // Read the archive data
+    let mut archive_data = vec![0u8; info.size as usize];
+    file.read_exact(&mut archive_data)?;
+    
+    // Decompress with zstd
+    let decompressed = zstd::decode_all(&archive_data[..])?;
+    
+    // Extract tar archive
+    let cursor = std::io::Cursor::new(decompressed);
+    let mut archive = tar::Archive::new(cursor);
+    
+    archive.unpack(output).map_err(|e| {
+        LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
+    })?;
+    
+    Ok(())
+}
+
+/// Get the extraction directory, checking cache first, then extracting if needed.
+///
+/// For development mode (not a fat binary), returns the development paths.
+pub fn get_extraction_dir() -> LauncherResult<PathBuf> {
+    let self_path = get_self_path()?;
+    
+    match detect_archive(&self_path)? {
+        Some(_) => ensure_extracted(),
+        None => {
+            // Not a fat binary - development mode
+            // Return current directory or a sensible default
+            Err(LauncherError::NotFatBinary)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+    use std::io::Write;
+    use crate::{ARCHIVE_MARKER, TRAILER_MAGIC};
+    
+    /// Create a minimal valid zstd-compressed tar archive.
+    fn create_test_archive() -> Vec<u8> {
+        // Create a tar archive in memory
+        let mut tar_data = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_data);
+            
+            // Add python/bin directory
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_mode(0o755);
+            header.set_size(0);
+            header.set_cksum();
+            builder.append_data(&mut header, "python/bin", &[] as &[u8]).unwrap();
+            
+            // Add bin directory
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_mode(0o755);
+            header.set_size(0);
+            header.set_cksum();
+            builder.append_data(&mut header, "bin", &[] as &[u8]).unwrap();
+            
+            // Add app directory
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_mode(0o755);
+            header.set_size(0);
+            header.set_cksum();
+            builder.append_data(&mut header, "app", &[] as &[u8]).unwrap();
+            
+            // Add a test file
+            let content = b"print('hello from doomsday')";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, "app/test.py", &content[..]).unwrap();
+            
+            builder.finish().unwrap();
+        }
+        
+        // Compress with zstd
+        zstd::encode_all(&tar_data[..], 3).unwrap()
+    }
+    
+    /// Create a fake fat binary with test archive.
+    fn create_fake_fat_binary_with_archive() -> tempfile::NamedTempFile {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        
+        // Write some "launcher" bytes
+        file.write_all(b"ELF_FAKE_LAUNCHER_BINARY_DATA").unwrap();
+        
+        // Write the archive marker
+        file.write_all(ARCHIVE_MARKER).unwrap();
+        
+        // Record the offset where archive starts
+        let offset = file.stream_position().unwrap();
+        
+        // Write the compressed archive
+        let archive_data = create_test_archive();
+        file.write_all(&archive_data).unwrap();
+        
+        // Write the trailer
+        let size = archive_data.len() as u64;
+        file.write_all(&offset.to_le_bytes()).unwrap();
+        file.write_all(&size.to_le_bytes()).unwrap();
+        file.write_all(TRAILER_MAGIC).unwrap();
+        
+        file.flush().unwrap();
+        file
+    }
+    
+    #[test]
+    fn test_is_extraction_valid_empty() {
+        let temp = TempDir::new().unwrap();
+        assert!(!is_extraction_valid(temp.path()));
+    }
+    
+    #[test]
+    fn test_is_extraction_valid_no_marker() {
+        let temp = TempDir::new().unwrap();
+        fs::create_dir(temp.path().join("python")).unwrap();
+        fs::create_dir(temp.path().join("bin")).unwrap();
+        fs::create_dir(temp.path().join("app")).unwrap();
+        
+        // Missing marker file
+        assert!(!is_extraction_valid(temp.path()));
+    }
+    
+    #[test]
+    fn test_is_extraction_valid_missing_dir() {
+        let temp = TempDir::new().unwrap();
+        fs::create_dir(temp.path().join("python")).unwrap();
+        fs::create_dir(temp.path().join("bin")).unwrap();
+        // Missing app directory
+        File::create(temp.path().join(EXTRACTION_COMPLETE_MARKER)).unwrap();
+        
+        assert!(!is_extraction_valid(temp.path()));
+    }
+    
+    #[test]
+    fn test_is_extraction_valid_complete() {
+        let temp = TempDir::new().unwrap();
+        fs::create_dir(temp.path().join("python")).unwrap();
+        fs::create_dir(temp.path().join("bin")).unwrap();
+        fs::create_dir(temp.path().join("app")).unwrap();
+        File::create(temp.path().join(EXTRACTION_COMPLETE_MARKER)).unwrap();
+        
+        assert!(is_extraction_valid(temp.path()));
+    }
+    
+    #[test]
+    fn test_extract_archive() {
+        let fat_binary = create_fake_fat_binary_with_archive();
+        let output_dir = TempDir::new().unwrap();
+        
+        let info = detect_archive(fat_binary.path()).unwrap().unwrap();
+        extract_archive(fat_binary.path(), &info, output_dir.path()).unwrap();
+        
+        // Check that the expected directories exist
+        assert!(output_dir.path().join("python").exists());
+        assert!(output_dir.path().join("bin").exists());
+        assert!(output_dir.path().join("app").exists());
+        assert!(output_dir.path().join("app/test.py").exists());
+        
+        // Check file contents
+        let content = fs::read_to_string(output_dir.path().join("app/test.py")).unwrap();
+        assert_eq!(content, "print('hello from doomsday')");
+    }
+}
