@@ -890,14 +890,12 @@ ls -lh "{build_dir}/output/"
         output_dir = self.options.output_path.parent
         output_dir.mkdir(parents=True, exist_ok=True)
         
+        # Doomsday OS is designed for offline/air-gapped operation
+        # The VM runs standalone without host network access
         qemu_config = QemuConfig(
             memory_mb=4096,
             cpus=2,
-            forward_ports=[
-                (8000, 8000),   # Agent runtime API
-                (8080, 8080),   # Kiwix / Web UI
-                (11434, 11434), # Ollama
-            ],
+            enable_network=False,  # Simulate true offline/air-gapped operation
         )
         
         # Use actual output path if available, otherwise use configured path

@@ -191,13 +191,15 @@ class TestGenerateQemuTestScript:
         
         assert "--headless" in script
     
-    def test_script_has_service_ports(self, tmp_path: Path):
-        """Test that script documents service ports."""
+    def test_script_is_offline_by_default(self, tmp_path: Path):
+        """Test that script runs offline by default (air-gapped)."""
         image = tmp_path / "test.iso"
         script = generate_qemu_test_script(image)
         
-        assert "8000" in script  # Agent API
-        assert "8080" in script  # Kiwix/Web UI
+        # Should document offline/air-gapped operation
+        assert "offline" in script.lower() or "air-gapped" in script.lower()
+        # Should NOT have port forwarding by default
+        assert "hostfwd" not in script
 
 
 class TestGenerateSetupPersistenceScript:

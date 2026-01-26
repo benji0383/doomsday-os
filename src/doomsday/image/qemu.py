@@ -162,6 +162,9 @@ def generate_qemu_test_script(
     """
     Generate a shell script for testing the image in QEMU.
     
+    The generated script simulates offline/air-gapped operation by default,
+    as Doomsday OS is designed to run without network connectivity.
+    
     Args:
         image_path: Path to the image
         config: QEMU configuration
@@ -170,15 +173,8 @@ def generate_qemu_test_script(
         Shell script content
     """
     if config is None:
-        config = QemuConfig()
-    
-    # Set up default port forwarding for Doomsday services
-    if config.forward_ports is None:
-        config.forward_ports = [
-            (8000, 8000),   # Agent runtime API
-            (8080, 8080),   # Kiwix server / Web UI
-            (11434, 11434), # Ollama
-        ]
+        # Default to offline mode - Doomsday OS is air-gapped
+        config = QemuConfig(enable_network=False)
     
     # Determine if image is compressed and needs decompression
     image_name = image_path.name
@@ -236,11 +232,8 @@ IMAGE_PATH="$DECOMPRESSED_IMAGE"
 #   ./test-qemu.sh           # Start VM with GUI
 #   ./test-qemu.sh --headless  # Start VM headless
 #
-# Services will be available at:
-#   - Agent API:    http://localhost:8000
-#   - Web UI:       http://localhost:8080  
-#   - Kiwix:        http://localhost:8080
-#   - Ollama:       http://localhost:11434
+# This script runs the VM in offline/air-gapped mode (no network).
+# All services run inside the VM and are accessible via the VM's UI.
 
 set -e
 
