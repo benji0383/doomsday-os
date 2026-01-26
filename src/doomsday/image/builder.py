@@ -900,6 +900,7 @@ Packages=
     
     # Boot (EFI/GRUB required for bootable image)
     grub2-efi-x64
+    grub2-efi-x64-modules
     grub2-tools
     shim-x64
     efibootmgr
