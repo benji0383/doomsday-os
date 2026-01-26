@@ -253,17 +253,39 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
             })
             .collect()
     } else {
+        // Empty chat - show Doomsday ASCII art
         vec![
             Line::from(""),
+            Line::from(""),
             Line::from(Span::styled(
-                "Welcome to Doomsday OS!",
-                Style::default().fg(colors::PRIMARY).bold(),
+                "██████╗  ██████╗  ██████╗ ███╗   ███╗███████╗██████╗  █████╗ ██╗   ██╗",
+                Style::default().fg(colors::PRIMARY),
+            )),
+            Line::from(Span::styled(
+                "██╔══██╗██╔═══██╗██╔═══██╗████╗ ████║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝",
+                Style::default().fg(colors::PRIMARY),
+            )),
+            Line::from(Span::styled(
+                "██║  ██║██║   ██║██║   ██║██╔████╔██║███████╗██║  ██║███████║ ╚████╔╝ ",
+                Style::default().fg(colors::PRIMARY),
+            )),
+            Line::from(Span::styled(
+                "██║  ██║██║   ██║██║   ██║██║╚██╔╝██║╚════██║██║  ██║██╔══██║  ╚██╔╝  ",
+                Style::default().fg(colors::PRIMARY),
+            )),
+            Line::from(Span::styled(
+                "██████╔╝╚██████╔╝╚██████╔╝██║ ╚═╝ ██║███████║██████╔╝██║  ██║   ██║   ",
+                Style::default().fg(colors::PRIMARY),
+            )),
+            Line::from(Span::styled(
+                "╚═════╝  ╚═════╝  ╚═════╝ ╚═╝     ╚═╝╚══════╝╚═════╝ ╚═╝  ╚═╝   ╚═╝   ",
+                Style::default().fg(colors::PRIMARY),
             )),
             Line::from(""),
-            Line::from("Press 'i' or Enter to start typing a message."),
-            Line::from("Press '?' for help."),
-            Line::from("Press 'a' to select an agent."),
-            Line::from("Press 'm' to select a model."),
+            Line::from(Span::styled(
+                "        AI Agents for the End of the World",
+                Style::default().fg(colors::DIM),
+            )),
             Line::from(""),
         ]
     };
@@ -381,18 +403,25 @@ fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
         Mode::KiwixModal => "KIWIX",
     };
 
-    let help_text = match app.mode {
-        Mode::Normal => "[i] Input  [a] Agent  [m] Model  [c] Conv  [o] Kiwix  [?] Help  [q] Quit",
-        Mode::Input => "[Enter] Send  [Esc] Cancel",
-        Mode::Command => "[Enter] Execute  [Esc] Cancel",
-        _ => "[Esc] Close  [j/k] Navigate  [Enter] Select",
-    };
+    let help_hint = "Press ? for help";
 
     let status_content = if let Some(msg) = &app.status_message {
         msg.clone()
     } else {
-        help_text.to_string()
+        match app.mode {
+            Mode::Normal => "[i] Input  [n] New  [a] Agent  [m] Model  [q] Quit".to_string(),
+            Mode::Input => "[Enter] Send  [Esc] Cancel".to_string(),
+            Mode::Command => "[Enter] Execute  [Esc] Cancel".to_string(),
+            _ => "[Esc] Close  [j/k] Navigate  [Enter] Select".to_string(),
+        }
     };
+
+    // Calculate padding for right-aligned help hint
+    let total_width = area.width as usize;
+    let mode_len = mode_str.len() + 3; // " MODE "
+    let hint_len = help_hint.len();
+    let status_len = status_content.len();
+    let padding = total_width.saturating_sub(mode_len + 2 + status_len + hint_len + 2);
 
     let status_line = Line::from(vec![
         Span::styled(
@@ -404,6 +433,8 @@ fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
         ),
         Span::raw(" "),
         Span::styled(status_content, Style::default().fg(colors::DIM)),
+        Span::raw(" ".repeat(padding)),
+        Span::styled(help_hint, Style::default().fg(colors::DIM)),
     ]);
 
     let status_bar = Paragraph::new(status_line);

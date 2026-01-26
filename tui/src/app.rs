@@ -165,6 +165,10 @@ pub struct App {
     pub selected_book_idx: usize,
     /// Whether this is the first startup (show agent modal).
     pub is_first_startup: bool,
+    
+    // -- Refresh State --
+    /// Whether the conversations list needs to be refreshed.
+    pub needs_conversations_refresh: bool,
 }
 
 /// Kiwix book information.
@@ -222,6 +226,7 @@ impl App {
             kiwix_books: Vec::new(),
             selected_book_idx: 0,
             is_first_startup: true,
+            needs_conversations_refresh: false,
         })
     }
 
@@ -388,6 +393,12 @@ impl App {
                         self.status_message = Some(format!("Error: {}", error));
                     }
                 }
+            }
+
+            // Check if conversations list needs to be refreshed
+            if self.needs_conversations_refresh {
+                self.needs_conversations_refresh = false;
+                self.refresh_conversations().await;
             }
 
             // Check if should quit
@@ -1070,7 +1081,8 @@ impl App {
                 self.chat_rx = None;
                 self.status_message = Some(format!("✓ {} messages", message_count));
                 
-                // Note: User can press :refresh to update the conversations list
+                // Trigger refresh of conversations list to show new conversation
+                self.needs_conversations_refresh = true;
             }
             ChatEvent::Error { error } => {
                 self.is_streaming = false;
