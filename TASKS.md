@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 7)  
+> **Updated:** January 26, 2026 (Session 8)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -443,40 +443,52 @@ The following is already implemented and will be reused:
 
 ### 📥 Component Downloads
 
-- [ ] **DL-001**: Add python-build-standalone to catalog
+- [x] **DL-001**: Add python-build-standalone to catalog ✅ (Session 8)
   ```toml
-  [components.python]
+  [[component]]
+  id = "python"
   name = "Python Standalone"
-  version = "3.12.8"
-  url = "https://github.com/indygreg/python-build-standalone/releases/..."
-  filename = "cpython-3.12.8-x86_64-unknown-linux-gnu-install_only.tar.gz"
-  size = 65000000
-  blake3 = "..."
+  version = "3.13.11"
+  platform = "linux-x86_64"
+  url = "https://github.com/astral-sh/python-build-standalone/releases/..."
+  filename = "cpython-3.13.11+20260114-x86_64-unknown-linux-gnu-install_only.tar.gz"
+  size_mb = 65
+  extract_type = "tar.gz"
+  binaries = ["python/bin/python3.13"]
   ```
+  - Added ComponentEntry Pydantic model to catalog.py
+  - Both linux-x86_64 and linux-aarch64 variants
+  - 8 new tests in test_catalog.py
 
-- [ ] **DL-002**: Add Ollama to catalog
+- [x] **DL-002**: Add Ollama to catalog ✅ (Session 8)
   ```toml
-  [components.ollama]
+  [[component]]
+  id = "ollama"
   name = "Ollama"
-  version = "0.5.0"
-  url = "https://github.com/ollama/ollama/releases/..."
-  filename = "ollama-linux-amd64"
-  size = 100000000
-  blake3 = "..."
-  binary = "ollama"
+  version = "0.15.1"
+  platform = "linux-x86_64"
+  url = "https://github.com/ollama/ollama/releases/download/v0.15.1/ollama-linux-amd64.tar.zst"
+  filename = "ollama-linux-amd64.tar.zst"
+  size_mb = 1700
+  extract_type = "tar.zst"
+  binaries = ["bin/ollama"]
   ```
+  - Both linux-x86_64 and linux-aarch64 variants
 
-- [ ] **DL-003**: Add kiwix-tools to catalog
+- [x] **DL-003**: Add kiwix-tools to catalog ✅ (Session 8)
   ```toml
-  [components.kiwix]
+  [[component]]
+  id = "kiwix"
   name = "Kiwix Tools"
   version = "3.8.1"
-  url = "https://download.kiwix.org/release/kiwix-tools/..."
+  platform = "linux-x86_64"
+  url = "https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz"
   filename = "kiwix-tools_linux-x86_64-3.8.1.tar.gz"
-  size = 15000000
-  blake3 = "..."
-  binaries = ["kiwix-serve", "kiwix-manage"]
+  size_mb = 21
+  extract_type = "tar.gz"
+  binaries = ["kiwix-tools_linux-x86_64-3.8.1/kiwix-serve", "kiwix-tools_linux-x86_64-3.8.1/kiwix-manage"]
   ```
+  - Both linux-x86_64 and linux-aarch64 variants
 
 - [ ] **DL-004**: Implement component download command
   ```bash

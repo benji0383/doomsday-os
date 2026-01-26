@@ -218,14 +218,14 @@ All components communicate via localhost:
 
 ### 3.1 Python Runtime
 
-**Source:** [python-build-standalone](https://github.com/indygreg/python-build-standalone)
+**Source:** [python-build-standalone](https://github.com/astral-sh/python-build-standalone)
 
 | Property | Value |
 |----------|-------|
-| Version | 3.12.x |
+| Version | 3.13.11 |
 | Build | Standalone, statically linked |
-| Size | ~50MB compressed |
-| Platform | x86_64-unknown-linux-gnu |
+| Size | ~65MB compressed |
+| Platform | x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu |
 
 **Bundled packages:**
 - FastAPI + Uvicorn (API server)
@@ -242,7 +242,8 @@ All components communicate via localhost:
 | Property | Value |
 |----------|-------|
 | Binary | `ollama` |
-| Size | ~100MB |
+| Version | 0.15.1 |
+| Size | ~1.7GB (includes CUDA/ROCm libraries) |
 | API | Ollama REST API (OpenAI-compatible) |
 | Port | 11434 |
 
@@ -266,7 +267,8 @@ ollama serve
 | Property | Value |
 |----------|-------|
 | Binary | `kiwix-serve` + `kiwix-manage` |
-| Size | ~15MB |
+| Version | 3.8.1 |
+| Size | ~21MB |
 | API | REST (search, content retrieval) |
 | Port | 8080 |
 

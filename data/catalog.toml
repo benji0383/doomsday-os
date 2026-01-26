@@ -145,3 +145,89 @@ size_gb = 1.6
 min_ram_gb = 2
 recommended_for = ["low-ram", "summarization"]
 supports_tools = true
+
+# ============================================================================
+# Binary Components - For Fat Binary Build
+# These are external dependencies bundled into the doomsday fat binary
+# ============================================================================
+
+# Python Build Standalone - Portable Python interpreter
+[[component]]
+id = "python"
+name = "Python Standalone"
+description = "Portable Python interpreter from python-build-standalone. Includes pip and standard library."
+version = "3.13.11"
+platform = "linux-x86_64"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20260114/cpython-3.13.11+20260114-x86_64-unknown-linux-gnu-install_only.tar.gz"
+filename = "cpython-3.13.11+20260114-x86_64-unknown-linux-gnu-install_only.tar.gz"
+size_mb = 65
+blake3 = ""
+extract_type = "tar.gz"
+binaries = ["python/bin/python3.13"]
+
+[[component]]
+id = "python"
+name = "Python Standalone"
+description = "Portable Python interpreter from python-build-standalone. Includes pip and standard library."
+version = "3.13.11"
+platform = "linux-aarch64"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20260114/cpython-3.13.11+20260114-aarch64-unknown-linux-gnu-install_only.tar.gz"
+filename = "cpython-3.13.11+20260114-aarch64-unknown-linux-gnu-install_only.tar.gz"
+size_mb = 42
+blake3 = ""
+extract_type = "tar.gz"
+binaries = ["python/bin/python3.13"]
+
+# Ollama - LLM server with model management
+[[component]]
+id = "ollama"
+name = "Ollama"
+description = "LLM server with built-in model management. Provides REST API for inference."
+version = "0.15.1"
+platform = "linux-x86_64"
+url = "https://github.com/ollama/ollama/releases/download/v0.15.1/ollama-linux-amd64.tar.zst"
+filename = "ollama-linux-amd64.tar.zst"
+size_mb = 1700
+blake3 = ""
+extract_type = "tar.zst"
+binaries = ["bin/ollama"]
+
+[[component]]
+id = "ollama"
+name = "Ollama"
+description = "LLM server with built-in model management. Provides REST API for inference."
+version = "0.15.1"
+platform = "linux-aarch64"
+url = "https://github.com/ollama/ollama/releases/download/v0.15.1/ollama-linux-arm64.tar.zst"
+filename = "ollama-linux-arm64.tar.zst"
+size_mb = 1240
+blake3 = ""
+extract_type = "tar.zst"
+binaries = ["bin/ollama"]
+
+# Kiwix Tools - Offline Wikipedia/ZIM server
+[[component]]
+id = "kiwix"
+name = "Kiwix Tools"
+description = "kiwix-serve and kiwix-manage for serving ZIM files. Provides search and content API."
+version = "3.8.1"
+platform = "linux-x86_64"
+url = "https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz"
+filename = "kiwix-tools_linux-x86_64-3.8.1.tar.gz"
+size_mb = 21
+blake3 = ""
+extract_type = "tar.gz"
+binaries = ["kiwix-tools_linux-x86_64-3.8.1/kiwix-serve", "kiwix-tools_linux-x86_64-3.8.1/kiwix-manage"]
+
+[[component]]
+id = "kiwix"
+name = "Kiwix Tools"
+description = "kiwix-serve and kiwix-manage for serving ZIM files. Provides search and content API."
+version = "3.8.1"
+platform = "linux-aarch64"
+url = "https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-aarch64-3.8.1.tar.gz"
+filename = "kiwix-tools_linux-aarch64-3.8.1.tar.gz"
+size_mb = 19
+blake3 = ""
+extract_type = "tar.gz"
+binaries = ["kiwix-tools_linux-aarch64-3.8.1/kiwix-serve", "kiwix-tools_linux-aarch64-3.8.1/kiwix-manage"]

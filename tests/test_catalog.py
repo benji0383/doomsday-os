@@ -9,6 +9,7 @@ from doomsday.config.catalog import (
     Catalog,
     ZimEntry,
     ModelEntry,
+    ComponentEntry,
     load_catalog,
     get_default_catalog,
 )
@@ -79,6 +80,71 @@ class TestModelEntry:
         )
         
         assert entry.supports_tools is False
+
+
+class TestComponentEntry:
+    """Tests for ComponentEntry model."""
+    
+    def test_create_component_entry(self):
+        """Test creating a component entry."""
+        entry = ComponentEntry(
+            id="python",
+            name="Python Standalone",
+            description="Portable Python interpreter",
+            version="3.13.11",
+            url="https://example.com/python.tar.gz",
+            filename="python.tar.gz",
+            size_mb=65,
+        )
+        
+        assert entry.id == "python"
+        assert entry.name == "Python Standalone"
+        assert entry.version == "3.13.11"
+        assert entry.platform == "linux-x86_64"  # default
+        assert entry.extract_type == "none"  # default
+        assert entry.binaries == []  # default
+        assert entry.blake3 == ""  # default
+    
+    def test_component_entry_with_all_fields(self):
+        """Test component entry with all fields specified."""
+        entry = ComponentEntry(
+            id="kiwix",
+            name="Kiwix Tools",
+            description="ZIM file server",
+            version="3.8.1",
+            platform="linux-aarch64",
+            url="https://download.kiwix.org/kiwix-tools.tar.gz",
+            filename="kiwix-tools_linux-aarch64-3.8.1.tar.gz",
+            size_mb=19,
+            blake3="abc123def456",
+            extract_type="tar.gz",
+            binaries=["kiwix-serve", "kiwix-manage"],
+        )
+        
+        assert entry.id == "kiwix"
+        assert entry.platform == "linux-aarch64"
+        assert entry.extract_type == "tar.gz"
+        assert len(entry.binaries) == 2
+        assert "kiwix-serve" in entry.binaries
+        assert entry.blake3 == "abc123def456"
+    
+    def test_component_entry_ollama(self):
+        """Test creating an Ollama component entry."""
+        entry = ComponentEntry(
+            id="ollama",
+            name="Ollama",
+            description="LLM server",
+            version="0.15.1",
+            url="https://github.com/ollama/ollama/releases/download/v0.15.1/ollama-linux-amd64.tar.zst",
+            filename="ollama-linux-amd64.tar.zst",
+            size_mb=1700,
+            extract_type="tar.zst",
+            binaries=["bin/ollama"],
+        )
+        
+        assert entry.id == "ollama"
+        assert entry.extract_type == "tar.zst"
+        assert entry.size_mb == 1700
 
 
 class TestCatalog:
@@ -179,6 +245,81 @@ class TestCatalog:
         assert len(survival) == 2
         assert z_gen in survival
         assert z_all in survival
+    
+    def test_catalog_with_components(self):
+        """Test catalog with component entries."""
+        comp = ComponentEntry(
+            id="python",
+            name="Python",
+            version="3.13.11",
+            url="http://example.com/python.tar.gz",
+            filename="python.tar.gz",
+            size_mb=65,
+        )
+        
+        cat = Catalog(component=[comp])
+        
+        assert len(cat.component) == 1
+        assert cat.component[0].id == "python"
+    
+    def test_get_component(self):
+        """Test getting a component by ID and platform."""
+        c_x86 = ComponentEntry(
+            id="ollama",
+            name="Ollama x86",
+            version="0.15.1",
+            platform="linux-x86_64",
+            url="http://x",
+            filename="ollama-x86.tar.zst",
+            size_mb=1700,
+        )
+        c_arm = ComponentEntry(
+            id="ollama",
+            name="Ollama ARM",
+            version="0.15.1",
+            platform="linux-aarch64",
+            url="http://y",
+            filename="ollama-arm.tar.zst",
+            size_mb=1240,
+        )
+        
+        cat = Catalog(component=[c_x86, c_arm])
+        
+        # Default platform is linux-x86_64
+        assert cat.get_component("ollama") == c_x86
+        assert cat.get_component("ollama", "linux-x86_64") == c_x86
+        assert cat.get_component("ollama", "linux-aarch64") == c_arm
+        assert cat.get_component("nonexistent") is None
+        assert cat.get_component("ollama", "windows") is None
+    
+    def test_get_components_for_platform(self):
+        """Test getting all components for a platform."""
+        c1 = ComponentEntry(
+            id="python", name="Python", version="3.13",
+            platform="linux-x86_64",
+            url="http://a", filename="python.tar.gz", size_mb=65,
+        )
+        c2 = ComponentEntry(
+            id="ollama", name="Ollama", version="0.15",
+            platform="linux-x86_64",
+            url="http://b", filename="ollama.tar.zst", size_mb=1700,
+        )
+        c3 = ComponentEntry(
+            id="python", name="Python ARM", version="3.13",
+            platform="linux-aarch64",
+            url="http://c", filename="python-arm.tar.gz", size_mb=42,
+        )
+        
+        cat = Catalog(component=[c1, c2, c3])
+        
+        x86_components = cat.get_components_for_platform("linux-x86_64")
+        assert len(x86_components) == 2
+        assert c1 in x86_components
+        assert c2 in x86_components
+        
+        arm_components = cat.get_components_for_platform("linux-aarch64")
+        assert len(arm_components) == 1
+        assert c3 in arm_components
 
 
 class TestCatalogLoading:
@@ -205,6 +346,39 @@ class TestCatalogLoading:
         
         small_models = cat.get_models_for_ram(4)
         assert len(small_models) > 0
+    
+    def test_default_catalog_has_components(self):
+        """Test that default catalog has binary components."""
+        cat = get_default_catalog()
+        
+        # Should have components for fat binary build
+        assert len(cat.component) > 0
+        
+        # Should have Python, Ollama, and Kiwix
+        python = cat.get_component("python")
+        assert python is not None
+        assert "3.13" in python.version
+        
+        ollama = cat.get_component("ollama")
+        assert ollama is not None
+        assert "0.15" in ollama.version
+        
+        kiwix = cat.get_component("kiwix")
+        assert kiwix is not None
+        assert "3.8" in kiwix.version
+    
+    def test_default_catalog_has_multiplatform_components(self):
+        """Test that default catalog has components for multiple platforms."""
+        cat = get_default_catalog()
+        
+        # Should have both x86_64 and aarch64 versions
+        python_x86 = cat.get_component("python", "linux-x86_64")
+        python_arm = cat.get_component("python", "linux-aarch64")
+        
+        assert python_x86 is not None
+        assert python_arm is not None
+        assert python_x86.platform == "linux-x86_64"
+        assert python_arm.platform == "linux-aarch64"
     
     def test_load_catalog_missing_file(self):
         """Test loading from a nonexistent file raises error."""

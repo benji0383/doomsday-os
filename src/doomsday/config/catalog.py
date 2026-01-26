@@ -74,9 +74,57 @@ class ModelEntry(BaseModel):
     )
 
 
+class ComponentEntry(BaseModel):
+    """
+    A binary component entry for the fat binary build.
+    
+    Components are external dependencies like Python runtime,
+    Ollama, and kiwix-tools that get bundled into the fat binary.
+    """
+    
+    id: str = Field(
+        description="Unique identifier for the component",
+    )
+    name: str = Field(
+        description="Human-readable name",
+    )
+    description: str = Field(
+        default="",
+        description="Brief description of the component",
+    )
+    version: str = Field(
+        description="Version string",
+    )
+    platform: str = Field(
+        default="linux-x86_64",
+        description="Target platform (linux-x86_64, linux-aarch64)",
+    )
+    url: str = Field(
+        description="Download URL",
+    )
+    filename: str = Field(
+        description="Expected filename after download",
+    )
+    size_mb: int = Field(
+        description="Expected file size in MB",
+    )
+    blake3: str = Field(
+        default="",
+        description="BLAKE3 checksum for verification",
+    )
+    extract_type: str = Field(
+        default="none",
+        description="Extraction type: none (binary), tar.gz, tar.zst, zip",
+    )
+    binaries: list[str] = Field(
+        default_factory=list,
+        description="List of binary names to extract (relative paths within archive)",
+    )
+
+
 class Catalog(BaseModel):
     """
-    The complete catalog of available ZIM files and models.
+    The complete catalog of available ZIM files, models, and components.
     
     This is the schema for data/catalog.toml.
     """
@@ -88,6 +136,10 @@ class Catalog(BaseModel):
     model: list[ModelEntry] = Field(
         default_factory=list,
         description="Available LLM models",
+    )
+    component: list[ComponentEntry] = Field(
+        default_factory=list,
+        description="Binary components for fat binary build",
     )
     
     def get_zim(self, zim_id: str) -> ZimEntry | None:
@@ -103,6 +155,26 @@ class Catalog(BaseModel):
             if entry.id == model_id:
                 return entry
         return None
+    
+    def get_component(self, component_id: str, platform: str = "linux-x86_64") -> ComponentEntry | None:
+        """
+        Get a component entry by ID and platform.
+        
+        Args:
+            component_id: Component identifier (e.g., "python", "ollama", "kiwix")
+            platform: Target platform (default: linux-x86_64)
+            
+        Returns:
+            ComponentEntry or None if not found
+        """
+        for entry in self.component:
+            if entry.id == component_id and entry.platform == platform:
+                return entry
+        return None
+    
+    def get_components_for_platform(self, platform: str = "linux-x86_64") -> list[ComponentEntry]:
+        """Get all components for a specific platform."""
+        return [c for c in self.component if c.platform == platform]
     
     def get_zims_for_ram(self, available_gb: float) -> list[ZimEntry]:
         """Get ZIM files that would fit in available storage."""
