@@ -141,19 +141,13 @@ def _format_size(size_bytes: int) -> str:
 
 async def _download_models(models: list, force: bool) -> None:
     """
-    Download LLM models using Ollama.
+    Download LLM models directly from the Ollama registry.
     
-    Tries:
-    1. Ollama daemon (if running) - preferred
-    2. Direct registry download (fallback) - no daemon required
+    Always uses direct registry download (no daemon required).
     """
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TransferSpeedColumn
     from rich.table import Table
-    from doomsday.download import (
-        OllamaDownloader,
-        check_ollama_installed,
-        start_ollama_daemon,
-    )
+    from doomsday.download import OllamaDownloader
     
     if not models:
         return
@@ -168,29 +162,6 @@ async def _download_models(models: list, force: bool) -> None:
             border_style="magenta",
         )
     )
-    console.print()
-    
-    # Check Ollama status
-    ollama_installed = check_ollama_installed()
-    daemon_running = False
-    
-    if ollama_installed:
-        console.print("[dim]Checking Ollama daemon status...[/dim]")
-        async with OllamaDownloader() as downloader:
-            daemon_running = await downloader.is_daemon_running()
-        
-        if daemon_running:
-            console.print("[green]✓[/green] Ollama daemon is running - using native pull")
-        else:
-            console.print("[yellow]![/yellow] Ollama daemon not running - attempting to start...")
-            daemon_running = await start_ollama_daemon()
-            if daemon_running:
-                console.print("[green]✓[/green] Started Ollama daemon")
-            else:
-                console.print("[dim]Using direct registry download (daemon not available)[/dim]")
-    else:
-        console.print("[dim]Ollama not installed - using direct registry download[/dim]")
-    
     console.print()
     
     # Track results
@@ -232,15 +203,13 @@ async def _download_models(models: list, force: bool) -> None:
                         progress.update(task_id, completed=downloaded, total=total)
                     return callback
                 
-                result = await downloader.download(
+                result = await downloader.download_direct(
                     model_id,
                     progress_callback=make_callback(task),
-                    prefer_daemon=daemon_running,
                 )
             
             if result.success:
-                method = "via Ollama" if result.used_daemon else "via direct download"
-                console.print(f"[green]✓[/green] Downloaded {model_name} ({_format_size(result.total_size)}) {method}")
+                console.print(f"[green]✓[/green] Downloaded {model_name} ({_format_size(result.total_size)})")
                 results.append({"name": model_name, "id": model_id, "status": "completed", "error": None})
             else:
                 console.print(f"[red]✗[/red] Failed to download {model_name}: {result.error}")
@@ -320,7 +289,6 @@ async def _download_async(
         DownloadProgress, 
         DownloadSummary,
         OllamaDownloader,
-        check_ollama_installed,
     )
     
     # Load configuration

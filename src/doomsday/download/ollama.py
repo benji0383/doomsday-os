@@ -422,7 +422,8 @@ class OllamaDownloader:
 
 
 # Ollama binary download URL for Linux x86_64
-OLLAMA_BINARY_URL = "https://ollama.com/download/ollama-linux-amd64"
+# Using GitHub releases which provides a .tar.zst archive
+OLLAMA_BINARY_URL = "https://github.com/ollama/ollama/releases/download/v0.15.1/ollama-linux-amd64.tar.zst"
 
 
 def check_ollama_installed() -> bool:
@@ -437,39 +438,82 @@ async def download_ollama_binary(
     """
     Download the Ollama binary for Linux x86_64.
     
+    Downloads the tar.zst archive and extracts the binary.
+    
     Args:
-        output_path: Where to save the binary
+        output_path: Where to save the binary (e.g., downloads/ollama)
         progress_callback: Optional callback for progress updates
         
     Returns:
         True if download succeeded
     """
+    import subprocess
+    import tempfile
+    
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     async with httpx.AsyncClient(
         follow_redirects=True,
-        timeout=httpx.Timeout(30.0, read=300.0),
+        timeout=httpx.Timeout(30.0, read=600.0),  # Long timeout for large file
     ) as client:
         # First get the file size
         head_resp = await client.head(OLLAMA_BINARY_URL)
         total_size = int(head_resp.headers.get("content-length", 0))
         
-        # Download with streaming
-        async with client.stream("GET", OLLAMA_BINARY_URL) as response:
-            response.raise_for_status()
+        # Download to a temp file
+        with tempfile.NamedTemporaryFile(suffix=".tar.zst", delete=False) as temp_file:
+            temp_path = Path(temp_file.name)
             
-            downloaded = 0
-            with open(output_path, "wb") as f:
-                async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if progress_callback:
-                        progress_callback(downloaded, total_size, 0)
-            
-            # Make executable
-            output_path.chmod(0o755)
-            
-            return True
+            try:
+                # Download with streaming
+                async with client.stream("GET", OLLAMA_BINARY_URL) as response:
+                    response.raise_for_status()
+                    
+                    downloaded = 0
+                    async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
+                        temp_file.write(chunk)
+                        downloaded += len(chunk)
+                        if progress_callback:
+                            progress_callback(downloaded, total_size, 0)
+                
+                temp_file.flush()
+                
+                # Extract the archive using tar with zstd
+                # The archive contains bin/ollama
+                extract_dir = output_path.parent / "_ollama_extract"
+                extract_dir.mkdir(parents=True, exist_ok=True)
+                
+                try:
+                    subprocess.run(
+                        ["tar", "-xf", str(temp_path), "-C", str(extract_dir)],
+                        check=True,
+                        capture_output=True,
+                    )
+                    
+                    # Find and move the ollama binary
+                    ollama_bin = extract_dir / "bin" / "ollama"
+                    if ollama_bin.exists():
+                        shutil.move(str(ollama_bin), str(output_path))
+                        output_path.chmod(0o755)
+                    else:
+                        # Maybe it's directly in the archive
+                        for f in extract_dir.rglob("ollama"):
+                            if f.is_file():
+                                shutil.move(str(f), str(output_path))
+                                output_path.chmod(0o755)
+                                break
+                        else:
+                            raise FileNotFoundError("ollama binary not found in archive")
+                    
+                finally:
+                    # Clean up extract directory
+                    shutil.rmtree(extract_dir, ignore_errors=True)
+                
+                return True
+                
+            finally:
+                # Clean up temp file
+                temp_path.unlink(missing_ok=True)
 
 
 async def start_ollama_daemon() -> bool:

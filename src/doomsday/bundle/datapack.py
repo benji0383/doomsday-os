@@ -410,22 +410,50 @@ class DataPackBuilder:
         
         Searches in:
         1. downloads_dir for .gguf files
-        2. Ollama models directory
+        2. Ollama models directory (blob format)
         """
+        import json
+        
         # Normalize model_id (e.g., "qwen3:1.7b" -> "qwen3-1.7b")
         normalized_id = model_id.replace(":", "-").replace("/", "-")
         
-        # Search downloads directory
+        # Search downloads directory for .gguf files
         for pattern in [f"{normalized_id}*.gguf", f"*{normalized_id}*.gguf"]:
             matches = list(downloads_dir.glob(pattern))
             if matches:
                 return matches[0]
         
-        # Search Ollama models directory
+        # Search Ollama models directory (blob format)
         ollama_models = Path.home() / ".ollama" / "models"
         if ollama_models.exists():
-            # Ollama stores models in a specific structure
-            # This is a simplified search
+            # Parse model_id to get name and tag
+            if ":" in model_id:
+                name, tag = model_id.split(":", 1)
+            else:
+                name, tag = model_id, "latest"
+            
+            # Find the manifest file
+            manifest_path = (
+                ollama_models / "manifests" / "registry.ollama.ai" / "library" / name / tag
+            )
+            
+            if manifest_path.exists():
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                    
+                    # Find the model weights layer (usually the largest, media type application/vnd.ollama.image.model)
+                    for layer in manifest.get("layers", []):
+                        media_type = layer.get("mediaType", "")
+                        if "model" in media_type or layer.get("size", 0) > 100_000_000:  # >100MB is likely the model
+                            digest = layer["digest"]
+                            blob_filename = digest.replace(":", "-")
+                            blob_path = ollama_models / "blobs" / blob_filename
+                            if blob_path.exists():
+                                return blob_path
+                except (json.JSONDecodeError, KeyError, OSError):
+                    pass
+            
+            # Fallback: search for any .gguf files
             for gguf in ollama_models.rglob("*.gguf"):
                 if normalized_id in gguf.name.lower():
                     return gguf
