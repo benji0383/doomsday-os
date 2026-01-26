@@ -447,7 +447,19 @@ class ImageBuilder:
                 doomsday_dest,
                 ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
             )
-    
+        
+        # Create /etc/profile.d/doomsday-path.sh via mkosi.extra
+        # (can't create in postinst - filesystem is read-only then)
+        profile_dir = build_dir / "mkosi.extra" / "etc" / "profile.d"
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        profile_script = profile_dir / "doomsday-path.sh"
+        profile_script.write_text('''# Doomsday OS Python path configuration
+if [ -d /opt/python/bin ]; then
+    export PATH="/opt/python/bin:$PATH"
+fi
+export PYTHONPATH="/opt/doomsday/src:${PYTHONPATH:-}"
+''')
+
     async def _step_install_python_bundle(self) -> None:
         """Install Python standalone bundle scripts and configuration."""
         build_dir = self._get_build_dir()
@@ -1139,18 +1151,8 @@ if [ -f /usr/local/bin/ollama ]; then
     echo "Ollama binary found and made executable"
 fi
 
-# Set up Python path for the doomsday runtime
-# The standalone Python bundle is used if available,
-# otherwise fall back to system Python
-echo "Configuring Python environment..."
-mkdir -p /etc/profile.d
-cat > /etc/profile.d/doomsday-path.sh << 'EOF'
-# Doomsday OS Python path configuration
-if [ -d /opt/python/bin ]; then
-    export PATH="/opt/python/bin:$PATH"
-fi
-export PYTHONPATH="/opt/doomsday/src:${PYTHONPATH:-}"
-EOF
+# Python environment is configured via /etc/profile.d/doomsday-path.sh
+# (created in mkosi.extra, not here - filesystem is read-only during postinst)
 
 # Enable systemd services
 echo "Enabling services..."
