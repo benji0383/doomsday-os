@@ -26,6 +26,7 @@ class MkosiOutputFormat(str, Enum):
     DIRECTORY = "directory"  # Unpacked filesystem
     TAR = "tar"        # Tar archive
     CPIO = "cpio"      # CPIO archive
+    UKI = "uki"        # Unified Kernel Image
 
 
 @dataclass
