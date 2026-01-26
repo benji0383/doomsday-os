@@ -664,7 +664,15 @@ Rust TUI instead.
   - Health check display with model info
   - Boot mode selector (TUI/GUI via GRUB)
   - Getty override for autologin
-- [ ] **IMG-013**: Generate hybrid ISO
+- [x] **IMG-013**: Generate hybrid ISO ✅ *2026-01-26*
+  - `mkosi_runner.py` module for mkosi execution
+  - `MkosiRunner` class with async build support
+  - `HybridIsoCreator` for xorriso-based ISO generation
+  - Progress callback support for real-time updates
+  - Auto-detection of required tools (mkosi, xorriso, mksquashfs)
+  - Fallback to generated build scripts if tools unavailable
+  - Updated `ImageBuilder._step_run_mkosi()` to use new integration
+  - 31 unit tests for mkosi runner module
 - [x] **IMG-014**: Generate checksum file ✅ *2026-01-25*
   - BLAKE3 checksum computation
   - SHA256 fallback if BLAKE3 unavailable
@@ -688,7 +696,8 @@ Rust TUI instead.
 - [x] **IMG-TEST-007**: Unit tests for SquashFS module ✅ *2026-01-26*
 - [x] **IMG-TEST-008**: Unit tests for QEMU module ✅ *2026-01-26*
 - [x] **IMG-TEST-009**: Unit tests for Python bundling module ✅ *2026-01-26*
-- **Total: 166 tests passing**
+- [x] **IMG-TEST-010**: Unit tests for mkosi runner module ✅ *2026-01-26*
+- **Total: 197 tests passing**
 
 ---
 
@@ -860,8 +869,12 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
   - Download URL generation from astral-sh releases
   - Environment, install, and venv setup scripts
   - Support for x86_64/aarch64 and glibc/musl
-- [x] Unit tests (166 tests passing) ✅ *2026-01-26*
-- [ ] Hybrid ISO generation (mkosi integration)
+- [x] mkosi runner / ISO generation ✅ *2026-01-26*
+  - MkosiRunner class with async mkosi execution
+  - HybridIsoCreator for xorriso-based ISO generation
+  - Progress callback and tool detection
+  - Fallback build scripts if tools unavailable
+- [x] Unit tests (197 tests passing) ✅ *2026-01-26*
 - [ ] QEMU boot testing (manual verification)
 
 ### M7 Progress (Web UI) ✅ *2026-01-25*

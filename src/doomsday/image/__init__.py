@@ -76,6 +76,14 @@ from doomsday.image.python_bundle import (
     get_python_bundle_filename,
     get_python_bundle_url,
 )
+from doomsday.image.mkosi_runner import (
+    HybridIsoCreator,
+    MkosiOutputFormat,
+    MkosiRunResult,
+    MkosiRunner,
+    generate_iso_creation_script,
+    get_iso_info,
+)
 
 __all__ = [
     # Builder classes
@@ -142,4 +150,11 @@ __all__ = [
     "get_all_python_bundle_files",
     "get_python_bundle_filename",
     "get_python_bundle_url",
+    # mkosi runner / ISO generation
+    "HybridIsoCreator",
+    "MkosiOutputFormat",
+    "MkosiRunResult",
+    "MkosiRunner",
+    "generate_iso_creation_script",
+    "get_iso_info",
 ]

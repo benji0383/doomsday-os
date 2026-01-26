@@ -651,26 +651,129 @@ GRUB_DISABLE_RECOVERY=true
     
     async def _step_run_mkosi(self) -> None:
         """Run mkosi to build the image."""
-        import asyncio
-        import subprocess
+        from doomsday.image.mkosi_runner import (
+            MkosiOutputFormat,
+            MkosiRunner,
+            HybridIsoCreator,
+            generate_iso_creation_script,
+        )
+        from doomsday.image.mkosi import MkosiConfig
         
         build_dir = self._get_build_dir()
         
-        # For now, just validate that mkosi would work
-        # In production, this would actually run mkosi
-        result = subprocess.run(
-            ["mkosi", "--version"],
-            capture_output=True,
-            text=True,
+        # Create mkosi configuration
+        mkosi_config = MkosiConfig(
+            image_id="doomsday-os",
+            image_version="1.0.0",
+            output_format="disk" if self.options.output_format == "raw" else self.options.output_format,
+            compression=self.options.compression,
         )
         
-        if result.returncode != 0:
-            raise RuntimeError(f"mkosi check failed: {result.stderr}")
+        # Create runner with progress callback
+        def progress_cb(msg: str):
+            if self._progress_callback:
+                # Update current step description with mkosi output
+                pass
         
-        # TODO: Actually run mkosi build
-        # For now, create a placeholder file
-        self.options.output_path.parent.mkdir(parents=True, exist_ok=True)
-        self.options.output_path.write_text("# Placeholder - mkosi build not yet implemented")
+        runner = MkosiRunner(
+            build_dir=build_dir,
+            config=mkosi_config,
+            progress_callback=progress_cb,
+        )
+        
+        # Check if mkosi is available
+        available, version_or_error = runner.check_mkosi_available()
+        if not available:
+            # If mkosi not available, generate a script for manual execution
+            self._generate_build_script(build_dir, mkosi_config)
+            raise RuntimeError(
+                f"mkosi not available: {version_or_error}. "
+                f"A build script has been generated at {build_dir / 'build.sh'}. "
+                f"Install mkosi and run the script manually, or run: "
+                f"sudo dnf install mkosi"
+            )
+        
+        # Determine output format
+        output_format = MkosiOutputFormat.DISK
+        if self.options.output_format == "iso":
+            # mkosi builds disk first, then we convert to ISO
+            output_format = MkosiOutputFormat.DISK
+        
+        # Run the build
+        result = await runner.build(output_format)
+        
+        if not result.success:
+            raise RuntimeError(f"mkosi build failed: {result.error}\n{result.stderr}")
+        
+        # If ISO output requested, create hybrid ISO from disk image
+        if self.options.output_format == "iso" and result.output_path:
+            iso_creator = HybridIsoCreator(
+                source_image=result.output_path,
+                output_path=self.options.output_path,
+                volume_label="DOOMSDAY",
+                progress_callback=progress_cb,
+            )
+            
+            iso_result = await iso_creator.create_iso_with_xorriso()
+            if not iso_result.success:
+                # Generate a conversion script for manual execution
+                script_path = self.options.output_path.parent / "convert-to-iso.sh"
+                script_content = generate_iso_creation_script(
+                    source_dir=result.output_path,
+                    output_path=self.options.output_path,
+                    volume_label="DOOMSDAY",
+                )
+                script_path.write_text(script_content)
+                script_path.chmod(0o755)
+                
+                raise RuntimeError(
+                    f"ISO conversion failed: {iso_result.error}. "
+                    f"A conversion script has been generated at {script_path}. "
+                    f"Install xorriso and run the script manually."
+                )
+        else:
+            # For non-ISO output, copy/move the output file
+            if result.output_path and result.output_path != self.options.output_path:
+                import shutil
+                self.options.output_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(result.output_path, self.options.output_path)
+    
+    def _generate_build_script(self, build_dir: Path, config) -> None:
+        """Generate a shell script for manual build execution."""
+        script_content = f"""#!/bin/bash
+# Doomsday OS Build Script
+# Run this script to build the image manually
+#
+# Requirements:
+#   - mkosi >= 20
+#   - Root privileges (sudo)
+
+set -e
+
+cd "{build_dir}"
+
+echo "=== Building Doomsday OS Image ==="
+echo "Build directory: {build_dir}"
+echo ""
+
+# Check for mkosi
+if ! command -v mkosi &> /dev/null; then
+    echo "Error: mkosi not found. Install with:"
+    echo "  sudo dnf install mkosi"
+    exit 1
+fi
+
+# Run mkosi
+sudo mkosi --force build
+
+echo ""
+echo "=== Build Complete ==="
+echo "Output: {build_dir}/output/"
+ls -lh "{build_dir}/output/"
+"""
+        script_path = build_dir / "build.sh"
+        script_path.write_text(script_content)
+        script_path.chmod(0o755)
     
     async def _step_compute_checksum(self) -> None:
         """Compute the checksum of the final image."""
