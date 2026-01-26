@@ -716,5 +716,111 @@ def tui() -> None:
     raise typer.Exit(1)
 
 
+@app.command()
+def run(
+    data: str = typer.Argument(
+        ...,
+        help="Path to the data directory containing models/ and zim/ subdirectories.",
+    ),
+    web: bool = typer.Option(
+        False,
+        "--web", "-w",
+        help="Open web UI in browser instead of TUI.",
+    ),
+    headless: bool = typer.Option(
+        False,
+        "--headless",
+        help="Run in headless mode (API server only, no UI).",
+    ),
+    port: int = typer.Option(
+        8000,
+        "--port", "-p",
+        help="Port for the API server.",
+    ),
+    ollama_binary: str = typer.Option(
+        None,
+        "--ollama-binary",
+        help="Path to the ollama binary (auto-detected if not specified).",
+    ),
+    kiwix_serve_binary: str = typer.Option(
+        None,
+        "--kiwix-serve",
+        help="Path to the kiwix-serve binary (auto-detected if not specified).",
+    ),
+    kiwix_manage_binary: str = typer.Option(
+        None,
+        "--kiwix-manage",
+        help="Path to the kiwix-manage binary (auto-detected if not specified).",
+    ),
+    skip_ollama: bool = typer.Option(
+        False,
+        "--skip-ollama",
+        help="Don't start Ollama (use external instance).",
+    ),
+    skip_kiwix: bool = typer.Option(
+        False,
+        "--skip-kiwix",
+        help="Don't start Kiwix (use external instance).",
+    ),
+) -> None:
+    """
+    Run Doomsday with all services (Ollama, Kiwix, API).
+    
+    This is the primary way to run Doomsday. It starts all required services:
+    
+    - Ollama LLM server (for AI inference)
+    - Kiwix knowledge server (for offline Wikipedia/knowledge)
+    - FastAPI agent runtime (for the chat API)
+    - TUI or Web UI (for user interaction)
+    
+    Example:
+        doomsday run ./data              # Run with TUI
+        doomsday run ./data --web        # Run with web browser
+        doomsday run ./data --headless   # API only, no UI
+    """
+    from pathlib import Path as PathLib
+    from doomsday.supervisor import Supervisor, SupervisorConfig
+    
+    data_path = PathLib(data).expanduser().resolve()
+    
+    if not data_path.exists():
+        console.print(f"[red]Error:[/red] Data directory not found: {data_path}")
+        raise typer.Exit(1)
+    
+    # Build configuration
+    config = SupervisorConfig(
+        data_dir=data_path,
+        api_port=port,
+        web_mode=web,
+        headless=headless,
+        skip_ollama=skip_ollama,
+        skip_kiwix=skip_kiwix,
+        ollama_binary=PathLib(ollama_binary) if ollama_binary else None,
+        kiwix_serve_binary=PathLib(kiwix_serve_binary) if kiwix_serve_binary else None,
+        kiwix_manage_binary=PathLib(kiwix_manage_binary) if kiwix_manage_binary else None,
+    )
+    
+    # Display startup info
+    mode = "web" if web else "headless" if headless else "TUI"
+    console.print(
+        Panel(
+            f"[bold green]🌑 Starting Doomsday[/bold green]\n\n"
+            f"Data directory: [cyan]{data_path}[/cyan]\n"
+            f"API port: [cyan]{port}[/cyan]\n"
+            f"Mode: [cyan]{mode}[/cyan]\n\n"
+            f"[dim]Press Ctrl+C to stop[/dim]",
+            title="[bold]doomsday run[/bold]",
+            border_style="green",
+        )
+    )
+    
+    # Run the supervisor
+    supervisor = Supervisor(config)
+    try:
+        asyncio.run(supervisor.start())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Shutting down...[/yellow]")
+
+
 if __name__ == "__main__":
     app()

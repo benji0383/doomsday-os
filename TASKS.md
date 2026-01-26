@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026  
+> **Updated:** January 26, 2026 (Session 2)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -271,17 +271,17 @@ The following is already implemented and will be reused:
 
 ### 🔄 Process Supervisor
 
-- [ ] **SUPER-001**: Create supervisor module
+- [x] **SUPER-001**: Create supervisor module ✅
   ```
   src/doomsday/supervisor/
   ├── __init__.py
   ├── launcher.py     # Main supervisor
-  ├── process.py      # Process management
-  ├── health.py       # Health checking
-  └── signals.py      # Signal handling
+  ├── process.py      # Process management + signal handling
+  ├── ollama.py       # Ollama management
+  └── kiwix.py        # Kiwix management
   ```
 
-- [ ] **SUPER-002**: Implement ProcessManager
+- [x] **SUPER-002**: Implement ProcessManager ✅
   ```python
   class ProcessManager:
       async def start(self, name: str, cmd: list[str], **kwargs) -> Process
@@ -291,7 +291,7 @@ The following is already implemented and will be reused:
       def get_process(self, name: str) -> Process | None
   ```
 
-- [ ] **SUPER-003**: Implement OllamaManager
+- [x] **SUPER-003**: Implement OllamaManager ✅
   ```python
   class OllamaManager:
       def __init__(self, binary: Path, models_dir: Path):
@@ -311,7 +311,7 @@ The following is already implemented and will be reused:
           # Poll /api/tags until ready
   ```
 
-- [ ] **SUPER-004**: Implement KiwixServerManager
+- [x] **SUPER-004**: Implement KiwixServerManager ✅
   ```python
   class KiwixServerManager:
       def __init__(self, binary: Path, manage_binary: Path, zim_dir: Path):
@@ -325,7 +325,7 @@ The following is already implemented and will be reused:
           # Poll until ready
   ```
 
-- [ ] **SUPER-005**: Implement main Supervisor
+- [x] **SUPER-005**: Implement main Supervisor ✅
   ```python
   class Supervisor:
       """Manages all Doomsday processes."""
@@ -343,7 +343,7 @@ The following is already implemented and will be reused:
           # Graceful shutdown of all processes
   ```
 
-- [ ] **SUPER-006**: Implement signal handling
+- [x] **SUPER-006**: Implement signal handling ✅
   - SIGTERM/SIGINT → graceful shutdown
   - SIGCHLD → handle child process exits
   - Forward signals to children appropriately
@@ -353,10 +353,20 @@ The following is already implemented and will be reused:
   - Log level configuration
   - Optional separate log files
 
-- [ ] **SUPER-008**: Write supervisor tests
+- [x] **SUPER-008**: Write supervisor tests ✅
   - Test process lifecycle
   - Test health checking
   - Test graceful shutdown
+  - 25 tests in tests/test_supervisor.py
+
+### 🖥️ CLI Commands
+
+- [x] **CLI-001**: Add `doomsday run` command ✅
+  ```bash
+  doomsday run ./data              # Run with TUI
+  doomsday run ./data --web        # Run with web browser
+  doomsday run ./data --headless   # API only, no UI
+  ```
 
 ### 📦 Data Pack Builder
 
