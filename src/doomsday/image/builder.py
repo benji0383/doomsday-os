@@ -1143,6 +1143,7 @@ fi
 # The standalone Python bundle is used if available,
 # otherwise fall back to system Python
 echo "Configuring Python environment..."
+mkdir -p /etc/profile.d
 cat > /etc/profile.d/doomsday-path.sh << 'EOF'
 # Doomsday OS Python path configuration
 if [ -d /opt/python/bin ]; then

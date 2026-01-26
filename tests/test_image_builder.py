@@ -428,3 +428,226 @@ class TestImageBuilder:
         # Check that first-boot TUI files exist
         assert (scripts_dir / "doomsday-first-boot-tui").exists()
         assert (scripts_dir / "doomsday-select-boot-mode").exists()
+
+
+class TestPostInstallScript:
+    """Tests for the post-install script generation.
+    
+    These tests validate that the generated script is syntactically correct
+    and won't fail during mkosi build.
+    """
+    
+    def test_postinst_script_syntax(self, sample_config: DoomsdayConfig, tmp_path: Path):
+        """Test that the postinst script has valid bash syntax."""
+        import subprocess
+        
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        # Generate the script
+        script = builder._generate_postinst_script()
+        
+        # Write to temp file and check syntax with bash -n
+        script_path = tmp_path / "test_postinst.sh"
+        script_path.write_text(script)
+        
+        result = subprocess.run(
+            ["bash", "-n", str(script_path)],
+            capture_output=True,
+            text=True,
+        )
+        
+        assert result.returncode == 0, f"Bash syntax error: {result.stderr}"
+    
+    def test_postinst_script_no_network_commands(self, sample_config: DoomsdayConfig, tmp_path: Path):
+        """Test that the postinst script doesn't use network commands.
+        
+        mkosi chroot has NO network access, so curl, wget, pip install, etc.
+        will all fail.
+        """
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        # These commands require network and should NOT be in the script
+        forbidden_commands = [
+            "curl ",
+            "curl\n",
+            "wget ",
+            "wget\n",
+            "pip install",
+            "pip3 install",
+            "dnf install",
+            "yum install",
+            "apt install",
+            "apt-get install",
+            "ollama pull",
+            "ollama.com",
+            "pypi.org",
+        ]
+        
+        for cmd in forbidden_commands:
+            assert cmd not in script, f"Found forbidden network command in postinst: {cmd}"
+    
+    def test_postinst_script_creates_directories_before_writing(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test that the script creates directories before writing files to them."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        # If we write to /etc/profile.d/, we should create it first
+        if "/etc/profile.d/" in script:
+            assert "mkdir -p /etc/profile.d" in script, \
+                "Script writes to /etc/profile.d/ but doesn't create directory first"
+    
+    def test_postinst_script_uses_conditional_commands(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test that commands that might fail use || true or similar."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        # systemctl enable commands should have error handling
+        # because services might not exist
+        lines = script.split('\n')
+        for line in lines:
+            if 'systemctl enable' in line and '||' not in line and '2>/dev/null' not in line:
+                # This is suspicious - might fail if service doesn't exist
+                # Allow it if it's in a conditional or has error handling
+                if 'if ' not in line and 'then' not in line:
+                    assert False, f"systemctl enable without error handling: {line}"
+    
+    def test_postinst_script_no_useradd(
+        self, sample_config: DoomsdayConfig, tmp_path: Path
+    ):
+        """Test that the script doesn't use useradd - users should be in sysusers.d."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        # useradd/groupadd should NOT be in the script
+        # Users must be created via sysusers.d for proper mkosi integration
+        assert "useradd" not in script, "Script uses useradd - use sysusers.d instead"
+        assert "groupadd" not in script, "Script uses groupadd - use sysusers.d instead"
+    
+    def test_postinst_has_shebang(self, sample_config: DoomsdayConfig, tmp_path: Path):
+        """Test that the script has a proper shebang."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        assert script.startswith("#!/bin/bash"), "Script must start with #!/bin/bash"
+    
+    def test_postinst_has_set_e(self, sample_config: DoomsdayConfig, tmp_path: Path):
+        """Test that the script has set -e for fail-fast behavior."""
+        options = BuildOptions(cache_dir=tmp_path)
+        builder = ImageBuilder(sample_config, options)
+        
+        script = builder._generate_postinst_script()
+        
+        # set -e should be near the top of the script
+        assert "set -e" in script, "Script should have 'set -e' for fail-fast behavior"
+
+
+class TestMkosiConfigurations:
+    """Tests for mkosi configuration files (sysusers.d, tmpfiles.d, etc.)."""
+    
+    def test_sysusers_config_exists(self):
+        """Test that sysusers.d configuration is generated."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        
+        assert "usr/lib/sysusers.d/doomsday.conf" in skeleton, \
+            "sysusers.d config must be in skeleton structure"
+    
+    def test_sysusers_config_has_required_users(self):
+        """Test that sysusers.d config defines all required users."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        sysusers_conf = skeleton.get("usr/lib/sysusers.d/doomsday.conf", "")
+        
+        required_users = ["ollama", "kiwix", "doomsday"]
+        for user in required_users:
+            assert user in sysusers_conf, f"User '{user}' missing from sysusers.d config"
+    
+    def test_sysusers_config_syntax(self, tmp_path: Path):
+        """Test that sysusers.d config has valid syntax."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        sysusers_conf = skeleton.get("usr/lib/sysusers.d/doomsday.conf", "")
+        
+        # Each non-empty, non-comment line should have valid format
+        # Format: type name id gecos home shell
+        for line in sysusers_conf.split('\n'):
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            
+            parts = line.split()
+            assert len(parts) >= 2, f"Invalid sysusers.d line: {line}"
+            
+            # First field must be a valid type (u, g, m, etc.)
+            valid_types = ['u', 'g', 'm', 'r']
+            assert parts[0] in valid_types, f"Invalid sysusers.d type: {parts[0]}"
+    
+    def test_tmpfiles_config_exists(self):
+        """Test that tmpfiles.d configuration is generated."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        
+        assert "usr/lib/tmpfiles.d/doomsday.conf" in skeleton, \
+            "tmpfiles.d config must be in skeleton structure"
+    
+    def test_tmpfiles_config_has_required_directories(self):
+        """Test that tmpfiles.d config defines all required directories."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        tmpfiles_conf = skeleton.get("usr/lib/tmpfiles.d/doomsday.conf", "")
+        
+        required_dirs = [
+            "/data",
+            "/data/zim",
+            "/data/models",
+            "/data/conversations",
+            "/opt/doomsday",
+        ]
+        
+        for dir_path in required_dirs:
+            assert dir_path in tmpfiles_conf, f"Directory '{dir_path}' missing from tmpfiles.d config"
+    
+    def test_tmpfiles_config_syntax(self, tmp_path: Path):
+        """Test that tmpfiles.d config has valid syntax."""
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        tmpfiles_conf = skeleton.get("usr/lib/tmpfiles.d/doomsday.conf", "")
+        
+        # Each non-empty, non-comment line should have valid format
+        # Format: type path mode user group age argument
+        for line in tmpfiles_conf.split('\n'):
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            
+            parts = line.split()
+            assert len(parts) >= 3, f"Invalid tmpfiles.d line: {line}"
+            
+            # First field must be a valid type (d, D, f, F, L, etc.)
+            valid_types = ['d', 'D', 'f', 'F', 'L', 'e', 'v', 'q', 'Q', 'p', 'x', 'X', 'r', 'R', 'z', 'Z']
+            assert parts[0] in valid_types, f"Invalid tmpfiles.d type: {parts[0]}"
+            
+            # Second field should be a path
+            assert parts[1].startswith('/'), f"Invalid tmpfiles.d path: {parts[1]}"
