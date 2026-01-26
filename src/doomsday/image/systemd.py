@@ -21,18 +21,19 @@ def generate_ollama_service() -> str:
 [Unit]
 Description=Ollama LLM Service
 Documentation=https://ollama.ai
-After=network.target
+After=network.target local-fs.target
 Wants=network.target
 
 [Service]
 Type=simple
 User=ollama
 Group=ollama
-ExecStart=/usr/bin/ollama serve
+ExecStart=/usr/local/bin/ollama serve
 Environment="OLLAMA_HOST=0.0.0.0:11434"
 Environment="OLLAMA_MODELS=/data/models"
 Environment="OLLAMA_NUM_PARALLEL=1"
 Environment="OLLAMA_MAX_LOADED_MODELS=1"
+Environment="HOME=/var/lib/ollama"
 Restart=always
 RestartSec=5
 TimeoutStartSec=30
@@ -46,7 +47,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/data/models
+ReadWritePaths=/data/models /var/lib/ollama
 
 [Install]
 WantedBy=multi-user.target
@@ -64,25 +65,25 @@ def generate_kiwix_service() -> str:
 [Unit]
 Description=Kiwix ZIM Server
 Documentation=https://kiwix.org
-After=network.target
+After=network.target local-fs.target doomsday-first-boot.service
 Wants=network.target
 
 [Service]
 Type=simple
-User=kiwix
-Group=kiwix
+User=root
+ExecStartPre=/bin/bash -c 'rm -f /data/zim/library.xml; for zim in /data/zim/*.zim; do [ -f "$zim" ] && kiwix-manage /data/zim/library.xml add "$zim" || true; done'
 ExecStart=/usr/bin/kiwix-serve --port=8080 --library /data/zim/library.xml
 EnvironmentFile=-/etc/doomsday/kiwix.conf
 Restart=always
 RestartSec=5
-TimeoutStartSec=30
+TimeoutStartSec=60
 
 # Security hardening
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadOnlyPaths=/data/zim
+ReadWritePaths=/data/zim
 
 [Install]
 WantedBy=multi-user.target
@@ -100,8 +101,8 @@ def generate_agent_runtime_service() -> str:
 [Unit]
 Description=Doomsday Agent Runtime
 Documentation=https://github.com/your-repo/doomsday-os
-After=network.target ollama.service kiwix.service
-Requires=ollama.service kiwix.service
+After=network.target ollama.service kiwix.service local-fs.target
+Wants=ollama.service kiwix.service
 
 [Service]
 Type=simple
@@ -112,9 +113,10 @@ ExecStart=/opt/doomsday/venv/bin/python -m doomsday serve --port 8000 --host 0.0
 Environment="DOOMSDAY_OLLAMA_HOST=http://localhost:11434"
 Environment="DOOMSDAY_KIWIX_URL=http://localhost:8080"
 Environment="DOOMSDAY_DATA_DIR=/data"
+Environment="PYTHONPATH=/opt/doomsday/src"
 Restart=always
 RestartSec=5
-TimeoutStartSec=60
+TimeoutStartSec=120
 
 # Wait for dependencies to be ready
 ExecStartPre=/usr/local/bin/doomsday-wait-for-services
@@ -127,7 +129,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/data/conversations
+ReadWritePaths=/data/conversations /data/agents
 
 [Install]
 WantedBy=multi-user.target
@@ -298,14 +300,9 @@ id doomsday &>/dev/null || useradd -r -s /sbin/nologin -d /opt/doomsday doomsday
 if mountpoint -q /data; then
     echo "/data partition is mounted"
 else
-    echo "/data partition not found, creating tmpfs fallback..."
-    # Create /data directory if it doesn't exist
+    echo "/data partition not found, using rootfs /data..."
+    # /data should already exist from the build with ZIM files
     mkdir -p /data
-    # Mount a tmpfs for ephemeral data storage
-    # This allows the system to boot and run, but data won't persist across reboots
-    mount -t tmpfs -o size=50%,mode=0755 tmpfs /data
-    echo "WARNING: /data is on tmpfs - data will NOT persist across reboots!"
-    echo "To enable persistence, create a partition with label DOOMSDAY_DATA"
 fi
 
 # Create data directories
@@ -314,30 +311,25 @@ mkdir -p /data/models
 mkdir -p /data/zim
 mkdir -p /data/conversations
 mkdir -p /data/agents
+mkdir -p /var/lib/ollama
 
 # Set ownership
-chown ollama:ollama /data/models
-chown kiwix:kiwix /data/zim
-chown doomsday:doomsday /data/conversations
-chown doomsday:doomsday /data/agents
+chown -R ollama:ollama /data/models /var/lib/ollama
+chown -R kiwix:kiwix /data/zim
+chown -R doomsday:doomsday /data/conversations /data/agents
 
-# Copy bundled ZIM files if they exist and /data/zim is empty
-if [ -d /opt/doomsday/zim ] && [ -z "$(ls -A /data/zim/*.zim 2>/dev/null)" ]; then
-    echo "Copying bundled ZIM files to /data/zim..."
-    cp -n /opt/doomsday/zim/*.zim /data/zim/ 2>/dev/null || true
-fi
-
-# Copy bundled models if they exist and /data/models is empty
-if [ -d /opt/doomsday/models ] && [ -z "$(ls -A /data/models 2>/dev/null)" ]; then
-    echo "Copying bundled models to /data/models..."
-    cp -rn /opt/doomsday/models/* /data/models/ 2>/dev/null || true
+# Create Ollama models symlink if needed
+if [ ! -L /var/lib/ollama/models ]; then
+    ln -sf /data/models /var/lib/ollama/models
 fi
 
 # Generate Kiwix library file
 echo "Generating Kiwix library..."
+rm -f /data/zim/library.xml
 if command -v kiwix-manage &> /dev/null; then
     for zim in /data/zim/*.zim; do
         if [ -f "$zim" ]; then
+            echo "Adding $zim to library..."
             kiwix-manage /data/zim/library.xml add "$zim" || true
         fi
     done

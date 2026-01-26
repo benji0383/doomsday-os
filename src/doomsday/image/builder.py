@@ -372,14 +372,33 @@ class ImageBuilder:
         # Create subdirectories
         (build_dir / "mkosi.skeleton").mkdir(exist_ok=True)
         (build_dir / "mkosi.extra").mkdir(exist_ok=True)
+        (build_dir / "mkosi.postinst.d").mkdir(exist_ok=True)
     
     async def _step_copy_base_config(self) -> None:
-        """Copy the mkosi base configuration."""
+        """Copy the mkosi base configuration and skeleton structure."""
         build_dir = self._get_build_dir()
         
         # Write mkosi.conf
         mkosi_config = self._generate_mkosi_config()
         (build_dir / "mkosi.conf").write_text(mkosi_config)
+        
+        # Write skeleton structure (base config files)
+        from doomsday.image.mkosi import generate_mkosi_skeleton_structure
+        
+        skeleton = generate_mkosi_skeleton_structure()
+        for path, content in skeleton.items():
+            full_path = build_dir / "mkosi.skeleton" / path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            if content:
+                full_path.write_text(content)
+            else:
+                full_path.touch()
+        
+        # Write post-installation script
+        postinst_script = self._generate_postinst_script()
+        postinst_path = build_dir / "mkosi.postinst.d" / "50-doomsday.sh"
+        postinst_path.write_text(postinst_script)
+        postinst_path.chmod(0o755)
     
     async def _step_copy_zim_files(self) -> None:
         """Copy ZIM files to the image structure."""
@@ -398,6 +417,8 @@ class ImageBuilder:
     
     async def _step_install_runtime(self) -> None:
         """Install the agent runtime into the image."""
+        import shutil
+        
         build_dir = self._get_build_dir()
         
         # Create the doomsday package directory
@@ -407,8 +428,6 @@ class ImageBuilder:
         # Write a requirements.txt file for the runtime
         requirements = """\
 # Doomsday OS Runtime Dependencies
-# These will be installed into the venv during post-install
-
 typer[all]>=0.9.0
 rich>=13.7.0
 httpx>=0.26.0
@@ -418,8 +437,29 @@ fastapi>=0.109.0
 uvicorn>=0.27.0
 ollama>=0.1.0
 aiosqlite>=0.19.0
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
 """
         (opt_dir / "requirements.txt").write_text(requirements)
+        
+        # Copy the actual doomsday source package to the image
+        # This gets installed from source during postinst
+        src_dir = Path(__file__).parent.parent  # src/doomsday
+        doomsday_dest = opt_dir / "src" / "doomsday"
+        
+        if src_dir.exists():
+            if doomsday_dest.exists():
+                shutil.rmtree(doomsday_dest)
+            shutil.copytree(
+                src_dir, 
+                doomsday_dest,
+                ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
+            )
+        
+        # Copy pyproject.toml if it exists (for package installation)
+        pyproject_src = Path(__file__).parent.parent.parent.parent / "pyproject.toml"
+        if pyproject_src.exists():
+            shutil.copy2(pyproject_src, opt_dir / "pyproject.toml")
         
         # Create a marker file indicating runtime should be installed
         (opt_dir / ".install-runtime").touch()
@@ -953,13 +993,25 @@ Bootloader=grub
 WithDocs=no
 CleanPackageMetadata=yes
 
+# Include skeleton and extra trees
+SkeletonTrees=mkosi.skeleton
+ExtraTrees=mkosi.extra
+
+# Post-installation scripts
+PostInstallationScripts=mkosi.postinst.d
+
 Packages=
     # Base system
     systemd
     systemd-resolved
-    systemd-boot
     dbus
+    passwd
+    shadow-utils
+    
+    # Networking
     NetworkManager
+    iproute
+    iputils
     
     # Boot (EFI/GRUB required for bootable image)
     grub2-efi-x64
@@ -973,21 +1025,176 @@ Packages=
     kernel-modules
     dracut
     dracut-live
-    
-    # Ollama dependencies
-    curl
+    dracut-squash
+    squashfs-tools
     
     # Kiwix
     kiwix-tools
     
-    # Python for agent runtime
+    # Python for agent runtime (system Python as fallback)
     python3
     python3-pip
+    python3-devel
     
-    # Terminal
+    # Terminal and utilities
     tmux
+    vim-minimal
+    less
+    grep
+    findutils
+    tar
+    gzip
+    xz
+    zstd
     
-    # Utilities
+    # Compression and filesystems
+    dosfstools
+    e2fsprogs
+    
+    # Hardware support
+    hwdata
+    pciutils
+    usbutils
+    
+    # Core utilities
     util-linux
     coreutils
+    bash
+    sudo
+    curl
+    wget
 """
+    
+    def _generate_postinst_script(self) -> str:
+        """Generate the mkosi post-installation script.
+        
+        This script runs inside the chroot after package installation
+        but before the image is finalized. It sets up:
+        1. Service users
+        2. Python virtual environment with dependencies
+        3. The doomsday package
+        4. Service enablement
+        5. Directory permissions
+        """
+        # Get model IDs for Ollama setup
+        model_ids = [m.id for m in self.config.models]
+        models_str = " ".join(f'"{m}"' for m in model_ids)
+        
+        return f'''#!/bin/bash
+# mkosi post-installation script for Doomsday OS
+# This script runs in the chroot after package installation
+
+set -e
+
+echo "=== Doomsday OS Post-Installation ==="
+
+# Create service users
+echo "Creating service users..."
+useradd -r -s /sbin/nologin -d /var/lib/ollama ollama 2>/dev/null || true
+useradd -r -s /sbin/nologin kiwix 2>/dev/null || true
+useradd -r -s /sbin/nologin -d /opt/doomsday doomsday 2>/dev/null || true
+
+# Create required directories
+echo "Creating directories..."
+mkdir -p /data/zim
+mkdir -p /data/models
+mkdir -p /data/conversations
+mkdir -p /data/agents
+mkdir -p /var/lib/ollama
+mkdir -p /opt/doomsday/venv
+
+# Set ownership
+chown ollama:ollama /var/lib/ollama
+chown ollama:ollama /data/models
+chown kiwix:kiwix /data/zim
+chown doomsday:doomsday /data/conversations
+chown doomsday:doomsday /data/agents
+chown -R doomsday:doomsday /opt/doomsday
+
+# Download and install Ollama
+echo "Installing Ollama..."
+if [ ! -f /usr/local/bin/ollama ]; then
+    curl -fsSL https://ollama.com/install.sh | sh
+fi
+
+# Create Python virtual environment and install dependencies
+echo "Setting up Python virtual environment..."
+python3 -m venv /opt/doomsday/venv
+source /opt/doomsday/venv/bin/activate
+
+# Upgrade pip
+pip install --upgrade pip
+
+# Install requirements
+if [ -f /opt/doomsday/requirements.txt ]; then
+    echo "Installing Python dependencies..."
+    pip install -r /opt/doomsday/requirements.txt
+fi
+
+# Install the doomsday package from source
+if [ -d /opt/doomsday/src/doomsday ]; then
+    echo "Installing doomsday package..."
+    # Create a minimal setup for installing as editable or from source
+    cd /opt/doomsday
+    if [ -f pyproject.toml ]; then
+        pip install -e .
+    else
+        # Install as a module by adding to PYTHONPATH
+        echo "export PYTHONPATH=/opt/doomsday/src:\\$PYTHONPATH" >> /etc/profile.d/doomsday-path.sh
+    fi
+fi
+
+# Deactivate venv
+deactivate
+
+# Set final ownership
+chown -R doomsday:doomsday /opt/doomsday
+
+# Make all scripts executable
+chmod +x /usr/local/bin/doomsday-* 2>/dev/null || true
+
+# Enable systemd services
+echo "Enabling services..."
+systemctl enable ollama.service || true
+systemctl enable kiwix.service || true
+systemctl enable agent-runtime.service || true
+systemctl enable doomsday-first-boot.service || true
+systemctl enable doomsday-zram.service || true
+systemctl enable doomsday-tui.service || true
+
+# Set default target
+systemctl set-default multi-user.target
+
+# Pre-pull Ollama models (this will download models into the image)
+echo "Pre-pulling Ollama models..."
+MODELS=({models_str})
+export OLLAMA_HOST=http://127.0.0.1:11434
+export HOME=/root
+
+# Start Ollama temporarily to pull models
+/usr/local/bin/ollama serve &
+OLLAMA_PID=$!
+sleep 5
+
+for model in "${{MODELS[@]}}"; do
+    echo "Pulling model: $model"
+    /usr/local/bin/ollama pull "$model" || echo "Warning: Failed to pull $model"
+done
+
+# Stop Ollama
+kill $OLLAMA_PID 2>/dev/null || true
+wait $OLLAMA_PID 2>/dev/null || true
+
+# Move Ollama models to data directory for persistence
+if [ -d /root/.ollama/models ]; then
+    echo "Moving Ollama models to /data/models..."
+    mv /root/.ollama/models/* /data/models/ 2>/dev/null || true
+    rm -rf /root/.ollama
+fi
+
+# Create symlink for Ollama to use /data/models
+mkdir -p /var/lib/ollama
+ln -sf /data/models /var/lib/ollama/models
+
+echo "=== Post-Installation Complete ==="
+'''
