@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 2)  
+> **Updated:** January 26, 2026 (Session 3)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -185,7 +185,7 @@ The following is already implemented and will be reused:
 
 ### 📦 Bundle Builder (Python)
 
-- [ ] **BUNDLE-001**: Create bundle module structure
+- [x] **BUNDLE-001**: Create bundle module structure ✅ (Session 3)
   ```
   src/doomsday/bundle/
   ├── __init__.py
@@ -194,7 +194,7 @@ The following is already implemented and will be reused:
   └── components.py   # Component download/verification
   ```
 
-- [ ] **BUNDLE-002**: Implement BundleManifest
+- [x] **BUNDLE-002**: Implement BundleManifest ✅ (Session 3)
   ```python
   class BundleManifest(BaseModel):
       version: str
@@ -210,35 +210,35 @@ The following is already implemented and will be reused:
       checksum: str
   ```
 
-- [ ] **BUNDLE-003**: Implement component downloader
+- [x] **BUNDLE-003**: Implement component downloader ✅ (Session 3)
   - Download python-build-standalone release
   - Download Ollama binary release
   - Download kiwix-tools release
   - Cache downloads in `~/.cache/doomsday/downloads/`
   - Verify checksums
 
-- [ ] **BUNDLE-004**: Implement Python bundling
+- [x] **BUNDLE-004**: Implement Python bundling ✅ (Session 3)
   - Extract python-build-standalone
   - Install pip dependencies into site-packages:
     - fastapi, uvicorn, httpx, pydantic
     - rich, aiosqlite, ollama, tomli
   - Copy doomsday source to `app/doomsday/`
 
-- [ ] **BUNDLE-005**: Implement binary collection
+- [x] **BUNDLE-005**: Implement binary collection ✅ (Session 3)
   - Collect Ollama binary
   - Collect kiwix-serve, kiwix-manage binaries
   - Build and collect doomsday-tui binary
   - Set executable permissions
 
-- [ ] **BUNDLE-006**: Implement WebUI bundling
+- [x] **BUNDLE-006**: Implement WebUI bundling ✅ (Session 3)
   - Build webui (npm install && npm run build)
   - Copy build/ to `webui/`
 
-- [ ] **BUNDLE-007**: Implement agent bundling
+- [x] **BUNDLE-007**: Implement agent bundling ✅ (Session 3)
   - Copy built-in agent manifests
   - Copy prompt files
 
-- [ ] **BUNDLE-008**: Implement archive creation
+- [x] **BUNDLE-008**: Implement archive creation ✅ (Session 3)
   ```python
   async def create_archive(self, output: Path) -> Path:
       # 1. Create staging directory
@@ -248,13 +248,13 @@ The following is already implemented and will be reused:
       # 5. Return archive path
   ```
 
-- [ ] **BUNDLE-009**: Implement fat binary assembly
+- [x] **BUNDLE-009**: Implement fat binary assembly ✅ (Session 3)
   ```python
   async def create_fat_binary(self, output: Path) -> Path:
       # 1. Build Rust launcher (cargo build --release)
       # 2. Create embedded archive
       # 3. Concatenate: launcher + archive + trailer
-      # 4. Trailer format: [offset:8][size:8][magic:16]
+      # 4. Trailer format: [offset:8][size:8][magic:20]
       # 5. chmod +x
   ```
 
