@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 8)  
+> **Updated:** January 26, 2026 (Session 9)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -490,13 +490,20 @@ The following is already implemented and will be reused:
   ```
   - Both linux-x86_64 and linux-aarch64 variants
 
-- [ ] **DL-004**: Implement component download command
+- [x] **DL-004**: Implement component download command ✅ (Session 9)
   ```bash
-  doomsday download components  # Download python, llama, kiwix
-  doomsday download models      # Download GGUF models
-  doomsday download zim         # Download ZIM files
-  doomsday download             # Download everything
+  doomsday download-components          # Download all components
+  doomsday download-components python   # Download Python only
+  doomsday download-components ollama kiwix  # Download specific components
+  doomsday catalog components           # List available components
   ```
+  - Implemented ComponentDownloader class in `src/doomsday/download/components.py`
+  - Downloads and extracts Python, Ollama, and kiwix-tools
+  - Platform detection (linux-x86_64, linux-aarch64)
+  - Checksum verification with BLAKE3
+  - Caching in `~/.cache/doomsday/downloads/`
+  - Progress display with Rich
+  - 33 tests in `tests/test_components.py`
 
 - [ ] **DL-005**: Implement GGUF model downloads
   - Download from Hugging Face or Ollama registry

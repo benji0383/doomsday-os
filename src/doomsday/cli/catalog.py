@@ -10,7 +10,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from doomsday.config.catalog import Catalog, load_catalog, ZimEntry, ModelEntry
+from doomsday.config.catalog import Catalog, load_catalog, ZimEntry, ModelEntry, ComponentEntry
 
 app = typer.Typer(help="Browse available ZIM files and LLM models.")
 console = Console()
@@ -328,3 +328,93 @@ def show_info(
     
     console.print(f"[red]Error:[/red] No ZIM file or model found with ID: {item_id}")
     raise typer.Exit(1)
+
+
+def display_component_table(components: list[ComponentEntry], title: str = "Binary Components") -> None:
+    """Display a table of binary component entries."""
+    table = Table(
+        title=title,
+        title_style="bold cyan",
+        show_header=True,
+        header_style="bold magenta",
+        border_style="dim",
+    )
+    
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Name", style="white")
+    table.add_column("Version", style="green")
+    table.add_column("Platform", style="yellow")
+    table.add_column("Size", justify="right", style="green")
+    table.add_column("Extract Type", style="dim")
+    
+    for comp in components:
+        table.add_row(
+            comp.id,
+            comp.name,
+            comp.version,
+            comp.platform,
+            f"{comp.size_mb} MB",
+            comp.extract_type,
+        )
+    
+    console.print(table)
+
+
+@app.command("components")
+def show_components(
+    ctx: typer.Context,
+    platform: str | None = typer.Option(
+        None,
+        "--platform", "-p",
+        help="Filter by platform (linux-x86_64, linux-aarch64).",
+    ),
+) -> None:
+    """
+    Show available binary components for fat binary builds.
+    
+    Components are external dependencies that get bundled into
+    the doomsday fat binary:
+    
+    - python: Python 3.13 standalone interpreter
+    - ollama: LLM server with model management
+    - kiwix: kiwix-serve and kiwix-manage for ZIM files
+    """
+    catalog_path = ctx.obj.get("catalog_path")
+    
+    try:
+        cat = load_catalog(catalog_path)
+    except FileNotFoundError as e:
+        console.print(f"[red]Error:[/red] {e}")
+        raise typer.Exit(1)
+    
+    components = cat.component
+    
+    # Apply filters
+    if platform:
+        components = [c for c in components if c.platform == platform]
+    
+    if not components:
+        console.print("[yellow]No components match the criteria.[/yellow]")
+        if platform:
+            console.print(f"[dim]Available platforms: linux-x86_64, linux-aarch64[/dim]")
+        return
+    
+    console.print()
+    
+    title = "Binary Components"
+    if platform:
+        title += f" ({platform})"
+    
+    display_component_table(components, title)
+    console.print()
+    
+    # Group by platform for summary
+    platforms = set(c.platform for c in components)
+    for plat in sorted(platforms):
+        plat_components = [c for c in components if c.platform == plat]
+        total_size = sum(c.size_mb for c in plat_components)
+        console.print(f"  {plat}: {len(plat_components)} components, total [green]{total_size} MB[/green]")
+    
+    console.print()
+    console.print("[dim]Use 'doomsday download-components' to download these components.[/dim]")
+    console.print()

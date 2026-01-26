@@ -399,6 +399,262 @@ async def _download_async(
     summary.display()
 
 
+@app.command("download-components")
+def download_components_cmd(
+    components: list[str] = typer.Argument(
+        None,
+        help="Component IDs to download (python, ollama, kiwix). Downloads all if not specified.",
+    ),
+    output_dir: str = typer.Option(
+        None,
+        "--output", "-o",
+        help="Directory to save downloaded components. Defaults to ~/.cache/doomsday/downloads",
+    ),
+    extract: bool = typer.Option(
+        True,
+        "--extract/--no-extract",
+        help="Extract components after downloading.",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force", "-f",
+        help="Force re-download even if files exist.",
+    ),
+    platform: str = typer.Option(
+        None,
+        "--platform", "-p",
+        help="Target platform (linux-x86_64, linux-aarch64). Defaults to current platform.",
+    ),
+) -> None:
+    """
+    Download binary components for the fat binary build.
+    
+    Downloads external dependencies that get bundled into the fat binary:
+    
+    - python: Python 3.13 standalone interpreter
+    - ollama: LLM server with model management  
+    - kiwix: kiwix-serve and kiwix-manage binaries
+    
+    Example:
+        doomsday download-components          # Download all components
+        doomsday download-components python   # Download Python only
+        doomsday download-components ollama kiwix  # Download specific components
+        doomsday download-components --force  # Re-download all
+    """
+    asyncio.run(_download_components_async(
+        components=components,
+        output_dir=output_dir,
+        extract=extract,
+        force=force,
+        platform=platform,
+    ))
+
+
+async def _download_components_async(
+    components: list[str] | None,
+    output_dir: str | None,
+    extract: bool,
+    force: bool,
+    platform: str | None,
+) -> None:
+    """Async implementation of download-components command."""
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TransferSpeedColumn
+    from rich.table import Table
+    
+    from doomsday.download import ComponentDownloader, get_current_platform
+    
+    # Determine platform
+    if platform is None:
+        try:
+            platform = get_current_platform()
+        except RuntimeError as e:
+            console.print(f"[red]Error:[/red] {e}")
+            raise typer.Exit(1)
+    
+    # Determine cache directory
+    cache_dir = Path(output_dir) if output_dir else None
+    
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Downloading Binary Components[/bold]\n\n"
+            f"Platform: [cyan]{platform}[/cyan]\n"
+            f"Cache: [cyan]{cache_dir or '~/.cache/doomsday/downloads'}[/cyan]\n"
+            f"Extract: [cyan]{'Yes' if extract else 'No'}[/cyan]",
+            title="[bold magenta]Component Download[/bold magenta]",
+            border_style="magenta",
+        )
+    )
+    console.print()
+    
+    async with ComponentDownloader(cache_dir=cache_dir, platform=platform) as downloader:
+        # Get components to download
+        if components:
+            component_list = []
+            for comp_id in components:
+                entry = downloader.get_component(comp_id)
+                if entry is None:
+                    console.print(f"[red]Error:[/red] Component '{comp_id}' not found for platform '{platform}'")
+                    console.print("[dim]Available components: python, ollama, kiwix[/dim]")
+                    raise typer.Exit(1)
+                component_list.append(entry)
+        else:
+            component_list = downloader.get_all_components()
+        
+        if not component_list:
+            console.print("[yellow]No components found for the specified platform.[/yellow]")
+            raise typer.Exit(1)
+        
+        # Display download plan
+        plan_table = Table(title="Download Plan", title_style="bold cyan")
+        plan_table.add_column("Component", style="cyan")
+        plan_table.add_column("Version", style="white")
+        plan_table.add_column("Size", justify="right", style="green")
+        plan_table.add_column("Status", style="yellow")
+        
+        total_size = 0
+        for comp in component_list:
+            is_downloaded = await downloader.is_downloaded(comp)
+            is_extracted = await downloader.is_extracted(comp) if extract else False
+            
+            if is_extracted and not force:
+                status = "✓ Ready"
+            elif is_downloaded and not force:
+                status = "✓ Downloaded" if not extract else "Needs extraction"
+            else:
+                status = "To download"
+                total_size += comp.size_mb
+            
+            plan_table.add_row(
+                comp.name,
+                comp.version,
+                f"{comp.size_mb} MB",
+                status,
+            )
+        
+        console.print(plan_table)
+        console.print()
+        
+        if total_size > 0:
+            console.print(f"Total download size: [bold green]{total_size} MB[/bold green]")
+            console.print()
+        
+        # Download and extract each component
+        results = []
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold]{task.description}"),
+            BarColumn(),
+            DownloadColumn(),
+            TransferSpeedColumn(),
+            console=console,
+        ) as progress:
+            for comp in component_list:
+                # Check if already done
+                if not force:
+                    if extract and await downloader.is_extracted(comp):
+                        console.print(f"[dim]Skipping (already extracted): {comp.name}[/dim]")
+                        results.append({
+                            "name": comp.name,
+                            "id": comp.id,
+                            "status": "skipped",
+                            "error": None,
+                        })
+                        continue
+                    elif not extract and await downloader.is_downloaded(comp):
+                        console.print(f"[dim]Skipping (already downloaded): {comp.name}[/dim]")
+                        results.append({
+                            "name": comp.name,
+                            "id": comp.id,
+                            "status": "skipped",
+                            "error": None,
+                        })
+                        continue
+                
+                # Download
+                task = progress.add_task(f"Downloading {comp.name}", total=comp.size_mb * 1024 * 1024)
+                
+                def make_callback(task_id):
+                    def callback(downloaded: int, total: int, speed: float):
+                        progress.update(task_id, completed=downloaded, total=total if total > 0 else comp.size_mb * 1024 * 1024)
+                    return callback
+                
+                result = await downloader.download_component(
+                    comp.id,
+                    force=force,
+                    progress_callback=make_callback(task),
+                )
+                
+                progress.update(task, completed=comp.size_mb * 1024 * 1024)
+                
+                if not result.success:
+                    console.print(f"[red]✗[/red] Failed to download {comp.name}: {result.error}")
+                    results.append({
+                        "name": comp.name,
+                        "id": comp.id,
+                        "status": "failed",
+                        "error": result.error,
+                    })
+                    continue
+                
+                # Extract if requested
+                if extract:
+                    progress.update(task, description=f"Extracting {comp.name}")
+                    extract_result = await downloader.extract_component(comp.id, force=force)
+                    
+                    if not extract_result.success:
+                        console.print(f"[red]✗[/red] Failed to extract {comp.name}: {extract_result.error}")
+                        results.append({
+                            "name": comp.name,
+                            "id": comp.id,
+                            "status": "extract_failed",
+                            "error": extract_result.error,
+                        })
+                        continue
+                    
+                    console.print(f"[green]✓[/green] {comp.name} v{comp.version}")
+                    if extract_result.binaries:
+                        for binary in extract_result.binaries:
+                            console.print(f"    [dim]→ {binary}[/dim]")
+                    results.append({
+                        "name": comp.name,
+                        "id": comp.id,
+                        "status": "completed",
+                        "error": None,
+                        "extract_path": str(extract_result.extract_path),
+                    })
+                else:
+                    console.print(f"[green]✓[/green] Downloaded {comp.name}")
+                    results.append({
+                        "name": comp.name,
+                        "id": comp.id,
+                        "status": "completed",
+                        "error": None,
+                    })
+        
+        # Summary
+        console.print()
+        summary_table = Table(title="Download Summary", title_style="bold cyan")
+        summary_table.add_column("Component", style="cyan")
+        summary_table.add_column("Status", justify="center")
+        
+        for r in results:
+            status_icon = {
+                "completed": "[green]✓ Complete[/green]",
+                "skipped": "[yellow]⏭ Skipped[/yellow]",
+                "failed": f"[red]✗ Failed[/red]",
+                "extract_failed": f"[red]✗ Extract Failed[/red]",
+            }.get(r["status"], r["status"])
+            summary_table.add_row(r["name"], status_icon)
+        
+        console.print(summary_table)
+        
+        # Exit with error if any failed
+        failed = sum(1 for r in results if r["status"] in ("failed", "extract_failed"))
+        if failed > 0:
+            raise typer.Exit(1)
+
 
 @app.command()
 def build(

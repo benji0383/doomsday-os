@@ -19,6 +19,12 @@ from doomsday.download.ollama import (
     download_ollama_binary,
     start_ollama_daemon,
 )
+from doomsday.download.components import (
+    ComponentDownloader,
+    ComponentDownloadResult,
+    download_components,
+    get_current_platform,
+)
 
 __all__ = [
     "DownloadClient",
@@ -35,4 +41,9 @@ __all__ = [
     "check_ollama_installed",
     "download_ollama_binary",
     "start_ollama_daemon",
+    # Components
+    "ComponentDownloader",
+    "ComponentDownloadResult",
+    "download_components",
+    "get_current_platform",
 ]
