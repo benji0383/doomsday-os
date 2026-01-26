@@ -504,12 +504,6 @@ The following is already implemented and will be reused:
   - Caching in `~/.cache/doomsday/downloads/`
   - Progress display with Rich
   - 33 tests in `tests/test_components.py`
-
-- [ ] **DL-005**: Implement GGUF model downloads
-  - Download from Hugging Face or Ollama registry
-  - Support for different quantization levels
-  - Progress display with Rich
-
 ---
 
 ## Phase 3: Testing & Validation
