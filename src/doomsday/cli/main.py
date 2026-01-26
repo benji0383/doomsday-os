@@ -762,6 +762,16 @@ def run(
         "--skip-kiwix",
         help="Don't start Kiwix (use external instance).",
     ),
+    log_level: str = typer.Option(
+        "info",
+        "--log-level", "-l",
+        help="Log level: debug, info, warning, error.",
+    ),
+    log_file: str = typer.Option(
+        None,
+        "--log-file",
+        help="Path to log file (in addition to console output).",
+    ),
 ) -> None:
     """
     Run Doomsday with all services (Ollama, Kiwix, API).
@@ -777,15 +787,33 @@ def run(
         doomsday run ./data              # Run with TUI
         doomsday run ./data --web        # Run with web browser
         doomsday run ./data --headless   # API only, no UI
+        doomsday run ./data --log-level debug  # Debug logging
     """
     from pathlib import Path as PathLib
-    from doomsday.supervisor import Supervisor, SupervisorConfig
+    from doomsday.supervisor import Supervisor, SupervisorConfig, LogConfig, LogLevel
     
     data_path = PathLib(data).expanduser().resolve()
     
     if not data_path.exists():
         console.print(f"[red]Error:[/red] Data directory not found: {data_path}")
         raise typer.Exit(1)
+    
+    # Parse log level
+    try:
+        level = LogLevel(log_level.lower())
+    except ValueError:
+        console.print(f"[red]Error:[/red] Invalid log level: {log_level}")
+        console.print("[dim]Valid options: debug, info, warning, error[/dim]")
+        raise typer.Exit(1)
+    
+    # Build log configuration
+    log_config = LogConfig(
+        level=level,
+        console_enabled=True,
+        console_rich=True,
+        file_enabled=log_file is not None,
+        file_path=PathLib(log_file) if log_file else None,
+    )
     
     # Build configuration
     config = SupervisorConfig(
@@ -798,6 +826,7 @@ def run(
         ollama_binary=PathLib(ollama_binary) if ollama_binary else None,
         kiwix_serve_binary=PathLib(kiwix_serve_binary) if kiwix_serve_binary else None,
         kiwix_manage_binary=PathLib(kiwix_manage_binary) if kiwix_manage_binary else None,
+        log_config=log_config,
     )
     
     # Display startup info

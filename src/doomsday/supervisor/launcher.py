@@ -9,12 +9,13 @@ import logging
 import os
 import sys
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from doomsday.supervisor.process import ProcessManager, SignalHandler
 from doomsday.supervisor.ollama import OllamaManager
 from doomsday.supervisor.kiwix import KiwixServerManager
+from doomsday.supervisor.logging import LogConfig, LogLevel, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,11 @@ class SupervisorConfig:
     skip_ollama: bool = False
     skip_kiwix: bool = False
     
+    # Logging options
+    log_level: LogLevel = LogLevel.INFO
+    log_config: LogConfig | None = None
+    log_file: Path | None = None
+    
     def __post_init__(self) -> None:
         """Auto-detect binary paths if not specified."""
         doomsday_root = os.environ.get("DOOMSDAY_ROOT")
@@ -69,6 +75,10 @@ class SupervisorConfig:
             
             if self.tui_binary is None:
                 self.tui_binary = bin_dir / "doomsday-tui"
+        
+        # Set up default log config if not provided
+        if self.log_config is None:
+            self.log_config = LogConfig(level=self.log_level)
 
 
 class Supervisor:
@@ -92,6 +102,10 @@ class Supervisor:
         self.config = config
         self.process_manager = ProcessManager()
         self.signal_handler = SignalHandler(self.process_manager)
+        
+        # Set up logging
+        if config.log_config:
+            setup_logging(config.log_config)
         
         # Service managers
         self._ollama: OllamaManager | None = None
