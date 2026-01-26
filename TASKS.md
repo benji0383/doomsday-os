@@ -697,7 +697,7 @@ Rust TUI instead.
 - [x] **IMG-TEST-008**: Unit tests for QEMU module ✅ *2026-01-26*
 - [x] **IMG-TEST-009**: Unit tests for Python bundling module ✅ *2026-01-26*
 - [x] **IMG-TEST-010**: Unit tests for mkosi runner module ✅ *2026-01-26*
-- **Total: 197 tests passing**
+- **Total: 199 tests passing**
 
 ---
 
@@ -893,7 +893,12 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
   - HybridIsoCreator for xorriso-based ISO generation
   - Progress callback and tool detection
   - Fallback build scripts if tools unavailable
-- [x] Unit tests (197 tests passing) ✅ *2026-01-26*
+- [x] Unit tests (199 tests passing) ✅ *2026-01-26*
+- [x] Boot failure fix for missing data partition ✅ *2026-01-26*
+  - Fixed fstab to use `nofail` with `x-systemd.device-timeout=0` and fsck pass 0
+  - Added tmpfs fallback in first-boot script when DOOMSDAY_DATA partition is missing
+  - System now boots gracefully without separate data partition (data on tmpfs, non-persistent)
+  - Added tests for fstab nofail configuration and tmpfs fallback behavior
 - [ ] QEMU boot testing (manual verification)
 
 ### M7 Progress (Web UI) ✅ *2026-01-25*

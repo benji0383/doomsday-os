@@ -245,6 +245,18 @@ class TestFirstBootScript:
         script = generate_first_boot_script()
         
         assert ".initialized" in script
+    
+    def test_tmpfs_fallback(self):
+        """Test that it handles missing /data partition with tmpfs fallback."""
+        script = generate_first_boot_script()
+        
+        # Should check if /data is mounted
+        assert "mountpoint" in script
+        # Should create tmpfs fallback when partition is missing
+        assert "tmpfs" in script
+        assert "mount -t tmpfs" in script
+        # Should warn about non-persistence
+        assert "NOT persist" in script or "not persist" in script.lower()
 
 
 class TestZramService:

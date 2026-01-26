@@ -727,6 +727,27 @@ This architecture enables:
 └─────────────────────────────────────────────────────────────┘
 ```
 
+### 7.5 Data Partition Handling
+
+The `/data` directory contains all mutable data (ZIM files, models, conversations).
+When booting, the system handles two scenarios:
+
+1. **Persistent Data Partition** (DOOMSDAY_DATA label exists):
+   - The partition is mounted at `/data`
+   - Data persists across reboots
+   - Ideal for installed systems or USB with separate data partition
+
+2. **Tmpfs Fallback** (no DOOMSDAY_DATA partition):
+   - A tmpfs is mounted at `/data` with 50% of RAM
+   - Bundled ZIM files and models are copied from `/opt/doomsday/`
+   - **WARNING**: Data does NOT persist across reboots
+   - System displays warning about non-persistence
+   - Suitable for quick testing or read-only USB boot
+
+The fstab uses `nofail` and `x-systemd.device-timeout=0` to allow graceful
+boot when the data partition is absent. The first-boot script handles the
+tmpfs fallback automatically.
+
 ---
 
 ## 8. User Interface

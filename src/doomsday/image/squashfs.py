@@ -152,6 +152,11 @@ def generate_fstab_live() -> str:
     The root is handled by dracut, but we need entries for:
     - /data partition (ZIM files, models, conversations)
     - Persistent swap if available
+    
+    Note: The data partition uses nofail and x-systemd.device-timeout=0 to
+    allow boot to continue gracefully when the partition doesn't exist (e.g.,
+    booting from USB without a separate data partition). The fsck pass is
+    set to 0 to prevent systemd-fsck from creating a hard dependency.
     """
     return """\
 # /etc/fstab - Doomsday OS live boot
@@ -161,7 +166,10 @@ def generate_fstab_live() -> str:
 
 # Data partition - contains ZIM files, models, and conversations
 # Will be mounted if a partition with this label exists
-LABEL=DOOMSDAY_DATA /data           auto    defaults,nofail,x-systemd.device-timeout=5   0   2
+# nofail: boot continues if device is missing
+# x-systemd.device-timeout=0: don't wait for device (0 = use system default with nofail)
+# fsck pass 0: no filesystem check (prevents systemd-fsck dependency failure)
+LABEL=DOOMSDAY_DATA /data           ext4    defaults,nofail,x-systemd.device-timeout=0   0   0
 
 # EFI System Partition (for UEFI boot)
 LABEL=EFI           /boot/efi       vfat    defaults,nofail   0   2

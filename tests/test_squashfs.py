@@ -141,6 +141,24 @@ class TestFstabLive:
         assert "tmpfs" in fstab
         assert "/tmp" in fstab
         assert "/var/tmp" in fstab
+    
+    def test_fstab_nofail_for_data(self):
+        """Test that data partition has nofail option for graceful boot."""
+        fstab = generate_fstab_live()
+        
+        # Find the DOOMSDAY_DATA line
+        data_line = [line for line in fstab.split('\n') 
+                     if 'DOOMSDAY_DATA' in line and not line.strip().startswith('#')][0]
+        
+        # Must have nofail to continue boot without the partition
+        assert "nofail" in data_line
+        # Must have device-timeout=0 to not wait for missing device
+        assert "x-systemd.device-timeout=0" in data_line
+        # Fsck pass must be 0 to prevent systemd-fsck dependency failure
+        # The line format is: <device> <mount> <type> <options> <dump> <pass>
+        fields = data_line.split()
+        assert len(fields) >= 6
+        assert fields[-1] == "0", "fsck pass must be 0 to prevent systemd-fsck failures"
 
 
 class TestSquashfsExcludeList:

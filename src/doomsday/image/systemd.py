@@ -275,6 +275,10 @@ WantedBy=multi-user.target
 def generate_first_boot_script() -> str:
     """
     Generate the first-boot setup script.
+    
+    This script handles the case where /data may not be mounted (e.g., when
+    booting from USB without a separate data partition). In that case, it
+    creates a tmpfs fallback at /data.
     """
     return """\
 #!/bin/bash
@@ -290,6 +294,20 @@ id ollama &>/dev/null || useradd -r -s /sbin/nologin ollama
 id kiwix &>/dev/null || useradd -r -s /sbin/nologin kiwix
 id doomsday &>/dev/null || useradd -r -s /sbin/nologin -d /opt/doomsday doomsday
 
+# Check if /data is mounted (real partition)
+if mountpoint -q /data; then
+    echo "/data partition is mounted"
+else
+    echo "/data partition not found, creating tmpfs fallback..."
+    # Create /data directory if it doesn't exist
+    mkdir -p /data
+    # Mount a tmpfs for ephemeral data storage
+    # This allows the system to boot and run, but data won't persist across reboots
+    mount -t tmpfs -o size=50%,mode=0755 tmpfs /data
+    echo "WARNING: /data is on tmpfs - data will NOT persist across reboots!"
+    echo "To enable persistence, create a partition with label DOOMSDAY_DATA"
+fi
+
 # Create data directories
 echo "Creating data directories..."
 mkdir -p /data/models
@@ -302,6 +320,18 @@ chown ollama:ollama /data/models
 chown kiwix:kiwix /data/zim
 chown doomsday:doomsday /data/conversations
 chown doomsday:doomsday /data/agents
+
+# Copy bundled ZIM files if they exist and /data/zim is empty
+if [ -d /opt/doomsday/zim ] && [ -z "$(ls -A /data/zim/*.zim 2>/dev/null)" ]; then
+    echo "Copying bundled ZIM files to /data/zim..."
+    cp -n /opt/doomsday/zim/*.zim /data/zim/ 2>/dev/null || true
+fi
+
+# Copy bundled models if they exist and /data/models is empty
+if [ -d /opt/doomsday/models ] && [ -z "$(ls -A /data/models 2>/dev/null)" ]; then
+    echo "Copying bundled models to /data/models..."
+    cp -rn /opt/doomsday/models/* /data/models/ 2>/dev/null || true
+fi
 
 # Generate Kiwix library file
 echo "Generating Kiwix library..."
