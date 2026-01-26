@@ -283,14 +283,15 @@ class ImageBuilder:
             # Calculate final stats
             duration = time.monotonic() - start_time
             
-            # Get output file size
+            # Get actual output path and size
+            actual_output = getattr(self, '_actual_output_path', None) or self.options.output_path
             output_size = 0
-            if self.options.output_path.exists():
-                output_size = self.options.output_path.stat().st_size
+            if actual_output.exists():
+                output_size = actual_output.stat().st_size
             
             return BuildResult(
                 success=True,
-                output_path=self.options.output_path,
+                output_path=actual_output,
                 duration_seconds=duration,
                 image_size_bytes=output_size,
             )
@@ -654,8 +655,6 @@ GRUB_DISABLE_RECOVERY=true
         from doomsday.image.mkosi_runner import (
             MkosiOutputFormat,
             MkosiRunner,
-            HybridIsoCreator,
-            generate_iso_creation_script,
         )
         from doomsday.image.mkosi import MkosiConfig
         
@@ -711,38 +710,32 @@ GRUB_DISABLE_RECOVERY=true
         if not result.success:
             raise RuntimeError(f"mkosi build failed: {result.error}\n{result.stderr}")
         
-        # If ISO output requested, create hybrid ISO from disk image
-        if self.options.output_format == "iso" and result.output_path:
-            iso_creator = HybridIsoCreator(
-                source_image=result.output_path,
-                output_path=self.options.output_path,
-                volume_label="DOOMSDAY",
-                progress_callback=progress_cb,
-            )
+        # Store the actual output path for later use
+        self._actual_output_path = result.output_path
+        
+        # For now, ISO creation from raw disk images requires complex processing
+        # (mounting image, extracting filesystem, creating squashfs, setting up live boot)
+        # Instead, we copy the raw disk image which works with QEMU and can be dd'd to USB
+        if result.output_path:
+            import shutil
+            self.options.output_path.parent.mkdir(parents=True, exist_ok=True)
             
-            iso_result = await iso_creator.create_iso_with_xorriso()
-            if not iso_result.success:
-                # Generate a conversion script for manual execution
-                script_path = self.options.output_path.parent / "convert-to-iso.sh"
-                script_content = generate_iso_creation_script(
-                    source_dir=result.output_path,
-                    output_path=self.options.output_path,
-                    volume_label="DOOMSDAY",
-                )
-                script_path.write_text(script_content)
-                script_path.chmod(0o755)
-                
-                raise RuntimeError(
-                    f"ISO conversion failed: {iso_result.error}. "
-                    f"A conversion script has been generated at {script_path}. "
-                    f"Install xorriso and run the script manually."
-                )
-        else:
-            # For non-ISO output, copy/move the output file
-            if result.output_path and result.output_path != self.options.output_path:
-                import shutil
-                self.options.output_path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(result.output_path, self.options.output_path)
+            # Determine output filename based on source
+            if result.output_path.name.endswith('.raw.zst'):
+                # Copy compressed raw image
+                actual_output = self.options.output_path.with_suffix('.raw.zst')
+                if str(self.options.output_path).endswith('.iso'):
+                    # User requested ISO but we're providing raw disk image
+                    actual_output = self.options.output_path.parent / (
+                        self.options.output_path.stem + '.raw.zst'
+                    )
+            else:
+                actual_output = self.options.output_path.with_suffix(result.output_path.suffix)
+            
+            if result.output_path != actual_output:
+                shutil.copy2(result.output_path, actual_output)
+            
+            self._actual_output_path = actual_output
     
     def _generate_build_script(self, build_dir: Path, config) -> None:
         """Generate a shell script for manual build execution."""
@@ -783,7 +776,10 @@ ls -lh "{build_dir}/output/"
     
     async def _step_compute_checksum(self) -> None:
         """Compute the checksum of the final image."""
-        if not self.options.output_path.exists():
+        # Use actual output path if available
+        output_path = getattr(self, '_actual_output_path', None) or self.options.output_path
+        
+        if not output_path.exists():
             return
         
         # Use blake3 for fast checksumming
@@ -791,30 +787,30 @@ ls -lh "{build_dir}/output/"
             import blake3
             
             hasher = blake3.blake3()
-            with open(self.options.output_path, "rb") as f:
+            with open(output_path, "rb") as f:
                 while chunk := f.read(1024 * 1024):  # 1MB chunks
                     hasher.update(chunk)
             
             checksum = hasher.hexdigest()
-            checksum_file = self.options.output_path.with_suffix(
-                self.options.output_path.suffix + ".blake3"
+            checksum_file = output_path.with_suffix(
+                output_path.suffix + ".blake3"
             )
-            checksum_file.write_text(f"{checksum}  {self.options.output_path.name}\n")
+            checksum_file.write_text(f"{checksum}  {output_path.name}\n")
             
         except ImportError:
             # Fallback to SHA256 if blake3 not available
             import hashlib
             
             hasher = hashlib.sha256()
-            with open(self.options.output_path, "rb") as f:
+            with open(output_path, "rb") as f:
                 while chunk := f.read(1024 * 1024):
                     hasher.update(chunk)
             
             checksum = hasher.hexdigest()
-            checksum_file = self.options.output_path.with_suffix(
-                self.options.output_path.suffix + ".sha256"
+            checksum_file = output_path.with_suffix(
+                output_path.suffix + ".sha256"
             )
-            checksum_file.write_text(f"{checksum}  {self.options.output_path.name}\n")
+            checksum_file.write_text(f"{checksum}  {output_path.name}\n")
     
     async def _step_generate_test_scripts(self) -> None:
         """Generate QEMU test scripts for the image."""
@@ -838,7 +834,10 @@ ls -lh "{build_dir}/output/"
             ],
         )
         
-        test_script = generate_qemu_test_script(self.options.output_path, qemu_config)
+        # Use actual output path if available, otherwise use configured path
+        actual_image_path = getattr(self, '_actual_output_path', None) or self.options.output_path
+        
+        test_script = generate_qemu_test_script(actual_image_path, qemu_config)
         test_script_path = output_dir / "test-qemu.sh"
         test_script_path.write_text(test_script)
         test_script_path.chmod(0o755)

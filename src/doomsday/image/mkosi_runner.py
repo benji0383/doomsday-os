@@ -216,17 +216,20 @@ class MkosiRunner:
             return None
         
         # Look for the image file based on format
+        # Include compressed variants (.zst, .xz, .gz)
         extensions = {
-            MkosiOutputFormat.DISK: [".raw", ".img"],
-            MkosiOutputFormat.TAR: [".tar", ".tar.zst", ".tar.xz", ".tar.gz"],
-            MkosiOutputFormat.CPIO: [".cpio", ".cpio.zst"],
+            MkosiOutputFormat.DISK: [".raw.zst", ".raw.xz", ".raw.gz", ".raw", ".img"],
+            MkosiOutputFormat.TAR: [".tar.zst", ".tar.xz", ".tar.gz", ".tar"],
+            MkosiOutputFormat.CPIO: [".cpio.zst", ".cpio"],
             MkosiOutputFormat.UKI: [".efi", ".uki"],
             MkosiOutputFormat.DIRECTORY: [],
         }
         
         for ext in extensions.get(output_format, []):
             for path in output_dir.glob(f"*{ext}"):
-                return path
+                # Skip symlinks to avoid duplicates
+                if not path.is_symlink():
+                    return path
         
         # For directory format, return the directory itself
         if output_format == MkosiOutputFormat.DIRECTORY:
@@ -234,10 +237,12 @@ class MkosiRunner:
                 if path.is_dir() and path.name.startswith(self.config.image_id):
                     return path
         
-        # Return any image file found
+        # Return any image file found (fallback)
         for path in output_dir.iterdir():
-            if path.is_file() and path.suffix in (".raw", ".img"):
-                return path
+            if path.is_file() and not path.is_symlink():
+                name = path.name
+                if name.endswith((".raw.zst", ".raw", ".img")):
+                    return path
         
         return None
 

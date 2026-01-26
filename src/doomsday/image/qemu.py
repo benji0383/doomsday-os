@@ -180,8 +180,52 @@ def generate_qemu_test_script(
             (11434, 11434), # Ollama
         ]
     
-    cmd = generate_qemu_command(image_path, config)
+    # Determine if image is compressed and needs decompression
+    image_name = image_path.name
+    is_compressed = image_name.endswith('.zst') or image_name.endswith('.xz') or image_name.endswith('.gz')
+    is_iso = image_name.endswith('.iso')
+    
+    # Generate command for the decompressed/final image
+    final_image_path = image_path
+    if is_compressed:
+        # For the command, we'll use the decompressed path
+        if image_name.endswith('.raw.zst'):
+            final_image_path = image_path.with_suffix('')  # Remove .zst
+        elif image_name.endswith('.raw.xz'):
+            final_image_path = image_path.with_suffix('')
+        elif image_name.endswith('.raw.gz'):
+            final_image_path = image_path.with_suffix('')
+    
+    cmd = generate_qemu_command(final_image_path, config)
     cmd_str = " \\\n    ".join(cmd)
+    
+    # Build decompression logic for the script
+    decompress_block = ""
+    if is_compressed:
+        decompress_block = f'''
+# Decompress image if needed
+COMPRESSED_IMAGE="{image_path.name}"
+DECOMPRESSED_IMAGE="{final_image_path.name}"
+
+if [ -f "$COMPRESSED_IMAGE" ] && [ ! -f "$DECOMPRESSED_IMAGE" ]; then
+    echo "Decompressing image..."
+    if command -v zstd &> /dev/null; then
+        zstd -d "$COMPRESSED_IMAGE" -o "$DECOMPRESSED_IMAGE"
+    elif command -v unzstd &> /dev/null; then
+        unzstd "$COMPRESSED_IMAGE" -o "$DECOMPRESSED_IMAGE"
+    else
+        echo "Error: zstd not found. Install with: sudo dnf install zstd"
+        exit 1
+    fi
+    echo "Decompression complete."
+fi
+
+IMAGE_PATH="$DECOMPRESSED_IMAGE"
+'''
+    else:
+        decompress_block = f'IMAGE_PATH="{image_path.name}"'
+    
+    persistence_var = "${IMAGE_PATH%.raw}" if not is_iso else "${IMAGE_PATH%.iso}"
     
     return f"""\
 #!/bin/bash
@@ -200,7 +244,9 @@ def generate_qemu_test_script(
 
 set -e
 
-IMAGE_PATH="{image_path}"
+cd "$(dirname "$0")"
+
+{decompress_block}
 
 # Check if image exists
 if [ ! -f "$IMAGE_PATH" ]; then
@@ -225,7 +271,7 @@ if [ "$1" = "--headless" ]; then
 fi
 
 # Create persistence disk if it doesn't exist
-PERSISTENCE_DISK="${{IMAGE_PATH%.iso}}-data.qcow2"
+PERSISTENCE_DISK="{persistence_var}-data.qcow2"
 if [ ! -f "$PERSISTENCE_DISK" ]; then
     echo "Creating persistence disk: $PERSISTENCE_DISK"
     qemu-img create -f qcow2 "$PERSISTENCE_DISK" 10G
