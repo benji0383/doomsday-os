@@ -37,7 +37,8 @@ class TestOllamaService:
         """Test that ExecStart is defined."""
         service = generate_ollama_service()
         
-        assert "ExecStart=/usr/bin/ollama serve" in service
+        # Ollama binary is bundled to /usr/local/bin (not /usr/bin)
+        assert "ExecStart=/usr/local/bin/ollama serve" in service
     
     def test_environment_variables(self):
         """Test that required environment variables are set."""
@@ -246,17 +247,15 @@ class TestFirstBootScript:
         
         assert ".initialized" in script
     
-    def test_tmpfs_fallback(self):
-        """Test that it handles missing /data partition with tmpfs fallback."""
+    def test_data_partition_handling(self):
+        """Test that it handles missing /data partition gracefully."""
         script = generate_first_boot_script()
         
         # Should check if /data is mounted
         assert "mountpoint" in script
-        # Should create tmpfs fallback when partition is missing
-        assert "tmpfs" in script
-        assert "mount -t tmpfs" in script
-        # Should warn about non-persistence
-        assert "NOT persist" in script or "not persist" in script.lower()
+        # Should use rootfs /data fallback when partition is missing
+        # (ZIM files are already in /data from the build, so no tmpfs needed)
+        assert "mkdir -p /data" in script
 
 
 class TestZramService:

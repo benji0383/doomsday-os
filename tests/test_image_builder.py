@@ -354,19 +354,10 @@ class TestImageBuilder:
         # Check that the directory exists
         assert opt_dir.exists()
         
-        # Check that requirements.txt exists
-        req_file = opt_dir / "requirements.txt"
-        assert req_file.exists()
-        
-        # Check content of requirements
-        requirements = req_file.read_text()
-        assert "fastapi" in requirements
-        assert "uvicorn" in requirements
-        assert "pydantic" in requirements
-        assert "httpx" in requirements
-        
-        # Check for the install marker
-        assert (opt_dir / ".install-runtime").exists()
+        # Check that the doomsday source package is copied
+        # (we no longer use requirements.txt - Python standalone bundle has deps pre-installed)
+        src_dir = opt_dir / "src" / "doomsday"
+        assert src_dir.exists(), "Doomsday source package should be copied to opt/doomsday/src/doomsday"
     
     @pytest.mark.asyncio
     async def test_install_tui_placeholder(
