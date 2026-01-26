@@ -217,9 +217,9 @@ class MkosiRunner:
         # Look for the image file based on format
         extensions = {
             MkosiOutputFormat.DISK: [".raw", ".img"],
-            MkosiOutputFormat.ISO: [".iso"],
             MkosiOutputFormat.TAR: [".tar", ".tar.zst", ".tar.xz", ".tar.gz"],
             MkosiOutputFormat.CPIO: [".cpio", ".cpio.zst"],
+            MkosiOutputFormat.UKI: [".efi", ".uki"],
             MkosiOutputFormat.DIRECTORY: [],
         }
         
@@ -235,7 +235,7 @@ class MkosiRunner:
         
         # Return any image file found
         for path in output_dir.iterdir():
-            if path.is_file() and path.suffix in (".raw", ".img", ".iso"):
+            if path.is_file() and path.suffix in (".raw", ".img"):
                 return path
         
         return None

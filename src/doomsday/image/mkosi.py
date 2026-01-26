@@ -21,7 +21,9 @@ class MkosiConfig(BaseModel):
     # Image settings
     image_id: str = "doomsday-os"
     image_version: str = "1.0.0"
-    output_format: Literal["iso", "disk", "tar"] = "iso"
+    # Valid mkosi formats: disk, directory, tar, cpio, uki, etc.
+    # Note: mkosi does NOT support 'iso' - ISO images are created by post-processing disk images
+    output_format: Literal["disk", "directory", "tar", "cpio", "uki"] = "disk"
     compress_output: bool = True
     compression: Literal["zstd", "xz", "gzip"] = "zstd"
     

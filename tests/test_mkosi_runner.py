@@ -23,10 +23,10 @@ class TestMkosiOutputFormat:
     def test_output_formats_exist(self):
         """Test that all expected output formats exist."""
         assert MkosiOutputFormat.DISK.value == "disk"
-        assert MkosiOutputFormat.ISO.value == "iso"
         assert MkosiOutputFormat.DIRECTORY.value == "directory"
         assert MkosiOutputFormat.TAR.value == "tar"
         assert MkosiOutputFormat.CPIO.value == "cpio"
+        assert MkosiOutputFormat.UKI.value == "uki"
     
     def test_output_format_is_string_enum(self):
         """Test that output formats are string enums."""
@@ -158,29 +158,29 @@ class TestMkosiRunner:
         assert str(tmp_path) in cmd
         assert "build" in cmd
     
-    def test_build_mkosi_command_iso(self, tmp_path):
-        """Test building mkosi command for ISO output."""
+    def test_build_mkosi_command_tar(self, tmp_path):
+        """Test building mkosi command for TAR output."""
         config = MkosiConfig()
         runner = MkosiRunner(build_dir=tmp_path, config=config)
         
-        cmd = runner._build_mkosi_command(MkosiOutputFormat.ISO)
+        cmd = runner._build_mkosi_command(MkosiOutputFormat.TAR)
         
         assert "--format" in cmd
-        assert "iso" in cmd
+        assert "tar" in cmd
     
-    def test_find_output_file_iso(self, tmp_path):
-        """Test finding ISO output file."""
+    def test_find_output_file_tar(self, tmp_path):
+        """Test finding TAR output file."""
         config = MkosiConfig(image_id="test")
         runner = MkosiRunner(build_dir=tmp_path, config=config)
         
         # Create output directory and file
         output_dir = tmp_path / "output"
         output_dir.mkdir()
-        iso_file = output_dir / "test.iso"
-        iso_file.touch()
+        tar_file = output_dir / "test.tar.zst"
+        tar_file.touch()
         
-        result = runner._find_output_file(MkosiOutputFormat.ISO)
-        assert result == iso_file
+        result = runner._find_output_file(MkosiOutputFormat.TAR)
+        assert result == tar_file
     
     def test_find_output_file_disk(self, tmp_path):
         """Test finding disk output file."""
@@ -200,7 +200,7 @@ class TestMkosiRunner:
         config = MkosiConfig()
         runner = MkosiRunner(build_dir=tmp_path, config=config)
         
-        result = runner._find_output_file(MkosiOutputFormat.ISO)
+        result = runner._find_output_file(MkosiOutputFormat.DISK)
         assert result is None
 
 
