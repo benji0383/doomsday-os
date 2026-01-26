@@ -722,6 +722,25 @@ Rust TUI instead.
   - Shows book name and section information
 - [x] **WEB-010**: Add dark theme ✅ *2026-01-25*
 
+### 🌐 Web UI Production Serving ✅ *2026-01-26*
+
+- [x] **WEB-020**: Configure adapter-static for production builds ✅ *2026-01-26*
+  - Changed from `adapter-auto` to `adapter-static`
+  - Added `+layout.ts` with `prerender=true` and `ssr=false`
+  - Static output in `webui/build/` directory
+- [x] **WEB-021**: Add static file serving to FastAPI runtime ✅ *2026-01-26*
+  - `_get_webui_path()` function for detecting webui location
+  - Mounts `/_app` for static assets
+  - Root endpoint serves index.html
+  - SPA fallback route for client-side routing
+- [x] **WEB-022**: Update GUI systemd service ✅ *2026-01-26*
+  - Changed from `localhost:8080` (Kiwix) to `localhost:8000` (Agent Runtime)
+  - Web UI now served by FastAPI, no separate server needed
+- [x] **WEB-023**: Add webui installation to image builder ✅ *2026-01-26*
+  - `_step_install_webui()` build step
+  - Copies `webui/build/` to `/opt/doomsday/webui/`
+  - Placeholder HTML if webui not built
+
 ### 🐛 Bug Fixes ✅ *2026-01-25*
 
 - [x] **BUG-001**: Fix conversation history click not working

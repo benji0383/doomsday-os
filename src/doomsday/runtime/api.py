@@ -16,11 +16,13 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Any, AsyncGenerator
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from doomsday.agents import (
@@ -350,8 +352,80 @@ app.add_middleware(
 
 
 # ============================================================
+# Static File Serving for Web UI
+# ============================================================
+
+# Get web UI path from environment or use default
+WEBUI_PATH = os.environ.get("DOOMSDAY_WEBUI_PATH", "/opt/doomsday/webui")
+
+
+def _get_webui_path() -> Path | None:
+    """
+    Get the path to the web UI static files.
+    
+    Looks in several locations:
+    1. DOOMSDAY_WEBUI_PATH environment variable
+    2. /opt/doomsday/webui (production)
+    3. webui/build relative to project root (development)
+    
+    Returns None if no web UI is found.
+    """
+    # Check environment variable first
+    env_path = os.environ.get("DOOMSDAY_WEBUI_PATH")
+    if env_path:
+        path = Path(env_path)
+        if path.exists() and (path / "index.html").exists():
+            return path
+    
+    # Check production location
+    prod_path = Path("/opt/doomsday/webui")
+    if prod_path.exists() and (prod_path / "index.html").exists():
+        return prod_path
+    
+    # Check development location (relative to this file)
+    dev_path = Path(__file__).parent.parent.parent.parent / "webui" / "build"
+    if dev_path.exists() and (dev_path / "index.html").exists():
+        return dev_path
+    
+    return None
+
+
+# Mount static files if web UI is available
+_webui_path = _get_webui_path()
+if _webui_path:
+    logger.info(f"Serving web UI from: {_webui_path}")
+    # Mount _app directory for immutable assets (JS/CSS)
+    app.mount(
+        "/_app",
+        StaticFiles(directory=str(_webui_path / "_app")),
+        name="webui_app"
+    )
+else:
+    logger.warning("Web UI not found. API-only mode.")
+
+
+# ============================================================
 # Endpoints
 # ============================================================
+
+
+# Root endpoint - serve web UI or redirect info
+@app.get("/", response_model=None)
+async def root():
+    """
+    Serve the web UI index page.
+    
+    If the web UI is not available, returns API info.
+    """
+    webui_path = _get_webui_path()
+    if webui_path:
+        return FileResponse(webui_path / "index.html")
+    return {
+        "service": "Doomsday Agent Runtime",
+        "version": "1.0.0",
+        "api_docs": "/docs",
+        "message": "Web UI not available. Use /docs for API documentation."
+    }
 
 
 @app.get("/api/health", response_model=HealthResponse)
@@ -712,6 +786,49 @@ async def delete_conversation(conversation_id: str) -> dict[str, str]:
 
     del state.conversations[conversation_id]
     return {"status": "deleted", "conversation_id": conversation_id}
+
+
+# ============================================================
+# SPA Fallback Routes (for client-side routing)
+# ============================================================
+
+
+@app.get("/robots.txt")
+async def robots_txt() -> FileResponse:
+    """Serve robots.txt from the web UI."""
+    webui_path = _get_webui_path()
+    if webui_path and (webui_path / "robots.txt").exists():
+        return FileResponse(webui_path / "robots.txt")
+    raise HTTPException(status_code=404, detail="robots.txt not found")
+
+
+@app.get("/{path:path}")
+async def spa_fallback(path: str) -> FileResponse:
+    """
+    SPA fallback route for client-side routing.
+    
+    Serves the index.html for any non-API routes to support
+    client-side routing in the SvelteKit web UI.
+    """
+    # Skip API routes (they should have been handled already)
+    if path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API endpoint not found")
+    
+    webui_path = _get_webui_path()
+    if not webui_path:
+        raise HTTPException(status_code=404, detail="Web UI not available")
+    
+    # Try to serve the exact file first (for static assets)
+    file_path = webui_path / path
+    if file_path.exists() and file_path.is_file():
+        return FileResponse(file_path)
+    
+    # Fall back to index.html for SPA routing
+    index_path = webui_path / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
+    
+    raise HTTPException(status_code=404, detail="Page not found")
 
 
 # ============================================================

@@ -174,7 +174,7 @@ def generate_doomsday_gui_service() -> str:
     Generate the Doomsday GUI systemd service file.
     
     This starts a minimal Wayland compositor with a browser
-    pointing to the web UI when booted in GUI mode.
+    pointing to the web UI (served by the agent runtime on port 8000).
     """
     return """\
 [Unit]
@@ -190,7 +190,7 @@ User=doomsday
 Group=doomsday
 Environment="XDG_RUNTIME_DIR=/run/user/1000"
 ExecStart=/usr/bin/labwc
-ExecStartPost=/usr/bin/firefox --kiosk http://localhost:8080
+ExecStartPost=/usr/bin/firefox --kiosk http://localhost:8000
 Restart=always
 RestartSec=5
 

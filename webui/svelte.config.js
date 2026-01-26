@@ -1,12 +1,21 @@
-import adapter from '@sveltejs/adapter-auto';
+import adapter from '@sveltejs/adapter-static';
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	kit: {
-		// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
-		// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
-		// See https://svelte.dev/docs/kit/adapters for more information about adapters.
-		adapter: adapter()
+		// Use static adapter for production builds
+		// This generates static HTML/JS/CSS that can be served by any web server
+		adapter: adapter({
+			// Output directory for the build
+			pages: 'build',
+			assets: 'build',
+			// Fallback page for SPA routing
+			fallback: 'index.html',
+			// Precompress with gzip and brotli
+			precompress: false,
+			// Strict mode for prerendering
+			strict: true
+		})
 	}
 };
 

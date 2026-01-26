@@ -204,6 +204,11 @@ class ImageBuilder:
                 description="Install Rust TUI binary",
                 stage=BuildStage.ASSEMBLE,
             ),
+            BuildStep(
+                name="install_webui",
+                description="Install web UI static files",
+                stage=BuildStage.ASSEMBLE,
+            ),
             
             # Configuration
             BuildStep(
@@ -492,6 +497,67 @@ exit 1
             tui_placeholder = bin_dir / "doomsday-tui"
             tui_placeholder.write_text(placeholder)
             tui_placeholder.chmod(0o755)
+    
+    async def _step_install_webui(self) -> None:
+        """
+        Install the web UI static files.
+        
+        The web UI is a SvelteKit application built with adapter-static,
+        producing static HTML/JS/CSS files that are served by the
+        FastAPI agent runtime.
+        """
+        if not self.options.include_web_ui:
+            return
+        
+        import shutil
+        
+        build_dir = self._get_build_dir()
+        webui_dest = build_dir / "mkosi.extra" / "opt" / "doomsday" / "webui"
+        webui_dest.mkdir(parents=True, exist_ok=True)
+        
+        # Check if the web UI build exists in the project
+        webui_build_paths = [
+            Path("webui/build"),
+        ]
+        
+        webui_source = None
+        for path in webui_build_paths:
+            if path.exists() and (path / "index.html").exists():
+                webui_source = path
+                break
+        
+        if webui_source:
+            # Copy the entire build directory
+            if webui_dest.exists():
+                shutil.rmtree(webui_dest)
+            shutil.copytree(webui_source, webui_dest)
+        else:
+            # Write a placeholder index.html explaining the web UI isn't available
+            placeholder_html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doomsday OS - Web UI Not Available</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
+        h1 { color: #e53e3e; }
+        code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <h1>Web UI Not Available</h1>
+    <p>The web UI was not built before creating this image.</p>
+    <p>To build the web UI:</p>
+    <pre><code>cd webui
+npm install
+npm run build</code></pre>
+    <p>Then rebuild the image.</p>
+    <p>API documentation is available at <a href="/docs">/docs</a>.</p>
+</body>
+</html>
+"""
+            (webui_dest / "index.html").write_text(placeholder_html)
     
     async def _step_write_systemd_services(self) -> None:
         """Generate and write systemd service files."""

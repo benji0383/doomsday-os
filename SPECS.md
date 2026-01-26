@@ -589,17 +589,18 @@ compression = "zstd"
 │                                                            │
 │   ┌─────────────┐    ┌─────────────┐    ┌─────────────┐   │
 │   │   AGENT     │    │   OLLAMA    │    │   KIWIX     │   │
-│   │   RUNTIME   │◄──►│   :11434    │    │   :8081     │   │
+│   │   RUNTIME   │◄──►│   :11434    │    │   :8080     │   │
 │   │   :8000     │    │   (LLM)     │    │ (kiwix-     │   │
 │   │  (FastAPI)  │◄───┼─────────────┼───►│   serve)    │   │
-│   └─────────────┘    └─────────────┘    └─────────────┘   │
+│   │   + WebUI   │    └─────────────┘    └─────────────┘   │
+│   └─────────────┘                                          │
 │          │                                                 │
-│          │ WebSocket / SSE                                 │
+│          │ REST + SSE                                      │
 │          ▼                                                 │
 │   ┌─────────────┐    ┌─────────────┐                      │
 │   │   WEB UI    │    │     TUI     │                      │
-│   │   :8080     │    │   (Rust)    │                      │
-│   │ (static)    │    │             │                      │
+│   │  (browser)  │    │   (Rust)    │                      │
+│   │             │    │             │                      │
 │   └─────────────┘    └─────────────┘                      │
 │                                                            │
 │   ┌───────────────────────────────────────────────────┐   │
@@ -710,7 +711,7 @@ This architecture enables:
 │     ├─► zram.service (memory compression)                   │
 │     ├─► kiwix.service (ZIM server)                          │
 │     ├─► ollama.service (LLM server)                         │
-│     └─► agent-runtime.service (Agent API)                   │
+│     └─► agent-runtime.service (Agent API + Web UI)          │
 │                                                             │
 │  4. First-boot init TUI shows:                              │
 │     ├─► Loading Ollama...                                   │
@@ -721,7 +722,7 @@ This architecture enables:
 │                                                             │
 │  5. Launch interface:                                       │
 │     ├─► TUI mode: doomsday-tui                              │
-│     └─► GUI mode: labwc + Firefox → localhost:8080          │
+│     └─► GUI mode: labwc + Firefox → localhost:8000          │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -774,11 +775,20 @@ This architecture enables:
 
 ### 8.2 Web UI
 
+The Web UI is built with SvelteKit and served as static files by the FastAPI agent runtime:
+
+- **Technology:** SvelteKit with adapter-static for production builds
+- **Serving:** Static files served by FastAPI at `http://localhost:8000`
+- **No separate server:** Web UI is bundled with the agent runtime (no nginx/caddy needed)
+
+**Features:**
 - Chat interface with agent selector
 - Conversation sidebar
 - Source citations as clickable links to Kiwix
 - Markdown rendering with syntax highlighting
 - Dark theme optimized for low-light reading
+- Real-time streaming via SSE
+- Tool call visibility (collapsible panels)
 
 ---
 
@@ -911,4 +921,4 @@ The model recommender shows which models will run on the target hardware and whi
 
 ---
 
-*Last Updated: January 25, 2026*
+*Last Updated: January 26, 2026*
