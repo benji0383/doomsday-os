@@ -256,7 +256,9 @@ class TestImageBuilder:
         builder = ImageBuilder(sample_config)
         
         build_dir = builder._get_build_dir()
-        assert build_dir == Path(".doomsday-build")
+        # Build dir is resolved to an absolute path ending with .doomsday-build
+        assert build_dir.name == ".doomsday-build"
+        assert build_dir.is_absolute()
     
     def test_get_build_dir_with_cache(
         self, sample_config: DoomsdayConfig, tmp_path: Path
