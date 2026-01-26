@@ -263,6 +263,49 @@ async def _download_models(models: list, force: bool) -> None:
     console.print(table)
 
 
+async def _download_ollama_binary(output_dir: Path, force: bool) -> None:
+    """
+    Download the Ollama binary for bundling into the image.
+    
+    For an air-gapped/offline OS, we need to bundle the Ollama binary.
+    """
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TransferSpeedColumn
+    from doomsday.download import download_ollama_binary
+    
+    ollama_path = output_dir / "ollama"
+    
+    # Check if already downloaded
+    if not force and ollama_path.exists():
+        console.print(f"[dim]Skipping (already downloaded): Ollama binary[/dim]")
+        return
+    
+    console.print()
+    console.print("[bold]Downloading Ollama binary for offline use...[/bold]")
+    
+    try:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold]{task.description}"),
+            BarColumn(),
+            DownloadColumn(),
+            TransferSpeedColumn(),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Downloading Ollama", total=None)
+            
+            def callback(downloaded: int, total: int, speed: float):
+                progress.update(task, completed=downloaded, total=total if total > 0 else None)
+            
+            success = await download_ollama_binary(ollama_path, callback)
+            
+            if success:
+                console.print(f"[green]✓[/green] Downloaded Ollama binary ({_format_size(ollama_path.stat().st_size)})")
+            else:
+                console.print("[red]✗[/red] Failed to download Ollama binary")
+    except Exception as e:
+        console.print(f"[red]✗[/red] Failed to download Ollama binary: {e}")
+
+
 async def _download_async(
     config_path: str,
     output_dir: str,
@@ -314,6 +357,9 @@ async def _download_async(
     # Handle model downloads
     if not zim_only and cfg.models:
         await _download_models(cfg.models, force)
+        
+        # Also download Ollama binary for bundling
+        await _download_ollama_binary(output_path, force)
     
     if not downloads:
         if model_only:

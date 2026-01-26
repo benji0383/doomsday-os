@@ -184,6 +184,58 @@ def generate_mkosi_skeleton_structure() -> dict[str, str]:
         # Runtime directory
         "opt/doomsday/.gitkeep": "",
         
+        # Ollama home directory
+        "var/lib/ollama/.gitkeep": "",
+        
+        # ========================================
+        # systemd-sysusers configuration
+        # Creates system users declaratively
+        # See: man sysusers.d
+        # ========================================
+        "usr/lib/sysusers.d/doomsday.conf": """\
+# Doomsday OS system users
+# Format: type name id gecos home shell
+
+# Ollama service user
+u ollama - "Ollama LLM Service" /var/lib/ollama /usr/sbin/nologin
+
+# Kiwix service user
+u kiwix - "Kiwix Server" / /usr/sbin/nologin
+
+# Doomsday agent runtime user
+u doomsday - "Doomsday Agent Runtime" /opt/doomsday /usr/sbin/nologin
+""",
+        
+        # ========================================
+        # systemd-tmpfiles configuration
+        # Creates directories and sets permissions
+        # See: man tmpfiles.d
+        # ========================================
+        "usr/lib/tmpfiles.d/doomsday.conf": """\
+# Doomsday OS directory configuration
+# Format: type path mode user group age argument
+
+# Data directories
+d /data 0755 root root -
+d /data/zim 0755 kiwix kiwix -
+d /data/models 0755 ollama ollama -
+d /data/conversations 0755 doomsday doomsday -
+d /data/agents 0755 doomsday doomsday -
+
+# Ollama runtime directory
+d /var/lib/ollama 0755 ollama ollama -
+
+# Doomsday runtime directories
+d /opt/doomsday 0755 doomsday doomsday -
+d /opt/doomsday/src 0755 doomsday doomsday -
+
+# Python standalone bundle directory
+d /opt/python 0755 root root -
+
+# Run directories (created at boot)
+d /run/doomsday 0755 doomsday doomsday -
+""",
+        
         # MOTD
         "etc/motd": """\
 
@@ -220,51 +272,52 @@ def generate_mkosi_postinst_script() -> str:
     
     This script runs inside the image after packages are installed
     but before the image is finalized.
+    
+    IMPORTANT: mkosi chroot has NO NETWORK ACCESS!
+    - Do NOT use curl, wget, pip install, or any network operations
+    - Users are created via sysusers.d
+    - Directories are created via tmpfiles.d
+    - All assets must be pre-bundled
     """
     return """\
 #!/bin/bash
 # mkosi post-installation script for Doomsday OS
+#
+# IMPORTANT: NO NETWORK ACCESS in mkosi chroot!
+# Users are created via sysusers.d (see usr/lib/sysusers.d/doomsday.conf)
+# Directories are created via tmpfiles.d (see usr/lib/tmpfiles.d/doomsday.conf)
 
 set -e
 
 echo "=== Doomsday OS Post-Installation ==="
 
+# Run systemd-sysusers to create users from sysusers.d
+echo "Creating system users via sysusers.d..."
+systemd-sysusers 2>/dev/null || true
+
+# Run systemd-tmpfiles to create directories from tmpfiles.d
+echo "Creating directories via tmpfiles.d..."
+systemd-tmpfiles --create 2>/dev/null || true
+
+# Make scripts executable
+echo "Setting up scripts..."
+chmod +x /usr/local/bin/doomsday-* 2>/dev/null || true
+
+# Make Ollama binary executable (if pre-bundled)
+if [ -f /usr/local/bin/ollama ]; then
+    chmod +x /usr/local/bin/ollama
+fi
+
 # Enable services
-systemctl enable ollama.service || true
-systemctl enable kiwix.service || true
-systemctl enable agent-runtime.service || true
-systemctl enable doomsday-first-boot.service || true
-systemctl enable doomsday-zram.service || true
+echo "Enabling services..."
+systemctl enable ollama.service 2>/dev/null || true
+systemctl enable kiwix.service 2>/dev/null || true
+systemctl enable agent-runtime.service 2>/dev/null || true
+systemctl enable doomsday-first-boot.service 2>/dev/null || true
+systemctl enable doomsday-zram.service 2>/dev/null || true
 
 # Set default target
 systemctl set-default multi-user.target
-
-# Create doomsday user for services
-useradd -r -s /sbin/nologin -d /opt/doomsday doomsday || true
-useradd -r -s /sbin/nologin ollama || true
-useradd -r -s /sbin/nologin kiwix || true
-
-# Set up Python virtual environment
-python3 -m venv /opt/doomsday/venv
-/opt/doomsday/venv/bin/pip install --upgrade pip
-
-# Install doomsday package (assuming wheel is in /opt/doomsday)
-if [ -f /opt/doomsday/doomsday*.whl ]; then
-    /opt/doomsday/venv/bin/pip install /opt/doomsday/doomsday*.whl
-fi
-
-# Set permissions
-chown -R doomsday:doomsday /opt/doomsday
-chmod 755 /opt/doomsday/venv/bin/*
-
-# Set up data directory permissions
-chown ollama:ollama /data/models
-chown kiwix:kiwix /data/zim
-chown doomsday:doomsday /data/conversations
-chown doomsday:doomsday /data/agents
-
-# Make scripts executable
-chmod +x /usr/local/bin/doomsday-* || true
 
 echo "=== Post-Installation Complete ==="
 """

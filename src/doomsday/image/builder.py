@@ -222,8 +222,8 @@ class ImageBuilder:
                 stage=BuildStage.CONFIGURE,
             ),
             BuildStep(
-                name="configure_ollama",
-                description="Configure Ollama with models",
+                name="bundle_ollama",
+                description="Bundle Ollama binary and models",
                 stage=BuildStage.CONFIGURE,
             ),
             BuildStep(
@@ -416,7 +416,16 @@ class ImageBuilder:
                 shutil.copy2(src, dst)
     
     async def _step_install_runtime(self) -> None:
-        """Install the agent runtime into the image."""
+        """Install the agent runtime into the image.
+        
+        The runtime consists of:
+        1. The doomsday Python package source code
+        2. Required dependencies (bundled via python-build-standalone)
+        
+        Note: We do NOT use pip install here - the mkosi chroot has no network.
+        The Python standalone bundle includes all dependencies pre-installed.
+        The doomsday package is added to PYTHONPATH via /etc/profile.d/doomsday-path.sh
+        """
         import shutil
         
         build_dir = self._get_build_dir()
@@ -425,25 +434,8 @@ class ImageBuilder:
         opt_dir = build_dir / "mkosi.extra" / "opt" / "doomsday"
         opt_dir.mkdir(parents=True, exist_ok=True)
         
-        # Write a requirements.txt file for the runtime
-        requirements = """\
-# Doomsday OS Runtime Dependencies
-typer[all]>=0.9.0
-rich>=13.7.0
-httpx>=0.26.0
-pydantic>=2.5.0
-tomli>=2.0.0
-fastapi>=0.109.0
-uvicorn>=0.27.0
-ollama>=0.1.0
-aiosqlite>=0.19.0
-beautifulsoup4>=4.12.0
-lxml>=5.0.0
-"""
-        (opt_dir / "requirements.txt").write_text(requirements)
-        
         # Copy the actual doomsday source package to the image
-        # This gets installed from source during postinst
+        # It will be used via PYTHONPATH, not pip install
         src_dir = Path(__file__).parent.parent  # src/doomsday
         doomsday_dest = opt_dir / "src" / "doomsday"
         
@@ -455,14 +447,6 @@ lxml>=5.0.0
                 doomsday_dest,
                 ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
             )
-        
-        # Copy pyproject.toml if it exists (for package installation)
-        pyproject_src = Path(__file__).parent.parent.parent.parent / "pyproject.toml"
-        if pyproject_src.exists():
-            shutil.copy2(pyproject_src, opt_dir / "pyproject.toml")
-        
-        # Create a marker file indicating runtime should be installed
-        (opt_dir / ".install-runtime").touch()
     
     async def _step_install_python_bundle(self) -> None:
         """Install Python standalone bundle scripts and configuration."""
@@ -662,34 +646,84 @@ npm run build</code></pre>
             if file_path.startswith("usr/local/bin/"):
                 full_path.chmod(0o755)
     
-    async def _step_configure_ollama(self) -> None:
-        """Configure Ollama with selected models."""
-        # Write a script to pull models on first boot
+    async def _step_bundle_ollama(self) -> None:
+        """Bundle Ollama binary and pre-downloaded models into the image.
+        
+        This step copies:
+        1. The Ollama binary to /usr/local/bin/ollama
+        2. Pre-downloaded model files to /data/models (Ollama's OLLAMA_MODELS path)
+        
+        For an air-gapped/offline OS, we cannot download anything at runtime.
+        All models must be pre-downloaded during the `doomsday download` phase.
+        """
+        import shutil
+        
         build_dir = self._get_build_dir()
-        scripts_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
-        scripts_dir.mkdir(parents=True, exist_ok=True)
+        
+        # 1. Bundle Ollama binary
+        # Check for pre-downloaded binary in downloads dir
+        ollama_binary_src = self.options.downloads_dir / "ollama"
+        bin_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        
+        if ollama_binary_src.exists():
+            shutil.copy2(ollama_binary_src, bin_dir / "ollama")
+            (bin_dir / "ollama").chmod(0o755)
+        else:
+            # Check if ollama is installed on the host system
+            host_ollama = shutil.which("ollama")
+            if host_ollama:
+                shutil.copy2(host_ollama, bin_dir / "ollama")
+                (bin_dir / "ollama").chmod(0o755)
+            else:
+                # Write a placeholder that explains the situation
+                placeholder = """#!/bin/bash
+echo "ERROR: Ollama binary not found!"
+echo ""
+echo "The Ollama binary was not bundled into this image."
+echo "To fix this, run 'doomsday download --include-ollama-binary' before building."
+echo ""
+echo "For an air-gapped OS, the Ollama binary must be pre-bundled."
+exit 1
+"""
+                ollama_path = bin_dir / "ollama"
+                ollama_path.write_text(placeholder)
+                ollama_path.chmod(0o755)
+        
+        # 2. Bundle pre-downloaded Ollama models
+        # Models are stored in ~/.ollama/models by OllamaDownloader
+        # We copy them to /data/models in the image (OLLAMA_MODELS env var)
+        ollama_models_src = Path.home() / ".ollama" / "models"
+        models_dest = build_dir / "mkosi.extra" / "data" / "models"
+        models_dest.mkdir(parents=True, exist_ok=True)
+        
+        if ollama_models_src.exists():
+            # Copy the entire models directory structure
+            for item in ollama_models_src.iterdir():
+                src_path = ollama_models_src / item.name
+                dst_path = models_dest / item.name
+                if src_path.is_dir():
+                    if dst_path.exists():
+                        shutil.rmtree(dst_path)
+                    shutil.copytree(src_path, dst_path)
+                else:
+                    shutil.copy2(src_path, dst_path)
+        
+        # 3. Write Ollama configuration to use /data/models
+        config_dir = build_dir / "mkosi.extra" / "etc" / "doomsday"
+        config_dir.mkdir(parents=True, exist_ok=True)
         
         model_ids = [m.id for m in self.config.models]
-        
-        script = f"""#!/bin/bash
-# First-boot model setup for Doomsday OS
-# This script ensures all configured models are available
+        ollama_config = f"""# Ollama configuration for Doomsday OS
+# Models are pre-bundled - NO NETWORK REQUIRED
 
-MODELS=({' '.join(f'"{m}"' for m in model_ids)})
+# Model storage location (must match OLLAMA_MODELS in ollama.service)
+OLLAMA_MODELS=/data/models
 
-for model in "${{MODELS[@]}}"; do
-    if ! ollama list | grep -q "$model"; then
-        echo "Pulling model: $model"
-        ollama pull "$model"
-    fi
-done
-
-echo "All models ready."
+# Bundled models
+OLLAMA_BUNDLED_MODELS="{' '.join(model_ids)}"
 """
-        
-        script_path = scripts_dir / "doomsday-setup-models"
-        script_path.write_text(script)
-        script_path.chmod(0o755)
+        (config_dir / "ollama.conf").write_text(ollama_config)
     
     async def _step_configure_kiwix(self) -> None:
         """Configure Kiwix server."""
@@ -1069,132 +1103,65 @@ Packages=
         """Generate the mkosi post-installation script.
         
         This script runs inside the chroot after package installation
-        but before the image is finalized. It sets up:
-        1. Service users
-        2. Python virtual environment with dependencies
-        3. The doomsday package
-        4. Service enablement
-        5. Directory permissions
-        """
-        # Get model IDs for Ollama setup
-        model_ids = [m.id for m in self.config.models]
-        models_str = " ".join(f'"{m}"' for m in model_ids)
+        but before the image is finalized.
         
-        return f'''#!/bin/bash
+        IMPORTANT: mkosi chroot has NO NETWORK access!
+        - Do NOT use curl, wget, pip install, or any network operations
+        - Users are created via sysusers.d (see _generate_sysusers_config)
+        - Directories are created via tmpfiles.d (see _generate_tmpfiles_config)
+        - Ollama binary must be pre-bundled during build
+        - Python dependencies use standalone bundle
+        
+        This script only:
+        1. Enables systemd services
+        2. Makes scripts executable
+        3. Sets up symlinks and paths
+        """
+        return '''#!/bin/bash
 # mkosi post-installation script for Doomsday OS
 # This script runs in the chroot after package installation
+#
+# IMPORTANT: NO NETWORK ACCESS in mkosi chroot!
+# All assets must be pre-bundled. Users/directories are created
+# via sysusers.d and tmpfiles.d.
 
 set -e
 
 echo "=== Doomsday OS Post-Installation ==="
 
-# Create service users
-echo "Creating service users..."
-useradd -r -s /sbin/nologin -d /var/lib/ollama ollama 2>/dev/null || true
-useradd -r -s /sbin/nologin kiwix 2>/dev/null || true
-useradd -r -s /sbin/nologin -d /opt/doomsday doomsday 2>/dev/null || true
-
-# Create required directories
-echo "Creating directories..."
-mkdir -p /data/zim
-mkdir -p /data/models
-mkdir -p /data/conversations
-mkdir -p /data/agents
-mkdir -p /var/lib/ollama
-mkdir -p /opt/doomsday/venv
-
-# Set ownership
-chown ollama:ollama /var/lib/ollama
-chown ollama:ollama /data/models
-chown kiwix:kiwix /data/zim
-chown doomsday:doomsday /data/conversations
-chown doomsday:doomsday /data/agents
-chown -R doomsday:doomsday /opt/doomsday
-
-# Download and install Ollama
-echo "Installing Ollama..."
-if [ ! -f /usr/local/bin/ollama ]; then
-    curl -fsSL https://ollama.com/install.sh | sh
-fi
-
-# Create Python virtual environment and install dependencies
-echo "Setting up Python virtual environment..."
-python3 -m venv /opt/doomsday/venv
-source /opt/doomsday/venv/bin/activate
-
-# Upgrade pip
-pip install --upgrade pip
-
-# Install requirements
-if [ -f /opt/doomsday/requirements.txt ]; then
-    echo "Installing Python dependencies..."
-    pip install -r /opt/doomsday/requirements.txt
-fi
-
-# Install the doomsday package from source
-if [ -d /opt/doomsday/src/doomsday ]; then
-    echo "Installing doomsday package..."
-    # Create a minimal setup for installing as editable or from source
-    cd /opt/doomsday
-    if [ -f pyproject.toml ]; then
-        pip install -e .
-    else
-        # Install as a module by adding to PYTHONPATH
-        echo "export PYTHONPATH=/opt/doomsday/src:\\$PYTHONPATH" >> /etc/profile.d/doomsday-path.sh
-    fi
-fi
-
-# Deactivate venv
-deactivate
-
-# Set final ownership
-chown -R doomsday:doomsday /opt/doomsday
-
-# Make all scripts executable
+# Make all doomsday scripts executable
+echo "Setting up scripts..."
 chmod +x /usr/local/bin/doomsday-* 2>/dev/null || true
+
+# Make pre-bundled Ollama binary executable (if present)
+if [ -f /usr/local/bin/ollama ]; then
+    chmod +x /usr/local/bin/ollama
+    echo "Ollama binary found and made executable"
+fi
+
+# Set up Python path for the doomsday runtime
+# The standalone Python bundle is used if available,
+# otherwise fall back to system Python
+echo "Configuring Python environment..."
+cat > /etc/profile.d/doomsday-path.sh << 'EOF'
+# Doomsday OS Python path configuration
+if [ -d /opt/python/bin ]; then
+    export PATH="/opt/python/bin:$PATH"
+fi
+export PYTHONPATH="/opt/doomsday/src:${PYTHONPATH:-}"
+EOF
 
 # Enable systemd services
 echo "Enabling services..."
-systemctl enable ollama.service || true
-systemctl enable kiwix.service || true
-systemctl enable agent-runtime.service || true
-systemctl enable doomsday-first-boot.service || true
-systemctl enable doomsday-zram.service || true
-systemctl enable doomsday-tui.service || true
+systemctl enable ollama.service 2>/dev/null || true
+systemctl enable kiwix.service 2>/dev/null || true
+systemctl enable agent-runtime.service 2>/dev/null || true
+systemctl enable doomsday-first-boot.service 2>/dev/null || true
+systemctl enable doomsday-zram.service 2>/dev/null || true
+systemctl enable doomsday-tui.service 2>/dev/null || true
 
 # Set default target
 systemctl set-default multi-user.target
-
-# Pre-pull Ollama models (this will download models into the image)
-echo "Pre-pulling Ollama models..."
-MODELS=({models_str})
-export OLLAMA_HOST=http://127.0.0.1:11434
-export HOME=/root
-
-# Start Ollama temporarily to pull models
-/usr/local/bin/ollama serve &
-OLLAMA_PID=$!
-sleep 5
-
-for model in "${{MODELS[@]}}"; do
-    echo "Pulling model: $model"
-    /usr/local/bin/ollama pull "$model" || echo "Warning: Failed to pull $model"
-done
-
-# Stop Ollama
-kill $OLLAMA_PID 2>/dev/null || true
-wait $OLLAMA_PID 2>/dev/null || true
-
-# Move Ollama models to data directory for persistence
-if [ -d /root/.ollama/models ]; then
-    echo "Moving Ollama models to /data/models..."
-    mv /root/.ollama/models/* /data/models/ 2>/dev/null || true
-    rm -rf /root/.ollama
-fi
-
-# Create symlink for Ollama to use /data/models
-mkdir -p /var/lib/ollama
-ln -sf /data/models /var/lib/ollama/models
 
 echo "=== Post-Installation Complete ==="
 '''

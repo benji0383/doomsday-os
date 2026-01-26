@@ -421,9 +421,55 @@ class OllamaDownloader:
         return True
 
 
+# Ollama binary download URL for Linux x86_64
+OLLAMA_BINARY_URL = "https://ollama.com/download/ollama-linux-amd64"
+
+
 def check_ollama_installed() -> bool:
     """Check if Ollama CLI is installed."""
     return shutil.which("ollama") is not None
+
+
+async def download_ollama_binary(
+    output_path: Path,
+    progress_callback: ProgressCallback | None = None,
+) -> bool:
+    """
+    Download the Ollama binary for Linux x86_64.
+    
+    Args:
+        output_path: Where to save the binary
+        progress_callback: Optional callback for progress updates
+        
+    Returns:
+        True if download succeeded
+    """
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    async with httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=httpx.Timeout(30.0, read=300.0),
+    ) as client:
+        # First get the file size
+        head_resp = await client.head(OLLAMA_BINARY_URL)
+        total_size = int(head_resp.headers.get("content-length", 0))
+        
+        # Download with streaming
+        async with client.stream("GET", OLLAMA_BINARY_URL) as response:
+            response.raise_for_status()
+            
+            downloaded = 0
+            with open(output_path, "wb") as f:
+                async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if progress_callback:
+                        progress_callback(downloaded, total_size, 0)
+            
+            # Make executable
+            output_path.chmod(0o755)
+            
+            return True
 
 
 async def start_ollama_daemon() -> bool:

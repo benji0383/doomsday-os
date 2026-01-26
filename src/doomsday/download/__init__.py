@@ -16,6 +16,7 @@ from doomsday.download.ollama import (
     OllamaDownloadResult,
     OllamaModelInfo,
     check_ollama_installed,
+    download_ollama_binary,
     start_ollama_daemon,
 )
 
@@ -32,5 +33,6 @@ __all__ = [
     "OllamaDownloadResult",
     "OllamaModelInfo",
     "check_ollama_installed",
+    "download_ollama_binary",
     "start_ollama_daemon",
 ]
