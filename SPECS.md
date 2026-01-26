@@ -44,7 +44,7 @@ doomsday (single executable)
 ├── Python 3.12 interpreter (python-build-standalone)
 ├── All Python dependencies (FastAPI, httpx, etc.)
 ├── Agent runtime code
-├── llama-server binary (llama.cpp)
+├── Ollama binary
 ├── kiwix-serve binary
 ├── Rust TUI binary
 ├── Web UI static files (embedded)
@@ -78,15 +78,15 @@ doomsday-data.tar.zst
 │   │                  FAT BINARY (doomsday)                  │   │
 │   │                                                         │   │
 │   │  ┌─────────┐  ┌──────────┐  ┌────────────┐             │   │
-│   │  │ Python  │  │ llama-   │  │  kiwix-    │             │   │
-│   │  │ Runtime │  │ server   │  │  serve     │             │   │
+│   │  │ Python  │  │  Ollama  │  │  kiwix-    │             │   │
+│   │  │ Runtime │  │  Server  │  │  serve     │             │   │
 │   │  └────┬────┘  └────┬─────┘  └─────┬──────┘             │   │
 │   │       │            │              │                     │   │
 │   │       └────────────┼──────────────┘                     │   │
 │   │                    ▼                                    │   │
 │   │  ┌─────────────────────────────────────────────────┐   │   │
 │   │  │              SUPERVISOR PROCESS                  │   │   │
-│   │  │  • Spawns llama-server on localhost:11434       │   │   │
+│   │  │  • Spawns ollama serve on localhost:11434       │   │   │
 │   │  │  • Spawns kiwix-serve on localhost:8080         │   │   │
 │   │  │  • Runs FastAPI agent runtime on :8000          │   │   │
 │   │  │  • Serves Web UI static files                   │   │   │
@@ -142,7 +142,7 @@ The fat binary uses a **self-extracting archive** approach:
 │  │   ├── lib/python3.12/                                    │
 │  │   └── lib/python3.12/site-packages/                      │
 │  ├── bin/                                                   │
-│  │   ├── llama-server                                       │
+│  │   ├── ollama                                             │
 │  │   ├── kiwix-serve                                        │
 │  │   ├── kiwix-manage                                       │
 │  │   └── doomsday-tui                                       │
@@ -196,8 +196,8 @@ All components communicate via localhost:
 
 ```
 ┌─────────────┐     HTTP/JSON      ┌─────────────┐
-│   Agent     │◄──────────────────►│   llama-    │
-│   Runtime   │     :11434         │   server    │
+│   Agent     │◄──────────────────►│   Ollama    │
+│   Runtime   │     :11434         │   Server    │
 │   :8000     │                    └─────────────┘
 │             │     HTTP/JSON      ┌─────────────┐
 │             │◄──────────────────►│   kiwix-    │
@@ -235,31 +235,28 @@ All components communicate via localhost:
 - aiosqlite (conversation storage)
 - ollama (client library, talks to llama-server)
 
-### 3.2 LLM Server (llama-server)
+### 3.2 LLM Server (Ollama)
 
-**Source:** [llama.cpp](https://github.com/ggerganov/llama.cpp)
+**Source:** [Ollama](https://github.com/ollama/ollama)
 
 | Property | Value |
 |----------|-------|
-| Binary | `llama-server` |
-| Size | ~5MB (CPU) or ~20MB (CUDA) |
-| API | OpenAI-compatible REST |
-| Port | 11434 (Ollama-compatible) |
+| Binary | `ollama` |
+| Size | ~100MB |
+| API | Ollama REST API (OpenAI-compatible) |
+| Port | 11434 |
 
-**Why llama-server instead of Ollama:**
-- Single static binary (~5MB vs ~100MB)
-- No daemon, no model management overhead
-- Direct GGUF loading
-- Simpler, fewer moving parts
+**Why Ollama:**
+- Already integrated with existing codebase
+- Model management built-in
+- Well-tested with our agent framework
+- Supports model switching at runtime
 
 **Startup command:**
 ```bash
-llama-server \
-  --model /data/models/qwen3-1.7b.gguf \
-  --host 127.0.0.1 \
-  --port 11434 \
-  --ctx-size 4096 \
-  --threads $(nproc)
+OLLAMA_HOST=127.0.0.1:11434 \
+OLLAMA_MODELS=/data/models \
+ollama serve
 ```
 
 ### 3.3 Knowledge Server (kiwix-serve)
@@ -554,7 +551,7 @@ The builder creates BOTH artifacts:
 │                                                              │
 │  1. DOWNLOAD COMPONENTS                                      │
 │     ├─► python-build-standalone (if not cached)              │
-│     ├─► llama.cpp release (llama-server binary)              │
+│     ├─► Ollama binary release                                │
 │     ├─► kiwix-tools release                                  │
 │     └─► Verify checksums                                     │
 │                                                              │
@@ -697,7 +694,7 @@ doomsday.service
 │  FAT BINARY STARTUP                                         │
 │  1. Extract to /tmp/.doomsday/ (if needed)                  │
 │  2. Start kiwix-serve (background, port 8080)               │
-│  3. Start llama-server (background, port 11434)             │
+│  3. Start ollama serve (background, port 11434)             │
 │  4. Wait for health checks                                  │
 │  5. Start FastAPI server (port 8000, serves WebUI)          │
 │  6. If TTY: Launch TUI on tty1                              │
@@ -740,12 +737,12 @@ doomsday.service
 | Component | Compressed | Uncompressed |
 |-----------|------------|--------------|
 | Python standalone | 30 MB | 100 MB |
-| llama-server (CPU) | 2 MB | 5 MB |
+| Ollama binary | 40 MB | 100 MB |
 | kiwix-tools | 5 MB | 15 MB |
 | TUI binary | 3 MB | 10 MB |
 | Web UI | 1 MB | 3 MB |
 | Python app + deps | 10 MB | 30 MB |
-| **Fat Binary Total** | **~60 MB** | **~170 MB** |
+| **Fat Binary Total** | **~100 MB** | **~260 MB** |
 
 | Data | Compressed | Notes |
 |------|------------|-------|

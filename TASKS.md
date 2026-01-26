@@ -16,7 +16,7 @@ TWO ARTIFACTS:
 │     ├── Rust launcher stub                                  │
 │     └── Embedded archive (zstd)                             │
 │         ├── python/ (python-build-standalone)               │
-│         ├── bin/ (llama-server, kiwix-serve, tui)          │
+│         ├── bin/ (ollama, kiwix-serve, tui)                 │
 │         ├── app/ (Python source)                            │
 │         ├── webui/ (static files)                           │
 │         └── agents/ (built-in configs)                      │
@@ -53,7 +53,7 @@ doomsday-os/
 │       ├── supervisor/           # NEW: Process supervisor
 │       │   ├── __init__.py
 │       │   ├── launcher.py       # Main supervisor
-│       │   ├── llama.py          # llama-server management
+│       │   ├── ollama.py         # Ollama management
 │       │   └── kiwix.py          # kiwix-serve management
 │       └── bundle/               # NEW: Fat binary builder
 │           ├── __init__.py
@@ -212,7 +212,7 @@ The following is already implemented and will be reused:
 
 - [ ] **BUNDLE-003**: Implement component downloader
   - Download python-build-standalone release
-  - Download llama.cpp release (llama-server binary)
+  - Download Ollama binary release
   - Download kiwix-tools release
   - Cache downloads in `~/.cache/doomsday/downloads/`
   - Verify checksums
@@ -225,7 +225,7 @@ The following is already implemented and will be reused:
   - Copy doomsday source to `app/doomsday/`
 
 - [ ] **BUNDLE-005**: Implement binary collection
-  - Collect llama-server binary
+  - Collect Ollama binary
   - Collect kiwix-serve, kiwix-manage binaries
   - Build and collect doomsday-tui binary
   - Set executable permissions
@@ -291,26 +291,24 @@ The following is already implemented and will be reused:
       def get_process(self, name: str) -> Process | None
   ```
 
-- [ ] **SUPER-003**: Implement LlamaServerManager
+- [ ] **SUPER-003**: Implement OllamaManager
   ```python
-  class LlamaServerManager:
-      def __init__(self, binary: Path, model: Path):
+  class OllamaManager:
+      def __init__(self, binary: Path, models_dir: Path):
           self.binary = binary
-          self.model = model
+          self.models_dir = models_dir
           self.port = 11434
       
       async def start(self) -> None:
-          cmd = [
-              str(self.binary),
-              "--model", str(self.model),
-              "--host", "127.0.0.1",
-              "--port", str(self.port),
-              "--ctx-size", "4096",
-          ]
-          await self.process_manager.start("llama", cmd)
+          env = {
+              "OLLAMA_HOST": f"127.0.0.1:{self.port}",
+              "OLLAMA_MODELS": str(self.models_dir),
+          }
+          cmd = [str(self.binary), "serve"]
+          await self.process_manager.start("ollama", cmd, env=env)
       
       async def wait_ready(self, timeout: float = 60.0) -> bool:
-          # Poll /health until ready
+          # Poll /api/tags until ready
   ```
 
 - [ ] **SUPER-004**: Implement KiwixServerManager
@@ -334,13 +332,12 @@ The following is already implemented and will be reused:
       
       async def start(self, data_path: Path, web: bool = False):
           # 1. Validate data directory
-          # 2. Find model file
-          # 3. Start kiwix-serve
-          # 4. Start llama-server  
-          # 5. Wait for both to be healthy
-          # 6. Start FastAPI server
-          # 7. If web: open browser
-          # 8. If tty and not web: start TUI
+          # 2. Start kiwix-serve
+          # 3. Start ollama serve
+          # 4. Wait for both to be healthy
+          # 5. Start FastAPI server
+          # 6. If web: open browser
+          # 7. If tty and not web: start TUI
       
       async def shutdown(self):
           # Graceful shutdown of all processes
@@ -426,16 +423,16 @@ The following is already implemented and will be reused:
   blake3 = "..."
   ```
 
-- [ ] **DL-002**: Add llama.cpp to catalog
+- [ ] **DL-002**: Add Ollama to catalog
   ```toml
-  [components.llama]
-  name = "llama.cpp"
-  version = "b4547"
-  url = "https://github.com/ggerganov/llama.cpp/releases/..."
-  filename = "llama-b4547-bin-ubuntu-x64.zip"
-  size = 5000000
+  [components.ollama]
+  name = "Ollama"
+  version = "0.5.0"
+  url = "https://github.com/ollama/ollama/releases/..."
+  filename = "ollama-linux-amd64"
+  size = 100000000
   blake3 = "..."
-  binary = "llama-server"
+  binary = "ollama"
   ```
 
 - [ ] **DL-003**: Add kiwix-tools to catalog
@@ -476,7 +473,7 @@ The following is already implemented and will be reused:
   
   # Test extraction
   ./dist/doomsday extract --output /tmp/extracted
-  ls /tmp/extracted/  # Verify structure
+  ls /tmp/extracted/  # Verify structure (python/, bin/ollama, etc.)
   
   # Test with data
   ./dist/doomsday --data ./test-data
@@ -629,7 +626,7 @@ Data Pack:
 1. **Fat binary runs on dev machine:**
    ```bash
    ./doomsday --data ./data
-   # Starts kiwix, llama-server, API, TUI
+   # Starts kiwix, ollama, API, TUI
    # Can chat with agent
    ```
 
