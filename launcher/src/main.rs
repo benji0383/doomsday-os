@@ -40,10 +40,6 @@ pub struct Args {
     #[arg(long, short = 'w', global = true)]
     pub web: bool,
 
-    /// Run in headless mode (API server only, no UI).
-    #[arg(long, global = true)]
-    pub headless: bool,
-
     /// Port for the API server.
     #[arg(long, short = 'p', default_value = "8000", global = true)]
     pub port: u16,
@@ -66,18 +62,21 @@ pub struct Args {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Run the API server only (headless mode).
-    Serve {
-        /// Port for the API server.
-        #[arg(long, short = 'p', default_value = "8000")]
-        port: u16,
-    },
+    /// Start the API server in headless mode (for systemd services).
+    /// 
+    /// This runs all backend services (Ollama, Kiwix, FastAPI) without launching any UI.
+    /// Use `doomsday tui` to connect to a running server.
+    Serve,
 
     /// Run the TUI client (connects to running API server).
     Tui {
         /// API server URL to connect to.
         #[arg(long, default_value = "http://localhost:8000")]
         api: String,
+        
+        /// Kiwix server URL.
+        #[arg(long, default_value = "http://localhost:8080")]
+        kiwix: String,
     },
 
     /// Extract the embedded archive to a directory.
@@ -106,11 +105,12 @@ fn main() -> LauncherResult<()> {
         Some(Command::Extract { output }) => {
             return extract::extract_to(output);
         }
-        Some(Command::Serve { port }) => {
-            return runtime::run_serve(&args, *port);
+        Some(Command::Serve) => {
+            // serve always runs in headless mode using the global port
+            return runtime::run_serve(&args);
         }
-        Some(Command::Tui { api }) => {
-            return runtime::run_tui(&args, api);
+        Some(Command::Tui { api, kiwix }) => {
+            return runtime::run_tui(&args, api, kiwix);
         }
         None => {
             // Default: run everything
@@ -135,7 +135,6 @@ mod tests {
         let args = Args::try_parse_from(["doomsday"]).unwrap();
         assert!(args.data.is_none());
         assert!(!args.web);
-        assert!(!args.headless);
         assert_eq!(args.port, 8000);
     }
 
@@ -149,21 +148,23 @@ mod tests {
     fn test_args_parse_web_mode() {
         let args = Args::try_parse_from(["doomsday", "--web", "--data", "./data"]).unwrap();
         assert!(args.web);
-        assert!(!args.headless);
-    }
-
-    #[test]
-    fn test_args_parse_headless_mode() {
-        let args = Args::try_parse_from(["doomsday", "--headless", "--data", "./data"]).unwrap();
-        assert!(args.headless);
-        assert!(!args.web);
     }
 
     #[test]
     fn test_args_parse_serve_command() {
-        let args = Args::try_parse_from(["doomsday", "serve", "--port", "9000"]).unwrap();
+        let args = Args::try_parse_from(["doomsday", "serve"]).unwrap();
         match args.command {
-            Some(Command::Serve { port }) => assert_eq!(port, 9000),
+            Some(Command::Serve) => {},
+            _ => panic!("Expected Serve command"),
+        }
+    }
+    
+    #[test]
+    fn test_args_parse_serve_with_global_port() {
+        let args = Args::try_parse_from(["doomsday", "--port", "9000", "serve"]).unwrap();
+        assert_eq!(args.port, 9000);
+        match args.command {
+            Some(Command::Serve) => {},
             _ => panic!("Expected Serve command"),
         }
     }
@@ -185,13 +186,16 @@ mod tests {
         let args = Args::try_parse_from([
             "doomsday",
             "tui",
-            "--api-url",
+            "--api",
             "http://localhost:9000",
+            "--kiwix",
+            "http://localhost:8888",
         ])
         .unwrap();
         match args.command {
-            Some(Command::Tui { api }) => {
-                assert_eq!(api, "http://localhost:9000")
+            Some(Command::Tui { api, kiwix }) => {
+                assert_eq!(api, "http://localhost:9000");
+                assert_eq!(kiwix, "http://localhost:8888");
             }
             _ => panic!("Expected Tui command"),
         }

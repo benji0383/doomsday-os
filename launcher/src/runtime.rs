@@ -77,9 +77,6 @@ fn run_full_fat_binary(args: &Args, data_path: &PathBuf) -> LauncherResult<()> {
     if args.web {
         cmd.arg("--web");
     }
-    if args.headless {
-        cmd.arg("--headless");
-    }
     cmd.arg("--port").arg(args.port.to_string());
     cmd.arg("--log-level").arg(&args.log_level);
     
@@ -109,9 +106,6 @@ fn run_full_development(args: &Args, data_path: &PathBuf) -> LauncherResult<()> 
     if args.web {
         cmd_str.push_str(" --web");
     }
-    if args.headless {
-        cmd_str.push_str(" --headless");
-    }
     cmd_str.push_str(&format!(" --port {}", args.port));
     cmd_str.push_str(&format!(" --log-level {}", args.log_level));
     
@@ -126,9 +120,6 @@ fn run_full_development(args: &Args, data_path: &PathBuf) -> LauncherResult<()> 
     
     if args.web {
         cmd.arg("--web");
-    }
-    if args.headless {
-        cmd.arg("--headless");
     }
     cmd.arg("--port").arg(args.port.to_string());
     cmd.arg("--log-level").arg(&args.log_level);
@@ -147,8 +138,8 @@ fn run_full_development(args: &Args, data_path: &PathBuf) -> LauncherResult<()> 
     })
 }
 
-/// Run the API server only.
-pub fn run_serve(args: &Args, port: u16) -> LauncherResult<()> {
+/// Run the API server only (always headless mode).
+pub fn run_serve(args: &Args) -> LauncherResult<()> {
     let data_path = args.data.clone()
         .ok_or_else(|| LauncherError::Config("--data is required for serve".to_string()))?;
     
@@ -165,8 +156,8 @@ pub fn run_serve(args: &Args, port: u16) -> LauncherResult<()> {
         cmd.arg("-m").arg("doomsday.cli");
         cmd.arg("run");
         cmd.arg(&data_path);
-        cmd.arg("--headless");
-        cmd.arg("--port").arg(port.to_string());
+        cmd.arg("--headless");  // serve is always headless
+        cmd.arg("--port").arg(args.port.to_string());
         cmd.arg("--log-level").arg(&args.log_level);
         
         if args.skip_ollama {
@@ -183,13 +174,15 @@ pub fn run_serve(args: &Args, port: u16) -> LauncherResult<()> {
         })
     } else {
         // Development mode
+        eprintln!("Running server in development mode (always headless)");
+        
         let mut cmd = Command::new("uv");
         cmd.arg("run");
         cmd.arg("doomsday");
         cmd.arg("run");
         cmd.arg(&data_path);
-        cmd.arg("--headless");
-        cmd.arg("--port").arg(port.to_string());
+        cmd.arg("--headless");  // serve is always headless
+        cmd.arg("--port").arg(args.port.to_string());
         cmd.arg("--log-level").arg(&args.log_level);
         
         if args.skip_ollama {
@@ -207,8 +200,8 @@ pub fn run_serve(args: &Args, port: u16) -> LauncherResult<()> {
     }
 }
 
-/// Run the TUI client.
-pub fn run_tui(_args: &Args, api: &str) -> LauncherResult<()> {
+/// Run the TUI client (connects to a running server).
+pub fn run_tui(_args: &Args, api: &str, kiwix: &str) -> LauncherResult<()> {
     if is_fat_binary() {
         let extraction_dir = get_extraction_dir()?;
         let tui_bin = extraction_dir.join("bin/doomsday-tui");
@@ -221,6 +214,7 @@ pub fn run_tui(_args: &Args, api: &str) -> LauncherResult<()> {
         
         let mut cmd = Command::new(&tui_bin);
         cmd.arg("--api-url").arg(api);
+        cmd.arg("--kiwix-url").arg(kiwix);
         
         let err = cmd.exec();
         Err(LauncherError::ExecutionFailed {
@@ -228,14 +222,28 @@ pub fn run_tui(_args: &Args, api: &str) -> LauncherResult<()> {
             reason: err.to_string(),
         })
     } else {
-        // Development mode - try to find TUI in the workspace
+        // Development mode - run the pre-built TUI binary if available
         eprintln!("Running TUI in development mode");
         
-        let mut cmd = Command::new("cargo");
-        cmd.arg("run");
-        cmd.arg("--manifest-path").arg("tui/Cargo.toml");
-        cmd.arg("--");
+        // Try to find the TUI binary in tui/target/release or tui/target/debug
+        let release_bin = std::path::Path::new("tui/target/release/doomsday-tui");
+        let debug_bin = std::path::Path::new("tui/target/debug/doomsday-tui");
+        
+        let tui_bin = if release_bin.exists() {
+            release_bin
+        } else if debug_bin.exists() {
+            debug_bin
+        } else {
+            eprintln!("TUI binary not found. Build it first:");
+            eprintln!("  cd tui && cargo build --release");
+            return Err(LauncherError::ComponentNotFound {
+                component: "doomsday-tui".to_string(),
+            });
+        };
+        
+        let mut cmd = Command::new(tui_bin);
         cmd.arg("--api-url").arg(api);
+        cmd.arg("--kiwix-url").arg(kiwix);
         
         let err = cmd.exec();
         Err(LauncherError::ExecutionFailed {

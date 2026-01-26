@@ -164,11 +164,11 @@ The fat binary uses a **self-extracting archive** approach:
 # Run everything with Web UI in browser
 ./doomsday --data ./data --web
 
-# Run API server only (headless)
-./doomsday serve --data ./data --port 8000
+# Run API server only (headless mode, for systemd services)
+./doomsday serve --data ./data
 
-# Run just the TUI (assumes API is running)
-./doomsday tui --api-url http://localhost:8000
+# Run just the TUI (connects to running API server)
+./doomsday tui --api http://localhost:8000 --kiwix http://localhost:8080
 
 # Extract the bundle for inspection/debugging
 ./doomsday extract --output ./extracted
@@ -176,6 +176,10 @@ The fat binary uses a **self-extracting archive** approach:
 # Show version and embedded component versions
 ./doomsday version --verbose
 ```
+
+**Note:** The `serve` command always runs in headless mode (no UI). This is designed for 
+running as a systemd service. To interact with the system, use `doomsday tui` after the
+server is running.
 
 ### 2.4 Launcher Behavior
 

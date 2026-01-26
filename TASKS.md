@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 9)  
+> **Updated:** January 26, 2026 (Session 10)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -29,9 +29,16 @@ TWO ARTIFACTS:
 └─────────────────────────────────────────────────────────────┘
 
 USAGE:
-  ./doomsday --data /path/to/data      # Run everything
-  ./doomsday serve --data /path/to/data # API only
-  ./doomsday tui --api-url http://localhost:8000  # TUI only
+  ./doomsday --data /path/to/data       # Run everything (TUI mode)
+  ./doomsday serve --data /path/to/data # API only (headless, for systemd)
+  ./doomsday tui --api http://localhost:8000  # TUI only (connects to server)
+
+BUILD:
+  make all        # Build launcher, TUI, and Web UI
+  make launcher   # Build Rust launcher only
+  make tui        # Build Rust TUI only  
+  make webui      # Build SvelteKit Web UI only
+  make test       # Run all tests
 ```
 
 ---
@@ -40,6 +47,7 @@ USAGE:
 
 ```
 doomsday-os/
+├── Makefile                      # Build all components
 ├── src/
 │   └── doomsday/                 # Main Python package
 │       ├── __init__.py
@@ -50,24 +58,24 @@ doomsday-os/
 │       ├── agents/               # Agent framework
 │       ├── tools/                # Tool framework
 │       ├── runtime/              # Agent runtime service
-│       ├── supervisor/           # NEW: Process supervisor
+│       ├── supervisor/           # Process supervisor
 │       │   ├── __init__.py
 │       │   ├── launcher.py       # Main supervisor
 │       │   ├── ollama.py         # Ollama management
 │       │   └── kiwix.py          # kiwix-serve management
-│       └── bundle/               # NEW: Fat binary builder
+│       └── bundle/               # Fat binary builder
 │           ├── __init__.py
 │           ├── builder.py        # Bundle creation
 │           ├── extractor.py      # Runtime extraction
 │           └── manifest.py       # Bundle manifest
 │
-├── launcher/                     # NEW: Rust launcher stub
+├── launcher/                     # Rust launcher stub
 │   ├── Cargo.toml
 │   └── src/
 │       └── main.rs
 │
-├── tui/                          # Rust TUI (existing)
-├── webui/                        # SvelteKit Web UI (existing)
+├── tui/                          # Rust TUI
+├── webui/                        # SvelteKit Web UI
 ├── tests/
 ├── SPECS.md
 ├── TASKS.md
@@ -80,13 +88,13 @@ doomsday-os/
 
 | Category | Description | Priority |
 |----------|-------------|----------|
-| 🚀 **Launcher** | Rust self-extracting launcher | P0 |
-| 📦 **Bundle** | Fat binary creation | P0 |
-| 🔄 **Supervisor** | Process management | P0 |
+| 🚀 **Launcher** | Rust self-extracting launcher | ✅ |
+| 📦 **Bundle** | Fat binary creation | ✅ |
+| 🔄 **Supervisor** | Process management | ✅ |
 | 🧪 **Validation** | Test fat binary on host | P0 |
 | 🔧 **Tool/Agent** | Existing framework (done) | ✅ |
 | 💿 **OS Image** | Simplified image generation | P1 |
-| 📥 **Downloads** | Binary dependencies | P1 |
+| 📥 **Downloads** | Binary dependencies | ✅ |
 
 ---
 
@@ -684,10 +692,61 @@ Data Pack:
 3. **OS image boots and works:**
    ```bash
    # Boot from USB
-   # doomsday.service auto-starts
-   # TUI appears on tty1
+   # doomsday.service auto-starts (runs: doomsday serve --data /data)
+   # TUI started by systemd on tty1 (runs: doomsday tui)
    # Web UI accessible on :8000
    ```
+
+---
+
+## Session 10: CLI Simplification (January 26, 2026)
+
+### ✅ Completed Tasks
+
+- [x] **CLI-002**: Remove `--headless` argument from launcher
+  - `doomsday serve` now ALWAYS runs in headless mode
+  - Designed for systemd services
+  - No more confusion about when to use --headless
+
+- [x] **CLI-003**: Update `doomsday tui` to run TUI binary directly
+  - In fat binary mode: runs embedded `bin/doomsday-tui`
+  - In dev mode: looks for `tui/target/release/doomsday-tui`
+  - No longer uses `cargo run` in development mode
+  - Added `--kiwix` argument for Kiwix URL
+
+- [x] **CLI-004**: WebUI static serving (already implemented)
+  - FastAPI serves static files from `webui/build/`
+  - Looks in: `DOOMSDAY_WEBUI_PATH` env, `/opt/doomsday/webui`, `webui/build/`
+
+- [x] **BUILD-001**: Create Makefile for building all components
+  ```bash
+  make all        # Build everything (launcher, tui, webui)
+  make launcher   # Build Rust launcher (release)
+  make tui        # Build Rust TUI (release)  
+  make webui      # Build SvelteKit Web UI
+  make test       # Run all tests
+  make clean      # Clean build artifacts
+  make install    # Install to ~/.local/bin
+  ```
+
+### CLI Usage After Changes
+
+```bash
+# Development mode (requires pre-built TUI):
+make tui                              # Build TUI first
+./launcher/target/release/doomsday serve --data ./tmp/downloads  # Start server
+./launcher/target/release/doomsday tui                           # Connect TUI
+
+# Production mode (fat binary):
+./doomsday serve --data /data         # Start server (headless, for systemd)
+./doomsday tui                         # Connect TUI to running server
+
+# systemd service example:
+# [Service]
+# ExecStart=/opt/doomsday/doomsday serve --data /data
+#
+# User can then run: /opt/doomsday/doomsday tui
+```
 
 4. **Two files only:**
    ```
