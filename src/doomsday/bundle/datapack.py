@@ -349,6 +349,157 @@ class DataPackBuilder:
         
         return final_path
     
+    async def _build_with_sources(
+        self,
+        models: list[tuple[str, Path | None, bool, str]],
+        zim_files: list[tuple[str, str, Path]],
+        config_file: Path | None = None,
+        output_name: str = "doomsday-data.tar.zst",
+    ) -> Path:
+        """
+        Build data pack with support for different model sources.
+        
+        Args:
+            models: List of (model_id, path_or_none, is_default, source) tuples
+                   source is 'gguf' for standalone files or 'ollama' for Ollama models
+            zim_files: List of (zim_id, name, path) tuples for ZIM files
+            config_file: Optional config.toml to include
+            output_name: Output filename
+            
+        Returns:
+            Path to the created data pack archive
+        """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Create staging directory
+        with tempfile.TemporaryDirectory(prefix="doomsday-data-") as tmp_dir:
+            self._staging_dir = Path(tmp_dir)
+            staging = self._staging_dir
+            
+            # Create directory structure
+            # For Ollama models, we use the standard Ollama directory structure
+            models_dir = staging / "models"
+            zim_dir = staging / "zim"
+            models_dir.mkdir()
+            zim_dir.mkdir()
+            
+            self._report_progress("Creating data pack structure", 0.0)
+            
+            # Initialize manifest
+            self._manifest = DataPackManifest(
+                version=self.version,
+                created_by=f"doomsday-builder {self.version}",
+            )
+            
+            total_size = 0
+            
+            # Copy models based on their source
+            self._report_progress("Copying model files", 0.1)
+            for i, (model_id, model_path, is_default, source) in enumerate(models):
+                if source == "ollama":
+                    # Copy Ollama model with full structure (blobs + manifests)
+                    logger.info(f"Copying Ollama model: {model_id}")
+                    result = self._copy_ollama_model(model_id, models_dir)
+                    
+                    if result:
+                        file_size, checksums = result
+                        total_size += file_size
+                        
+                        # Use the first checksum (typically config) for manifest
+                        checksum = checksums[0] if checksums else "unknown"
+                        
+                        self._manifest.models.append(DataPackModel(
+                            id=model_id,
+                            file=f"models/ollama:{model_id}",  # Special marker for Ollama format
+                            size_bytes=file_size,
+                            blake3=checksum,
+                            default=is_default,
+                        ))
+                    else:
+                        logger.warning(f"Failed to copy Ollama model: {model_id}")
+                        
+                elif source == "gguf" and model_path:
+                    # Copy standalone GGUF file
+                    if not model_path.exists():
+                        raise FileNotFoundError(f"Model file not found: {model_path}")
+                    
+                    dest_name = model_path.name
+                    dest_path = models_dir / dest_name
+                    
+                    logger.info(f"Copying GGUF model: {model_path.name}")
+                    shutil.copy2(model_path, dest_path)
+                    
+                    file_size = dest_path.stat().st_size
+                    total_size += file_size
+                    
+                    # Compute checksum
+                    checksum = compute_blake3(dest_path)
+                    
+                    self._manifest.models.append(DataPackModel(
+                        id=model_id,
+                        file=f"models/{dest_name}",
+                        size_bytes=file_size,
+                        blake3=checksum,
+                        default=is_default,
+                    ))
+                
+                progress = 0.1 + 0.3 * (i + 1) / max(len(models), 1)
+                self._report_progress(f"Copied model: {model_id}", progress)
+            
+            # Copy ZIM files
+            self._report_progress("Copying ZIM files", 0.4)
+            for i, (zim_id, zim_name, zim_path) in enumerate(zim_files):
+                if not zim_path.exists():
+                    raise FileNotFoundError(f"ZIM file not found: {zim_path}")
+                
+                dest_name = zim_path.name
+                dest_path = zim_dir / dest_name
+                
+                logger.info(f"Copying ZIM file: {zim_path.name}")
+                shutil.copy2(zim_path, dest_path)
+                
+                file_size = dest_path.stat().st_size
+                total_size += file_size
+                
+                # Compute checksum
+                checksum = compute_blake3(dest_path)
+                
+                self._manifest.zim_files.append(DataPackZim(
+                    id=zim_id,
+                    name=zim_name,
+                    file=f"zim/{dest_name}",
+                    size_bytes=file_size,
+                    blake3=checksum,
+                ))
+                
+                progress = 0.4 + 0.3 * (i + 1) / max(len(zim_files), 1)
+                self._report_progress(f"Copied ZIM: {zim_id}", progress)
+            
+            # Copy optional config file
+            if config_file and config_file.exists():
+                shutil.copy2(config_file, staging / "config.toml")
+                total_size += (staging / "config.toml").stat().st_size
+            
+            # Update manifest totals
+            self._manifest.total_size_bytes = total_size
+            
+            # Write manifest
+            self._report_progress("Writing manifest", 0.75)
+            manifest_path = staging / "manifest.json"
+            self._manifest.save(manifest_path)
+            
+            # Create compressed archive
+            self._report_progress("Creating compressed archive", 0.8)
+            archive_path = await self._create_archive(staging, output_name)
+            
+            # Compute archive checksum and update manifest in archive
+            archive_checksum = compute_blake3(archive_path)
+            self._manifest.checksum = archive_checksum
+            
+            self._report_progress("Data pack complete", 1.0)
+            
+            return archive_path
+
     async def build_from_config(
         self,
         downloads_dir: Path,
@@ -370,16 +521,27 @@ class DataPackBuilder:
         Returns:
             Path to the created data pack archive
         """
-        # Resolve model files
-        models: list[tuple[str, Path, bool]] = []
+        # Resolve model files - check both standalone GGUF and Ollama format
+        # For Ollama models, we pass model_id with source='ollama'
+        # For standalone GGUF, we pass the file path
+        models: list[tuple[str, Path | None, bool, str]] = []  # (id, path, default, source)
+        
         for i, model in enumerate(models_config):
-            # Try to find the model file in downloads_dir or ollama models
-            model_path = self._find_model_file(downloads_dir, model.id)
-            if model_path:
-                is_default = (i == 0)  # First model is default
-                models.append((model.id, model_path, is_default))
-            else:
-                logger.warning(f"Model file not found for: {model.id}")
+            is_default = (i == 0)  # First model is default
+            
+            # First, check if it's a standalone GGUF file
+            gguf_path = self._find_model_file(downloads_dir, model.id)
+            if gguf_path:
+                models.append((model.id, gguf_path, is_default, "gguf"))
+                continue
+            
+            # Check if it's available in Ollama
+            ollama_result = self._find_ollama_model(model.id)
+            if ollama_result:
+                models.append((model.id, None, is_default, "ollama"))
+                continue
+            
+            logger.warning(f"Model file not found for: {model.id}")
         
         # Resolve ZIM files
         zim_files: list[tuple[str, str, Path]] = []
@@ -397,23 +559,131 @@ class DataPackBuilder:
             else:
                 logger.warning(f"ZIM file not found for: {zim.id}")
         
-        return await self.build(
+        return await self._build_with_sources(
             models=models,
             zim_files=zim_files,
             config_file=config_file,
             output_name=output_name,
         )
     
-    def _find_model_file(self, downloads_dir: Path, model_id: str) -> Path | None:
+    def _find_ollama_model(self, model_id: str) -> tuple[Path, dict] | None:
         """
-        Find a model file by ID.
+        Find an Ollama model by ID and return its manifest info.
         
-        Searches in:
-        1. downloads_dir for .gguf files
-        2. Ollama models directory (blob format)
+        Args:
+            model_id: Model ID like "qwen3:1.7b"
+            
+        Returns:
+            Tuple of (manifest_path, manifest_dict) or None if not found
         """
         import json
         
+        ollama_models = Path.home() / ".ollama" / "models"
+        if not ollama_models.exists():
+            return None
+        
+        # Parse model_id to get name and tag
+        if ":" in model_id:
+            name, tag = model_id.split(":", 1)
+        else:
+            name, tag = model_id, "latest"
+        
+        # Find the manifest file
+        manifest_path = (
+            ollama_models / "manifests" / "registry.ollama.ai" / "library" / name / tag
+        )
+        
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text())
+                return (manifest_path, manifest)
+            except (json.JSONDecodeError, OSError):
+                pass
+        
+        return None
+    
+    def _copy_ollama_model(
+        self,
+        model_id: str,
+        dest_models_dir: Path,
+    ) -> tuple[int, list[str]] | None:
+        """
+        Copy a complete Ollama model (manifest + blobs) to destination.
+        
+        Args:
+            model_id: Model ID like "qwen3:1.7b"
+            dest_models_dir: Destination models directory (Ollama format)
+            
+        Returns:
+            Tuple of (total_size, list_of_blob_checksums) or None if not found
+        """
+        import json
+        
+        result = self._find_ollama_model(model_id)
+        if not result:
+            return None
+        
+        manifest_path, manifest = result
+        ollama_models = Path.home() / ".ollama" / "models"
+        
+        # Parse model_id to get name and tag
+        if ":" in model_id:
+            name, tag = model_id.split(":", 1)
+        else:
+            name, tag = model_id, "latest"
+        
+        # Create destination directory structure
+        dest_blobs = dest_models_dir / "blobs"
+        dest_manifest_dir = dest_models_dir / "manifests" / "registry.ollama.ai" / "library" / name
+        dest_blobs.mkdir(parents=True, exist_ok=True)
+        dest_manifest_dir.mkdir(parents=True, exist_ok=True)
+        
+        total_size = 0
+        checksums = []
+        
+        # Collect all blobs to copy (config + layers)
+        blobs_to_copy = []
+        
+        # Config blob
+        config = manifest.get("config", {})
+        if config.get("digest"):
+            blobs_to_copy.append(config)
+        
+        # Layer blobs
+        blobs_to_copy.extend(manifest.get("layers", []))
+        
+        # Copy each blob
+        for blob in blobs_to_copy:
+            digest = blob.get("digest", "")
+            if not digest:
+                continue
+            
+            blob_filename = digest.replace(":", "-")
+            src_blob = ollama_models / "blobs" / blob_filename
+            dest_blob = dest_blobs / blob_filename
+            
+            if src_blob.exists() and not dest_blob.exists():
+                logger.info(f"Copying blob: {blob_filename[:20]}...")
+                shutil.copy2(src_blob, dest_blob)
+            
+            if dest_blob.exists():
+                total_size += dest_blob.stat().st_size
+                checksums.append(digest)
+        
+        # Copy the manifest file
+        dest_manifest = dest_manifest_dir / tag
+        shutil.copy2(manifest_path, dest_manifest)
+        total_size += dest_manifest.stat().st_size
+        
+        return (total_size, checksums)
+    
+    def _find_model_file(self, downloads_dir: Path, model_id: str) -> Path | None:
+        """
+        Find a standalone GGUF model file by ID.
+        
+        Searches in downloads_dir for .gguf files.
+        For Ollama models, use _find_ollama_model instead.
+        """
         # Normalize model_id (e.g., "qwen3:1.7b" -> "qwen3-1.7b")
         normalized_id = model_id.replace(":", "-").replace("/", "-")
         
@@ -422,41 +692,6 @@ class DataPackBuilder:
             matches = list(downloads_dir.glob(pattern))
             if matches:
                 return matches[0]
-        
-        # Search Ollama models directory (blob format)
-        ollama_models = Path.home() / ".ollama" / "models"
-        if ollama_models.exists():
-            # Parse model_id to get name and tag
-            if ":" in model_id:
-                name, tag = model_id.split(":", 1)
-            else:
-                name, tag = model_id, "latest"
-            
-            # Find the manifest file
-            manifest_path = (
-                ollama_models / "manifests" / "registry.ollama.ai" / "library" / name / tag
-            )
-            
-            if manifest_path.exists():
-                try:
-                    manifest = json.loads(manifest_path.read_text())
-                    
-                    # Find the model weights layer (usually the largest, media type application/vnd.ollama.image.model)
-                    for layer in manifest.get("layers", []):
-                        media_type = layer.get("mediaType", "")
-                        if "model" in media_type or layer.get("size", 0) > 100_000_000:  # >100MB is likely the model
-                            digest = layer["digest"]
-                            blob_filename = digest.replace(":", "-")
-                            blob_path = ollama_models / "blobs" / blob_filename
-                            if blob_path.exists():
-                                return blob_path
-                except (json.JSONDecodeError, KeyError, OSError):
-                    pass
-            
-            # Fallback: search for any .gguf files
-            for gguf in ollama_models.rglob("*.gguf"):
-                if normalized_id in gguf.name.lower():
-                    return gguf
         
         return None
     
