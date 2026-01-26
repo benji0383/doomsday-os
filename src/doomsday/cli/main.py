@@ -716,6 +716,149 @@ def tui() -> None:
     raise typer.Exit(1)
 
 
+@app.command("build-data")
+def build_data(
+    config: str = typer.Argument(
+        "doomsday.toml",
+        help="Path to configuration file.",
+    ),
+    output: str = typer.Option(
+        "./dist/doomsday-data.tar.zst",
+        "--output", "-o",
+        help="Output data pack file path.",
+    ),
+    downloads_dir: str = typer.Option(
+        "./downloads",
+        "--downloads", "-d",
+        help="Directory containing downloaded ZIM files and models.",
+    ),
+) -> None:
+    """
+    Build a data pack archive.
+    
+    Creates a compressed archive containing models and ZIM files
+    that can be used with the Doomsday fat binary.
+    
+    Example:
+        doomsday build-data doomsday.toml --output ./dist/data.tar.zst
+    """
+    asyncio.run(_build_data_async(
+        config_path=config,
+        output_path=output,
+        downloads_dir=downloads_dir,
+    ))
+
+
+async def _build_data_async(
+    config_path: str,
+    output_path: str,
+    downloads_dir: str,
+) -> None:
+    """Async implementation of the build-data command."""
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+    
+    from doomsday.config import load_config
+    from doomsday.bundle.datapack import DataPackBuilder
+    
+    # Load configuration
+    try:
+        cfg = load_config(config_path)
+    except FileNotFoundError:
+        console.print(f"[red]Error:[/red] Configuration file not found: {config_path}")
+        console.print(
+            "\n[dim]Hint: Create a doomsday.toml file or run 'doomsday init'[/dim]"
+        )
+        raise typer.Exit(1)
+    except Exception as e:
+        console.print(f"[red]Error loading config:[/red] {e}")
+        raise typer.Exit(1)
+    
+    downloads_path = Path(downloads_dir)
+    output_file = Path(output_path)
+    
+    if not downloads_path.exists():
+        console.print(f"[red]Error:[/red] Downloads directory not found: {downloads_path}")
+        console.print(
+            "\n[dim]Hint: Run 'doomsday download' first to download required files[/dim]"
+        )
+        raise typer.Exit(1)
+    
+    # Display build plan
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Building Data Pack[/bold]\n\n"
+            f"Configuration: [cyan]{config_path}[/cyan]\n"
+            f"Output: [cyan]{output_path}[/cyan]\n"
+            f"Downloads: [cyan]{downloads_dir}[/cyan]\n\n"
+            f"[bold]Content:[/bold]\n"
+            f"  Models: {len(cfg.models)} ({', '.join(m.id for m in cfg.models)})\n"
+            f"  ZIM files: {len(cfg.zim_files)} ({', '.join(z.id for z in cfg.zim_files)})",
+            title="[bold cyan]Doomsday Data Pack[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    console.print()
+    
+    # Create output directory
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Create builder with progress callback
+    builder = DataPackBuilder(
+        output_dir=output_file.parent,
+        version=cfg.version,
+    )
+    
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+        console=console,
+    ) as progress:
+        task = progress.add_task("Building data pack...", total=100)
+        
+        def on_progress(stage: str, pct: float):
+            progress.update(task, completed=int(pct * 100), description=stage)
+        
+        builder.set_progress_callback(on_progress)
+        
+        try:
+            result_path = await builder.build_from_config(
+                downloads_dir=downloads_path,
+                models_config=cfg.models,
+                zim_config=cfg.zim_files,
+                output_name=output_file.name,
+            )
+            
+            manifest = builder.get_manifest()
+            size_mb = result_path.stat().st_size / (1024 * 1024)
+            
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold green]✓ Data pack created successfully![/bold green]\n\n"
+                    f"Output: [cyan]{result_path}[/cyan]\n"
+                    f"Size: [cyan]{size_mb:.1f} MB[/cyan]\n"
+                    f"Models: [cyan]{len(manifest.models) if manifest else 0}[/cyan]\n"
+                    f"ZIM files: [cyan]{len(manifest.zim_files) if manifest else 0}[/cyan]",
+                    title="[bold green]Build Complete[/bold green]",
+                    border_style="green",
+                )
+            )
+        except Exception as e:
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold red]✗ Build failed[/bold red]\n\n"
+                    f"Error: {e}",
+                    title="[bold red]Build Failed[/bold red]",
+                    border_style="red",
+                )
+            )
+            raise typer.Exit(1)
+
+
 @app.command()
 def run(
     data: str = typer.Argument(

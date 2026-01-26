@@ -8,6 +8,7 @@ Components:
 - BundleBuilder: Creates the fat binary
 - BundleManifest: Schema for bundle metadata
 - ComponentManager: Downloads and verifies binary components
+- DataPackBuilder: Creates the data pack archive (models + ZIM files)
 """
 
 from doomsday.bundle.manifest import (
@@ -26,6 +27,13 @@ from doomsday.bundle.components import (
     OLLAMA,
     KIWIX_TOOLS,
 )
+from doomsday.bundle.datapack import (
+    DataPackBuilder,
+    DataPackManifest,
+    DataPackModel,
+    DataPackZim,
+    extract_datapack,
+)
 
 __all__ = [
     "BundleBuilder",
@@ -40,4 +48,9 @@ __all__ = [
     "PYTHON_STANDALONE",
     "OLLAMA",
     "KIWIX_TOOLS",
+    "DataPackBuilder",
+    "DataPackManifest",
+    "DataPackModel",
+    "DataPackZim",
+    "extract_datapack",
 ]

@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 4)  
+> **Updated:** January 26, 2026 (Session 5)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -372,7 +372,7 @@ The following is already implemented and will be reused:
 
 ### 📦 Data Pack Builder
 
-- [ ] **DATA-001**: Implement DataPackBuilder
+- [x] **DATA-001**: Implement DataPackBuilder ✅ (Session 5)
   ```python
   class DataPackBuilder:
       async def build(self, config: DoomsdayConfig, output: Path) -> Path:
@@ -382,31 +382,33 @@ The following is already implemented and will be reused:
           # 4. Create tar archive
           # 5. Compress with zstd
   ```
+  - Implemented in `src/doomsday/bundle/datapack.py`
+  - Supports multiple models and ZIM files
+  - BLAKE3 checksums for verification
+  - Optional config.toml inclusion
 
-- [ ] **DATA-002**: Implement manifest generation
+- [x] **DATA-002**: Implement manifest generation ✅ (Session 5)
   ```python
-  def generate_manifest(self, models: list, zims: list) -> dict:
-      return {
-          "version": "1.0.0",
-          "created": datetime.utcnow().isoformat(),
-          "models": [
-              {"id": m.id, "file": f"models/{m.filename}", ...}
-              for m in models
-          ],
-          "zim_files": [...],
-          "total_size_bytes": ...,
-      }
+  class DataPackManifest(BaseModel):
+      version: str
+      created: datetime
+      models: list[DataPackModel]
+      zim_files: list[DataPackZim]
+      total_size_bytes: int
+      checksum: str
   ```
+  - Full Pydantic models for type safety
+  - JSON serialization/deserialization
+  - Checksum validation support
+  - 22 tests in tests/test_datapack.py
 
-- [ ] **DATA-003**: Add CLI command `doomsday build data`
-  ```python
-  @app.command()
-  def build_data(
-      config: Path = Path("doomsday.toml"),
-      output: Path = Path("./dist/doomsday-data.tar.zst"),
-  ):
-      """Build the data pack."""
+- [x] **DATA-003**: Add CLI command `doomsday build-data` ✅ (Session 5)
+  ```bash
+  doomsday build-data doomsday.toml --output ./dist/data.tar.zst
   ```
+  - Progress display with Rich
+  - Configurable output path
+  - Validates downloads directory
 
 - [ ] **DATA-004**: Add CLI command `doomsday build` (both)
   ```python
