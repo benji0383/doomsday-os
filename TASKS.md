@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 6)  
+> **Updated:** January 26, 2026 (Session 7)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -260,16 +260,25 @@ The following is already implemented and will be reused:
       # 5. chmod +x
   ```
 
-- [ ] **BUNDLE-010**: Add CLI command `doomsday build binary`
+- [x] **BUNDLE-010**: Add CLI command `doomsday build-binary` ✅ (Session 7)
   ```python
-  @app.command()
+  @app.command("build-binary")
   def build_binary(
       output: Path = Path("./dist/doomsday"),
+      python_dir: str = None,
+      ollama_binary: str = None,
+      kiwix_serve_binary: str = None,
+      kiwix_manage_binary: str = None,
       skip_tui: bool = False,
       skip_webui: bool = False,
+      version: str = "0.1.0",
   ):
       """Build the fat binary."""
   ```
+  - Implemented in `src/doomsday/cli/main.py`
+  - Supports all component path options
+  - Progress display with Rich
+  - 14 tests in `tests/test_cli_build.py`
 
 ### 🔄 Process Supervisor
 
@@ -412,15 +421,21 @@ The following is already implemented and will be reused:
   - Configurable output path
   - Validates downloads directory
 
-- [ ] **DATA-004**: Add CLI command `doomsday build` (both)
+- [x] **DATA-004**: Add CLI command `doomsday build-all` ✅ (Session 7)
   ```python
-  @app.command()
-  def build(
+  @app.command("build-all")
+  def build_all(
       config: Path = Path("doomsday.toml"),
       output_dir: Path = Path("./dist"),
+      skip_binary: bool = False,
+      skip_data: bool = False,
   ):
       """Build both fat binary and data pack."""
   ```
+  - Builds both artifacts in sequence
+  - Supports --skip-binary and --skip-data flags
+  - Summary table showing all artifacts
+  - Tests included in tests/test_cli_build.py
 
 ---
 

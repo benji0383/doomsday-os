@@ -717,6 +717,334 @@ def build_data(
     ))
 
 
+@app.command("build-all")
+def build_all(
+    config: str = typer.Argument(
+        "doomsday.toml",
+        help="Path to configuration file.",
+    ),
+    output_dir: str = typer.Option(
+        "./dist",
+        "--output-dir", "-o",
+        help="Output directory for both artifacts.",
+    ),
+    downloads_dir: str = typer.Option(
+        "./downloads",
+        "--downloads", "-d",
+        help="Directory containing downloaded ZIM files, models, and component binaries.",
+    ),
+    python_dir: str = typer.Option(
+        None,
+        "--python-dir",
+        help="Path to extracted python-build-standalone directory.",
+    ),
+    ollama_binary: str = typer.Option(
+        None,
+        "--ollama-binary",
+        help="Path to ollama binary.",
+    ),
+    kiwix_serve_binary: str = typer.Option(
+        None,
+        "--kiwix-serve",
+        help="Path to kiwix-serve binary.",
+    ),
+    kiwix_manage_binary: str = typer.Option(
+        None,
+        "--kiwix-manage",
+        help="Path to kiwix-manage binary.",
+    ),
+    skip_binary: bool = typer.Option(
+        False,
+        "--skip-binary",
+        help="Skip building the fat binary (only build data pack).",
+    ),
+    skip_data: bool = typer.Option(
+        False,
+        "--skip-data",
+        help="Skip building the data pack (only build fat binary).",
+    ),
+    skip_tui: bool = typer.Option(
+        False,
+        "--skip-tui",
+        help="Skip bundling the TUI in the fat binary.",
+    ),
+    skip_webui: bool = typer.Option(
+        False,
+        "--skip-webui",
+        help="Skip bundling the Web UI in the fat binary.",
+    ),
+) -> None:
+    """
+    Build both fat binary and data pack.
+    
+    This is the main build command that produces the two artifacts needed
+    to run Doomsday:
+    
+    1. doomsday - The fat binary (~150-200 MB)
+    2. doomsday-data.tar.zst - The data pack (2-100 GB)
+    
+    Example:
+        doomsday build-all doomsday.toml --output-dir ./dist
+        doomsday build-all --skip-binary  # Only build data pack
+        doomsday build-all --skip-data    # Only build fat binary
+    """
+    asyncio.run(_build_all_async(
+        config_path=config,
+        output_dir=output_dir,
+        downloads_dir=downloads_dir,
+        python_dir=python_dir,
+        ollama_binary=ollama_binary,
+        kiwix_serve_binary=kiwix_serve_binary,
+        kiwix_manage_binary=kiwix_manage_binary,
+        skip_binary=skip_binary,
+        skip_data=skip_data,
+        skip_tui=skip_tui,
+        skip_webui=skip_webui,
+    ))
+
+
+async def _build_all_async(
+    config_path: str,
+    output_dir: str,
+    downloads_dir: str,
+    python_dir: str | None,
+    ollama_binary: str | None,
+    kiwix_serve_binary: str | None,
+    kiwix_manage_binary: str | None,
+    skip_binary: bool,
+    skip_data: bool,
+    skip_tui: bool,
+    skip_webui: bool,
+) -> None:
+    """Async implementation of build-all command."""
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+    from rich.table import Table
+    
+    from doomsday.config import load_config
+    from doomsday.bundle import BundleBuilder
+    from doomsday.bundle.datapack import DataPackBuilder
+    
+    # Load configuration
+    try:
+        cfg = load_config(config_path)
+    except FileNotFoundError:
+        console.print(f"[red]Error:[/red] Configuration file not found: {config_path}")
+        console.print(
+            "\n[dim]Hint: Create a doomsday.toml file or run 'doomsday init'[/dim]"
+        )
+        raise typer.Exit(1)
+    except Exception as e:
+        console.print(f"[red]Error loading config:[/red] {e}")
+        raise typer.Exit(1)
+    
+    output_path = Path(output_dir)
+    downloads_path = Path(downloads_dir)
+    
+    output_path.mkdir(parents=True, exist_ok=True)
+    
+    if not downloads_path.exists():
+        console.print(f"[red]Error:[/red] Downloads directory not found: {downloads_path}")
+        console.print(
+            "\n[dim]Hint: Run 'doomsday download' first to download required files[/dim]"
+        )
+        raise typer.Exit(1)
+    
+    # Display build plan
+    artifacts = []
+    if not skip_binary:
+        artifacts.append("Fat Binary (doomsday)")
+    if not skip_data:
+        artifacts.append("Data Pack (doomsday-data.tar.zst)")
+    
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Building Doomsday Artifacts[/bold]\n\n"
+            f"Configuration: [cyan]{config_path}[/cyan]\n"
+            f"Output directory: [cyan]{output_dir}[/cyan]\n"
+            f"Downloads: [cyan]{downloads_dir}[/cyan]\n\n"
+            f"[bold]Artifacts to build:[/bold]\n"
+            + "\n".join(f"  • {a}" for a in artifacts)
+            + f"\n\n[bold]Content:[/bold]\n"
+            f"  Models: {len(cfg.models)} ({', '.join(m.id for m in cfg.models)})\n"
+            f"  ZIM files: {len(cfg.zim_files)} ({', '.join(z.id for z in cfg.zim_files)})",
+            title="[bold cyan]Doomsday Build[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    console.print()
+    
+    results: dict[str, dict] = {}
+    
+    # Build fat binary
+    if not skip_binary:
+        console.print("[bold]Step 1: Building fat binary...[/bold]")
+        
+        builder = BundleBuilder(
+            output_dir=output_path,
+            version=cfg.version,
+        )
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Building fat binary...", total=100)
+            
+            def on_binary_progress(stage: str, pct: float):
+                progress.update(task, completed=int(pct * 100), description=stage)
+            
+            builder.set_progress_callback(on_binary_progress)
+            
+            try:
+                binary_path = await builder.build(
+                    python_dir=Path(python_dir) if python_dir else None,
+                    ollama_binary=Path(ollama_binary) if ollama_binary else None,
+                    kiwix_serve_binary=Path(kiwix_serve_binary) if kiwix_serve_binary else None,
+                    kiwix_manage_binary=Path(kiwix_manage_binary) if kiwix_manage_binary else None,
+                    skip_tui=skip_tui,
+                    skip_webui=skip_webui,
+                )
+                
+                results["binary"] = {
+                    "success": True,
+                    "path": binary_path,
+                    "size": binary_path.stat().st_size,
+                }
+                console.print(f"[green]✓[/green] Fat binary created: {binary_path}")
+            except Exception as e:
+                results["binary"] = {"success": False, "error": str(e)}
+                console.print(f"[red]✗[/red] Fat binary build failed: {e}")
+        
+        console.print()
+    
+    # Build data pack
+    if not skip_data:
+        step_num = 1 if skip_binary else 2
+        console.print(f"[bold]Step {step_num}: Building data pack...[/bold]")
+        
+        data_builder = DataPackBuilder(
+            output_dir=output_path,
+            version=cfg.version,
+        )
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Building data pack...", total=100)
+            
+            def on_data_progress(stage: str, pct: float):
+                progress.update(task, completed=int(pct * 100), description=stage)
+            
+            data_builder.set_progress_callback(on_data_progress)
+            
+            try:
+                data_path = await data_builder.build_from_config(
+                    downloads_dir=downloads_path,
+                    models_config=cfg.models,
+                    zim_config=cfg.zim_files,
+                    output_name="doomsday-data.tar.zst",
+                )
+                
+                results["data"] = {
+                    "success": True,
+                    "path": data_path,
+                    "size": data_path.stat().st_size,
+                }
+                console.print(f"[green]✓[/green] Data pack created: {data_path}")
+            except Exception as e:
+                results["data"] = {"success": False, "error": str(e)}
+                console.print(f"[red]✗[/red] Data pack build failed: {e}")
+        
+        console.print()
+    
+    # Display summary
+    success_count = sum(1 for r in results.values() if r.get("success"))
+    total_count = len(results)
+    
+    def format_size(size_bytes: int) -> str:
+        if size_bytes >= 1024 * 1024 * 1024:
+            return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
+        elif size_bytes >= 1024 * 1024:
+            return f"{size_bytes / (1024 * 1024):.1f} MB"
+        else:
+            return f"{size_bytes / 1024:.1f} KB"
+    
+    table = Table(title="Build Summary")
+    table.add_column("Artifact", style="cyan")
+    table.add_column("Status", justify="center")
+    table.add_column("Size", justify="right")
+    table.add_column("Path")
+    
+    if "binary" in results:
+        r = results["binary"]
+        if r["success"]:
+            table.add_row(
+                "Fat Binary",
+                "[green]✓ Success[/green]",
+                format_size(r["size"]),
+                str(r["path"]),
+            )
+        else:
+            table.add_row(
+                "Fat Binary",
+                "[red]✗ Failed[/red]",
+                "-",
+                r["error"],
+            )
+    
+    if "data" in results:
+        r = results["data"]
+        if r["success"]:
+            table.add_row(
+                "Data Pack",
+                "[green]✓ Success[/green]",
+                format_size(r["size"]),
+                str(r["path"]),
+            )
+        else:
+            table.add_row(
+                "Data Pack",
+                "[red]✗ Failed[/red]",
+                "-",
+                r["error"],
+            )
+    
+    console.print(table)
+    console.print()
+    
+    if success_count == total_count:
+        total_size = sum(r["size"] for r in results.values() if r.get("success"))
+        console.print(
+            Panel(
+                f"[bold green]✓ Build completed successfully![/bold green]\n\n"
+                f"Output directory: [cyan]{output_path}[/cyan]\n"
+                f"Total size: [cyan]{format_size(total_size)}[/cyan]\n\n"
+                f"[dim]Run with: ./doomsday --data ./doomsday-data[/dim]",
+                title="[bold green]Build Complete[/bold green]",
+                border_style="green",
+            )
+        )
+    else:
+        console.print(
+            Panel(
+                f"[bold yellow]⚠ Build partially completed[/bold yellow]\n\n"
+                f"{success_count}/{total_count} artifacts built successfully.\n"
+                f"Check the errors above for details.",
+                title="[bold yellow]Build Warning[/bold yellow]",
+                border_style="yellow",
+            )
+        )
+        raise typer.Exit(1)
+
+
 async def _build_data_async(
     config_path: str,
     output_path: str,
@@ -814,6 +1142,223 @@ async def _build_data_async(
                     border_style="green",
                 )
             )
+        except Exception as e:
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold red]✗ Build failed[/bold red]\n\n"
+                    f"Error: {e}",
+                    title="[bold red]Build Failed[/bold red]",
+                    border_style="red",
+                )
+            )
+            raise typer.Exit(1)
+
+
+@app.command("build-binary")
+def build_binary(
+    output: str = typer.Option(
+        "./dist/doomsday",
+        "--output", "-o",
+        help="Output fat binary file path.",
+    ),
+    python_dir: str = typer.Option(
+        None,
+        "--python-dir",
+        help="Path to extracted python-build-standalone directory.",
+    ),
+    ollama_binary: str = typer.Option(
+        None,
+        "--ollama-binary",
+        help="Path to ollama binary.",
+    ),
+    kiwix_serve_binary: str = typer.Option(
+        None,
+        "--kiwix-serve",
+        help="Path to kiwix-serve binary.",
+    ),
+    kiwix_manage_binary: str = typer.Option(
+        None,
+        "--kiwix-manage",
+        help="Path to kiwix-manage binary.",
+    ),
+    tui_binary: str = typer.Option(
+        None,
+        "--tui-binary",
+        help="Path to doomsday-tui binary.",
+    ),
+    webui_dir: str = typer.Option(
+        None,
+        "--webui-dir",
+        help="Path to built Web UI directory.",
+    ),
+    launcher_binary: str = typer.Option(
+        None,
+        "--launcher-binary",
+        help="Path to pre-built launcher binary (will build from source if not provided).",
+    ),
+    skip_tui: bool = typer.Option(
+        False,
+        "--skip-tui",
+        help="Skip bundling the TUI.",
+    ),
+    skip_webui: bool = typer.Option(
+        False,
+        "--skip-webui",
+        help="Skip bundling the Web UI.",
+    ),
+    version: str = typer.Option(
+        "0.1.0",
+        "--version", "-V",
+        help="Version string for the bundle.",
+    ),
+) -> None:
+    """
+    Build the Doomsday fat binary.
+    
+    Creates a self-extracting fat binary that includes:
+    - Python runtime (python-build-standalone)
+    - Native binaries (ollama, kiwix-serve, kiwix-manage, TUI)
+    - Web UI static files
+    - Doomsday Python application code
+    - Built-in agent configurations
+    
+    Example:
+        doomsday build-binary --output ./dist/doomsday
+        doomsday build-binary --python-dir ./downloads/python --skip-webui
+    """
+    asyncio.run(_build_binary_async(
+        output_path=output,
+        python_dir=python_dir,
+        ollama_binary=ollama_binary,
+        kiwix_serve_binary=kiwix_serve_binary,
+        kiwix_manage_binary=kiwix_manage_binary,
+        tui_binary=tui_binary,
+        webui_dir=webui_dir,
+        launcher_binary=launcher_binary,
+        skip_tui=skip_tui,
+        skip_webui=skip_webui,
+        version=version,
+    ))
+
+
+async def _build_binary_async(
+    output_path: str,
+    python_dir: str | None,
+    ollama_binary: str | None,
+    kiwix_serve_binary: str | None,
+    kiwix_manage_binary: str | None,
+    tui_binary: str | None,
+    webui_dir: str | None,
+    launcher_binary: str | None,
+    skip_tui: bool,
+    skip_webui: bool,
+    version: str,
+) -> None:
+    """Async implementation of the build-binary command."""
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+    
+    from doomsday.bundle import BundleBuilder
+    
+    output_file = Path(output_path)
+    output_dir = output_file.parent
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Collect component paths
+    components: dict[str, Path | None] = {
+        "python_dir": Path(python_dir) if python_dir else None,
+        "ollama_binary": Path(ollama_binary) if ollama_binary else None,
+        "kiwix_serve_binary": Path(kiwix_serve_binary) if kiwix_serve_binary else None,
+        "kiwix_manage_binary": Path(kiwix_manage_binary) if kiwix_manage_binary else None,
+        "tui_binary": Path(tui_binary) if tui_binary else None,
+        "webui_dir": Path(webui_dir) if webui_dir else None,
+        "launcher_binary": Path(launcher_binary) if launcher_binary else None,
+    }
+    
+    # Display build plan
+    console.print()
+    panel_content = f"[bold]Building Fat Binary[/bold]\n\nOutput: [cyan]{output_path}[/cyan]\nVersion: [cyan]{version}[/cyan]\n\n[bold]Components:[/bold]"
+    
+    for name, path in components.items():
+        if path and path.exists():
+            panel_content += f"\n  ✓ {name}: [green]{path}[/green]"
+        elif path:
+            panel_content += f"\n  ✗ {name}: [red]{path} (not found)[/red]"
+        else:
+            panel_content += f"\n  ○ {name}: [dim]auto-detect/skip[/dim]"
+    
+    if skip_tui:
+        panel_content += "\n  ○ [dim]TUI: skipped[/dim]"
+    if skip_webui:
+        panel_content += "\n  ○ [dim]WebUI: skipped[/dim]"
+    
+    console.print(
+        Panel(
+            panel_content,
+            title="[bold cyan]Doomsday Build Binary[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    console.print()
+    
+    # Create builder
+    builder = BundleBuilder(
+        output_dir=output_dir,
+        version=version,
+    )
+    
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+        console=console,
+    ) as progress:
+        task = progress.add_task("Building fat binary...", total=100)
+        
+        def on_progress(stage: str, pct: float):
+            progress.update(task, completed=int(pct * 100), description=stage)
+        
+        builder.set_progress_callback(on_progress)
+        
+        try:
+            result_path = await builder.build(
+                python_dir=components["python_dir"],
+                ollama_binary=components["ollama_binary"],
+                kiwix_serve_binary=components["kiwix_serve_binary"],
+                kiwix_manage_binary=components["kiwix_manage_binary"],
+                tui_binary=components["tui_binary"],
+                webui_dir=components["webui_dir"],
+                launcher_binary=components["launcher_binary"],
+                skip_tui=skip_tui,
+                skip_webui=skip_webui,
+            )
+            
+            size_mb = result_path.stat().st_size / (1024 * 1024)
+            
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold green]✓ Fat binary created successfully![/bold green]\n\n"
+                    f"Output: [cyan]{result_path}[/cyan]\n"
+                    f"Size: [cyan]{size_mb:.1f} MB[/cyan]\n"
+                    f"Version: [cyan]{version}[/cyan]",
+                    title="[bold green]Build Complete[/bold green]",
+                    border_style="green",
+                )
+            )
+        except FileNotFoundError as e:
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold red]✗ Build failed - Missing component[/bold red]\n\n"
+                    f"Error: {e}\n\n"
+                    f"[dim]Hint: Download required components first or provide paths explicitly[/dim]",
+                    title="[bold red]Build Failed[/bold red]",
+                    border_style="red",
+                )
+            )
+            raise typer.Exit(1)
         except Exception as e:
             console.print()
             console.print(
