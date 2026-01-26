@@ -225,21 +225,25 @@ pub fn run_tui(_args: &Args, api: &str, kiwix: &str) -> LauncherResult<()> {
         // Development mode - run the pre-built TUI binary if available
         eprintln!("Running TUI in development mode");
         
-        // Try to find the TUI binary in tui/target/release or tui/target/debug
-        let release_bin = std::path::Path::new("tui/target/release/doomsday-tui");
-        let debug_bin = std::path::Path::new("tui/target/debug/doomsday-tui");
+        // Try to find the TUI binary relative to the workspace root
+        // Paths are relative to where the binary is run from (project root or launcher/)
+        let paths_to_try = [
+            "tui/target/release/doomsday-tui",        // From project root
+            "../tui/target/release/doomsday-tui",      // From launcher/ dir
+            "tui/target/debug/doomsday-tui",          // From project root (debug)
+            "../tui/target/debug/doomsday-tui",        // From launcher/ dir (debug)
+        ];
         
-        let tui_bin = if release_bin.exists() {
-            release_bin
-        } else if debug_bin.exists() {
-            debug_bin
-        } else {
-            eprintln!("TUI binary not found. Build it first:");
-            eprintln!("  cd tui && cargo build --release");
-            return Err(LauncherError::ComponentNotFound {
-                component: "doomsday-tui".to_string(),
-            });
-        };
+        let tui_bin = paths_to_try.iter()
+            .find(|p| std::path::Path::new(p).exists())
+            .ok_or_else(|| {
+                eprintln!("TUI binary not found. Build it first:");
+                eprintln!("  cd tui && cargo build --release");
+                eprintln!("Or use: make tui");
+                LauncherError::ComponentNotFound {
+                    component: "doomsday-tui".to_string(),
+                }
+            })?;
         
         let mut cmd = Command::new(tui_bin);
         cmd.arg("--api-url").arg(api);
