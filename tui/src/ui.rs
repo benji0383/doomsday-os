@@ -42,7 +42,7 @@ fn border_style(is_focused: bool) -> Style {
 // ============================================================
 
 /// Render the entire application UI.
-pub fn render(frame: &mut Frame, app: &App) {
+pub fn render(frame: &mut Frame, app: &mut App) {
     // Create the main layout
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -198,7 +198,7 @@ fn render_sidebar(frame: &mut Frame, app: &App, area: Rect) {
 // Chat Area
 // ============================================================
 
-fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
+fn render_chat(frame: &mut Frame, app: &mut App, area: Rect) {
     let is_focused = app.focus == Focus::Chat && app.mode == Mode::Normal;
 
     let messages: Vec<Line> = if let Some(conv) = &app.current_conversation {
@@ -344,7 +344,10 @@ fn render_chat(frame: &mut Frame, app: &App, area: Rect) {
     let total_lines = display_lines.len();
     let max_scroll = total_lines.saturating_sub(inner_height);
     // Clamp scroll to the valid range and ensure it fits in u16
-    let clamped_scroll = app.chat_scroll.min(max_scroll).min(u16::MAX as usize) as u16;
+    let clamped_scroll = app.chat_scroll.min(max_scroll).min(u16::MAX as usize);
+    // Update app state so navigation (j/k) works correctly after G
+    app.chat_scroll = clamped_scroll;
+    let clamped_scroll = clamped_scroll as u16;
 
     let chat = Paragraph::new(display_lines)
         .wrap(Wrap { trim: false })
