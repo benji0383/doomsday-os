@@ -853,7 +853,7 @@ ls -lh "{build_dir}/output/"
         """Get the build directory path."""
         if self.options.cache_dir:
             return self.options.cache_dir / "build"
-        return Path(".doomsday-build")
+        return Path(".doomsday-build").resolve()
     
     def _generate_mkosi_config(self) -> str:
         """Generate the mkosi.conf file content."""
