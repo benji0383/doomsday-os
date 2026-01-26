@@ -894,7 +894,21 @@ Packages=
     # Base system
     systemd
     systemd-resolved
+    systemd-boot
+    dbus
     NetworkManager
+    
+    # Boot (EFI/GRUB required for bootable image)
+    grub2-efi-x64
+    grub2-tools
+    shim-x64
+    efibootmgr
+    
+    # Kernel and initrd
+    kernel-core
+    kernel-modules
+    dracut
+    dracut-live
     
     # Ollama dependencies
     curl
@@ -908,4 +922,8 @@ Packages=
     
     # Terminal
     tmux
+    
+    # Utilities
+    util-linux
+    coreutils
 """
