@@ -130,6 +130,139 @@ def download(
     ))
 
 
+def _format_size(size_bytes: int) -> str:
+    """Format bytes as human readable size."""
+    for unit in ["B", "KB", "MB", "GB", "TB"]:
+        if size_bytes < 1024:
+            return f"{size_bytes:.1f} {unit}"
+        size_bytes /= 1024
+    return f"{size_bytes:.1f} PB"
+
+
+async def _download_models(models: list, force: bool) -> None:
+    """
+    Download LLM models using Ollama.
+    
+    Tries:
+    1. Ollama daemon (if running) - preferred
+    2. Direct registry download (fallback) - no daemon required
+    """
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TransferSpeedColumn
+    from rich.table import Table
+    from doomsday.download import (
+        OllamaDownloader,
+        check_ollama_installed,
+        start_ollama_daemon,
+    )
+    
+    if not models:
+        return
+    
+    # Display model download plan
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Downloading {len(models)} LLM model(s)[/bold]\n"
+            + "\n".join(f"  • {m.name} ([cyan]{m.id}[/cyan])" for m in models),
+            title="[bold magenta]LLM Models[/bold magenta]",
+            border_style="magenta",
+        )
+    )
+    console.print()
+    
+    # Check Ollama status
+    ollama_installed = check_ollama_installed()
+    daemon_running = False
+    
+    if ollama_installed:
+        console.print("[dim]Checking Ollama daemon status...[/dim]")
+        async with OllamaDownloader() as downloader:
+            daemon_running = await downloader.is_daemon_running()
+        
+        if daemon_running:
+            console.print("[green]✓[/green] Ollama daemon is running - using native pull")
+        else:
+            console.print("[yellow]![/yellow] Ollama daemon not running - attempting to start...")
+            daemon_running = await start_ollama_daemon()
+            if daemon_running:
+                console.print("[green]✓[/green] Started Ollama daemon")
+            else:
+                console.print("[dim]Using direct registry download (daemon not available)[/dim]")
+    else:
+        console.print("[dim]Ollama not installed - using direct registry download[/dim]")
+    
+    console.print()
+    
+    # Track results
+    results = []
+    
+    async with OllamaDownloader() as downloader:
+        for model in models:
+            model_id = model.id
+            model_name = model.name
+            
+            # Check if already downloaded
+            if not force and await downloader.model_exists(model_id):
+                console.print(f"[dim]Skipping (already downloaded): {model_name}[/dim]")
+                results.append({"name": model_name, "id": model_id, "status": "skipped", "error": None})
+                continue
+            
+            # Get model info for size
+            try:
+                info = await downloader.get_model_info(model_id)
+                total_size = info.total_size
+            except Exception as e:
+                console.print(f"[red]✗[/red] Failed to get info for {model_name}: {e}")
+                results.append({"name": model_name, "id": model_id, "status": "failed", "error": str(e)})
+                continue
+            
+            # Download with progress
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[bold]{task.description}"),
+                BarColumn(),
+                DownloadColumn(),
+                TransferSpeedColumn(),
+                console=console,
+            ) as progress:
+                task = progress.add_task(f"Downloading {model_name}", total=total_size)
+                
+                def make_callback(task_id):
+                    def callback(downloaded: int, total: int, speed: float):
+                        progress.update(task_id, completed=downloaded, total=total)
+                    return callback
+                
+                result = await downloader.download(
+                    model_id,
+                    progress_callback=make_callback(task),
+                    prefer_daemon=daemon_running,
+                )
+            
+            if result.success:
+                method = "via Ollama" if result.used_daemon else "via direct download"
+                console.print(f"[green]✓[/green] Downloaded {model_name} ({_format_size(result.total_size)}) {method}")
+                results.append({"name": model_name, "id": model_id, "status": "completed", "error": None})
+            else:
+                console.print(f"[red]✗[/red] Failed to download {model_name}: {result.error}")
+                results.append({"name": model_name, "id": model_id, "status": "failed", "error": result.error})
+    
+    # Summary table
+    console.print()
+    table = Table(title="Model Download Summary")
+    table.add_column("Model", style="cyan")
+    table.add_column("Status", justify="center")
+    
+    for r in results:
+        status_icon = {
+            "completed": "[green]✓ Downloaded[/green]",
+            "skipped": "[yellow]⏭ Skipped[/yellow]",
+            "failed": f"[red]✗ Failed[/red]",
+        }.get(r["status"], r["status"])
+        table.add_row(r["name"], status_icon)
+    
+    console.print(table)
+
+
 async def _download_async(
     config_path: str,
     output_dir: str,
@@ -139,7 +272,13 @@ async def _download_async(
 ) -> None:
     """Async implementation of the download command."""
     from doomsday.config import load_config
-    from doomsday.download import DownloadClient, DownloadProgress, DownloadSummary
+    from doomsday.download import (
+        DownloadClient, 
+        DownloadProgress, 
+        DownloadSummary,
+        OllamaDownloader,
+        check_ollama_installed,
+    )
     
     # Load configuration
     try:
@@ -157,7 +296,7 @@ async def _download_async(
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     
-    # Collect files to download
+    # Collect ZIM files to download
     downloads = []
     
     if not model_only:
@@ -172,23 +311,13 @@ async def _download_async(
                 "type": "zim",
             })
     
+    # Handle model downloads
     if not zim_only and cfg.models:
-        # For models, we use Ollama to pull them
-        model_names = [m.name for m in cfg.models]
-        model_ids = [m.id for m in cfg.models]
-        console.print(
-            Panel(
-                f"[bold]Models ({len(cfg.models)}):[/bold]\n"
-                + "\n".join(f"  • {m.name} ({m.id})" for m in cfg.models) + "\n\n"
-                f"Use the following commands to download:\n"
-                + "\n".join(f"  [cyan]ollama pull {m.id}[/cyan]" for m in cfg.models) + "\n\n"
-                "Ollama handles model management separately.",
-                title="[bold cyan]LLM Models[/bold cyan]",
-                border_style="cyan",
-            )
-        )
+        await _download_models(cfg.models, force)
     
     if not downloads:
+        if model_only:
+            return  # Models already handled above
         console.print("[yellow]No ZIM files configured for download.[/yellow]")
         console.print(
             "\n[dim]Add ZIM files to your doomsday.toml configuration.[/dim]"

@@ -207,6 +207,11 @@ class ImageBuilder:
                 stage=BuildStage.CONFIGURE,
             ),
             BuildStep(
+                name="configure_squashfs",
+                description="Configure SquashFS/live boot",
+                stage=BuildStage.CONFIGURE,
+            ),
+            BuildStep(
                 name="configure_ollama",
                 description="Configure Ollama with models",
                 stage=BuildStage.CONFIGURE,
@@ -231,6 +236,11 @@ class ImageBuilder:
             BuildStep(
                 name="compute_checksum",
                 description="Compute image checksum",
+                stage=BuildStage.FINALIZE,
+            ),
+            BuildStep(
+                name="generate_test_scripts",
+                description="Generate QEMU test scripts",
                 stage=BuildStage.FINALIZE,
             ),
         ]
@@ -547,19 +557,48 @@ KIWIX_ZIM_FILES="{' '.join(zim_paths)}"
         
         (config_dir / "kiwix.conf").write_text(kiwix_config)
     
+    async def _step_configure_squashfs(self) -> None:
+        """Configure SquashFS and live boot settings."""
+        build_dir = self._get_build_dir()
+        extra_dir = build_dir / "mkosi.extra"
+        
+        from doomsday.image.squashfs import (
+            LiveBootConfig,
+            get_all_squashfs_files,
+        )
+        
+        # Generate SquashFS configuration files
+        squashfs_config = LiveBootConfig()
+        squashfs_files = get_all_squashfs_files(squashfs_config)
+        
+        for file_path, content in squashfs_files.items():
+            full_path = extra_dir / file_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            full_path.write_text(content)
+            
+            # Make scripts executable
+            if file_path.startswith("usr/local/bin/"):
+                full_path.chmod(0o755)
+    
     async def _step_configure_grub(self) -> None:
-        """Configure the GRUB bootloader."""
+        """Configure the GRUB bootloader with live boot support."""
         build_dir = self._get_build_dir()
         grub_dir = build_dir / "mkosi.extra" / "etc" / "default"
         grub_dir.mkdir(parents=True, exist_ok=True)
         
-        grub_config = """# GRUB configuration for Doomsday OS
+        from doomsday.image.squashfs import LiveBootConfig, generate_live_boot_cmdline
+        
+        # Generate live boot kernel parameters
+        live_config = LiveBootConfig()
+        live_cmdline = generate_live_boot_cmdline(live_config)
+        
+        grub_config = f"""# GRUB configuration for Doomsday OS
 GRUB_TIMEOUT=5
 GRUB_DISTRIBUTOR="Doomsday OS"
 GRUB_DEFAULT=0
 GRUB_DISABLE_SUBMENU=true
 GRUB_TERMINAL_OUTPUT="console"
-GRUB_CMDLINE_LINUX="quiet"
+GRUB_CMDLINE_LINUX="{live_cmdline}"
 GRUB_DISABLE_RECOVERY=true
 """
         
@@ -622,6 +661,43 @@ GRUB_DISABLE_RECOVERY=true
                 self.options.output_path.suffix + ".sha256"
             )
             checksum_file.write_text(f"{checksum}  {self.options.output_path.name}\n")
+    
+    async def _step_generate_test_scripts(self) -> None:
+        """Generate QEMU test scripts for the image."""
+        from doomsday.image.qemu import (
+            QemuConfig,
+            generate_qemu_test_script,
+            generate_setup_persistence_script,
+        )
+        
+        # Generate QEMU test script next to the image
+        output_dir = self.options.output_path.parent
+        output_dir.mkdir(parents=True, exist_ok=True)
+        
+        qemu_config = QemuConfig(
+            memory_mb=4096,
+            cpus=2,
+            forward_ports=[
+                (8000, 8000),   # Agent runtime API
+                (8080, 8080),   # Kiwix / Web UI
+                (11434, 11434), # Ollama
+            ],
+        )
+        
+        test_script = generate_qemu_test_script(self.options.output_path, qemu_config)
+        test_script_path = output_dir / "test-qemu.sh"
+        test_script_path.write_text(test_script)
+        test_script_path.chmod(0o755)
+        
+        # Also include persistence setup script in the image
+        build_dir = self._get_build_dir()
+        bin_dir = build_dir / "mkosi.extra" / "usr" / "local" / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        
+        persistence_script = generate_setup_persistence_script()
+        persistence_script_path = bin_dir / "doomsday-setup-persistence"
+        persistence_script_path.write_text(persistence_script)
+        persistence_script_path.chmod(0o755)
     
     # --- Helper methods ---
     

@@ -118,6 +118,23 @@ QemuSmp=2
             "shim-x64",
             "efibootmgr",
             
+            # Live boot / SquashFS support
+            "dracut",
+            "dracut-live",
+            "dracut-squash",
+            "squashfs-tools",
+            "fuse-overlayfs",
+            
+            # Storage support
+            "udisks2",
+            "lvm2",
+            "parted",
+            
+            # Hardware detection
+            "hwdata",
+            "pciutils",
+            "usbutils",
+            
             # Utilities
             "util-linux",
             "coreutils",

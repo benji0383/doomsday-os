@@ -41,6 +41,26 @@ from doomsday.image.first_boot import (
     generate_first_boot_tui_service,
     get_all_first_boot_files,
 )
+from doomsday.image.squashfs import (
+    LiveBootConfig,
+    LiveBootMode,
+    generate_dracut_conf,
+    generate_fstab_live,
+    generate_live_boot_cmdline,
+    generate_mksquashfs_command,
+    generate_overlay_mount_script,
+    generate_squashfs_exclude_list,
+    get_all_squashfs_files,
+    get_squashfs_packages,
+)
+from doomsday.image.qemu import (
+    QemuConfig,
+    generate_create_persistence_disk_script,
+    generate_qemu_command,
+    generate_qemu_test_script,
+    generate_setup_persistence_script,
+    get_all_qemu_files,
+)
 
 __all__ = [
     # Builder classes
@@ -75,4 +95,22 @@ __all__ = [
     "generate_first_boot_tui_script",
     "generate_first_boot_tui_service",
     "get_all_first_boot_files",
+    # SquashFS/Live boot
+    "LiveBootConfig",
+    "LiveBootMode",
+    "generate_dracut_conf",
+    "generate_fstab_live",
+    "generate_live_boot_cmdline",
+    "generate_mksquashfs_command",
+    "generate_overlay_mount_script",
+    "generate_squashfs_exclude_list",
+    "get_all_squashfs_files",
+    "get_squashfs_packages",
+    # QEMU testing
+    "QemuConfig",
+    "generate_create_persistence_disk_script",
+    "generate_qemu_command",
+    "generate_qemu_test_script",
+    "generate_setup_persistence_script",
+    "get_all_qemu_files",
 ]

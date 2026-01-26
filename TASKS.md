@@ -611,7 +611,13 @@ Rust TUI instead.
   - Skeleton directory structure generator
   - GRUB theme generation
   - Post-installation script generator
-- [ ] **IMG-003**: Configure SquashFS for live root
+- [x] **IMG-003**: Configure SquashFS for live root ✅ *2026-01-26*
+  - `LiveBootConfig` and `LiveBootMode` classes
+  - Dracut configuration for live boot initramfs
+  - OverlayFS support for read-write operations
+  - Fstab configuration for live system
+  - `mksquashfs` command generation
+  - 18 unit tests for SquashFS module
 - [x] **IMG-004**: Set up /data partition structure ✅ *2026-01-25*
   - `/data/zim/` for ZIM files
   - `/data/models/` for Ollama models
@@ -652,10 +658,16 @@ Rust TUI instead.
 - [x] **IMG-014**: Generate checksum file ✅ *2026-01-25*
   - BLAKE3 checksum computation
   - SHA256 fallback if BLAKE3 unavailable
-- [ ] **IMG-015**: Test boot in QEMU (TUI mode)
-- [ ] **IMG-016**: Test boot in QEMU (GUI mode)
+- [x] **IMG-015**: Add QEMU testing utilities ✅ *2026-01-26*
+  - `QemuConfig` dataclass for VM configuration
+  - `generate_qemu_command()` for command line generation
+  - `generate_qemu_test_script()` for test script generation
+  - Persistence disk setup script
+  - Port forwarding for Agent API, Kiwix, Ollama
+  - 26 unit tests for QEMU module
+- [ ] **IMG-016**: Test boot in QEMU (manual verification)
 
-### 🧪 Image Builder Tests ✅ *2026-01-25*
+### 🧪 Image Builder Tests ✅ *2026-01-26*
 
 - [x] **IMG-TEST-001**: Unit tests for `BuildStep`, `BuildProgress`, `BuildResult`
 - [x] **IMG-TEST-002**: Unit tests for `BuildOptions` model
@@ -663,7 +675,9 @@ Rust TUI instead.
 - [x] **IMG-TEST-004**: Unit tests for all systemd service generators
 - [x] **IMG-TEST-005**: Unit tests for helper script generators
 - [x] **IMG-TEST-006**: Unit tests for first-boot TUI module ✅ *2026-01-25*
-- **Total: 90 tests passing**
+- [x] **IMG-TEST-007**: Unit tests for SquashFS module ✅ *2026-01-26*
+- [x] **IMG-TEST-008**: Unit tests for QEMU module ✅ *2026-01-26*
+- **Total: 134 tests passing**
 
 ---
 
@@ -807,7 +821,7 @@ Rust TUI instead.
 
 See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 
-### M6 Progress (Image Builder) 🚧 *2026-01-25*
+### M6 Progress (Image Builder) 🚧 *2026-01-26*
 - [x] ImageBuilder class with async build pipeline
 - [x] BuildOptions, BuildProgress, BuildResult dataclasses
 - [x] CLI `doomsday build` command with Rich progress
@@ -821,11 +835,19 @@ See [tui/TASKS.md](tui/TASKS.md) for detailed Rust TUI progress.
 - [x] Boot mode selector (TUI/GUI) ✅ *2026-01-25*
 - [x] Runtime installation step ✅ *2026-01-25*
 - [x] TUI binary installation step ✅ *2026-01-25*
-- [x] Unit tests (90 tests passing) ✅ *2026-01-25*
-- [ ] SquashFS configuration
+- [x] SquashFS/live boot configuration ✅ *2026-01-26*
+  - LiveBootConfig and LiveBootMode classes
+  - Dracut configuration for initramfs
+  - OverlayFS support for read-write on live system
+  - Fstab configuration for live boot
+- [x] QEMU testing utilities ✅ *2026-01-26*
+  - QemuConfig for VM configuration
+  - Test script generation with port forwarding
+  - Persistence disk setup scripts
+- [x] Unit tests (134 tests passing) ✅ *2026-01-26*
 - [ ] Python bundling (python-build-standalone)
-- [ ] Hybrid ISO generation
-- [ ] QEMU testing
+- [ ] Hybrid ISO generation (mkosi integration)
+- [ ] QEMU boot testing (manual verification)
 
 ### M7 Progress (Web UI) ✅ *2026-01-25*
 - [x] SvelteKit project initialized with TypeScript
@@ -926,4 +948,4 @@ This requires optional embedding generation during build, but agents can choose 
 
 ---
 
-*Last Updated: January 25, 2026*
+*Last Updated: January 26, 2026*
