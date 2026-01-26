@@ -31,7 +31,7 @@ TWO ARTIFACTS:
 USAGE:
   ./doomsday --data /path/to/data      # Run everything
   ./doomsday serve --data /path/to/data # API only
-  ./doomsday tui --api http://localhost:8000  # TUI only
+  ./doomsday tui --api-url http://localhost:8000  # TUI only
 ```
 
 ---
@@ -532,7 +532,7 @@ The following is already implemented and will be reused:
   - `./doomsday --data ./data` (default TUI)
   - `./doomsday --data ./data --web` (web mode)
   - `./doomsday serve --data ./data` (API only)
-  - `./doomsday tui --api http://localhost:8000`
+  - `./doomsday tui -url http://localhost:8000`
 
 - [ ] **TEST-004**: Test error handling
   - Missing data directory

@@ -168,7 +168,7 @@ The fat binary uses a **self-extracting archive** approach:
 ./doomsday serve --data ./data --port 8000
 
 # Run just the TUI (assumes API is running)
-./doomsday tui --api http://localhost:8000
+./doomsday tui --api-url http://localhost:8000
 
 # Extract the bundle for inspection/debugging
 ./doomsday extract --output ./extracted

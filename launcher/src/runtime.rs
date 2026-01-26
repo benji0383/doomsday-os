@@ -220,7 +220,7 @@ pub fn run_tui(_args: &Args, api: &str) -> LauncherResult<()> {
         }
         
         let mut cmd = Command::new(&tui_bin);
-        cmd.arg("--api").arg(api);
+        cmd.arg("--api-url").arg(api);
         
         let err = cmd.exec();
         Err(LauncherError::ExecutionFailed {
@@ -235,7 +235,7 @@ pub fn run_tui(_args: &Args, api: &str) -> LauncherResult<()> {
         cmd.arg("run");
         cmd.arg("--manifest-path").arg("tui/Cargo.toml");
         cmd.arg("--");
-        cmd.arg("--api").arg(api);
+        cmd.arg("--api-url").arg(api);
         
         let err = cmd.exec();
         Err(LauncherError::ExecutionFailed {

@@ -411,7 +411,7 @@ class Supervisor:
             name="tui",
             cmd=[
                 str(self.config.tui_binary),
-                "--api", api_url,
+                "--api-url", api_url,
             ],
         )
         

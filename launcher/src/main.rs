@@ -185,7 +185,7 @@ mod tests {
         let args = Args::try_parse_from([
             "doomsday",
             "tui",
-            "--api",
+            "--api-url",
             "http://localhost:9000",
         ])
         .unwrap();
