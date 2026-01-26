@@ -893,3 +893,102 @@ class TestParallelDownloads:
                 # Max concurrent should not exceed the limit
                 assert max_concurrent_observed <= 2
                 assert results.total == 6
+
+
+# ============================================================================
+# OllamaDownloader Tests
+# ============================================================================
+
+
+class TestOllamaDownloader:
+    """Tests for OllamaDownloader."""
+    
+    def test_parse_model_name_with_tag(self):
+        """Test parsing model name with explicit tag."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        downloader = OllamaDownloader()
+        name, tag = downloader._parse_model_name("qwen3:1.7b")
+        
+        assert name == "qwen3"
+        assert tag == "1.7b"
+    
+    def test_parse_model_name_without_tag(self):
+        """Test parsing model name without tag defaults to 'latest'."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        downloader = OllamaDownloader()
+        name, tag = downloader._parse_model_name("llama3")
+        
+        assert name == "llama3"
+        assert tag == "latest"
+    
+    def test_check_ollama_installed(self):
+        """Test checking if ollama CLI is installed."""
+        from doomsday.download.ollama import check_ollama_installed
+        
+        # This should return True or False without raising
+        result = check_ollama_installed()
+        assert isinstance(result, bool)
+    
+    @pytest.mark.asyncio
+    async def test_get_model_info_from_registry(self):
+        """Test fetching model info from Ollama registry."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        async with OllamaDownloader() as downloader:
+            info = await downloader.get_model_info("qwen3:1.7b")
+            
+            assert info.name == "qwen3:1.7b"
+            assert info.total_size > 0
+            assert len(info.layers) > 0
+            
+            # Should have model weights layer
+            layer_types = [l["mediaType"] for l in info.layers]
+            assert any("model" in t for t in layer_types)
+    
+    @pytest.mark.asyncio
+    async def test_model_exists_false_for_nonexistent(self, tmp_path: Path):
+        """Test model_exists returns False for non-existent model."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        # Use custom models dir that doesn't have anything
+        downloader = OllamaDownloader(models_dir=tmp_path / "models")
+        
+        result = await downloader.model_exists("nonexistent:model")
+        assert result is False
+    
+    @pytest.mark.asyncio
+    async def test_is_daemon_running(self):
+        """Test checking daemon status."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        async with OllamaDownloader() as downloader:
+            result = await downloader.is_daemon_running()
+            # Should return bool without raising
+            assert isinstance(result, bool)
+    
+    @pytest.mark.asyncio
+    async def test_download_direct_creates_manifest_structure(self, tmp_path: Path):
+        """Test that direct download creates correct directory structure."""
+        from doomsday.download.ollama import OllamaDownloader
+        
+        models_dir = tmp_path / "models"
+        
+        async with OllamaDownloader(models_dir=models_dir) as downloader:
+            # Mock the blob download to avoid actual large download
+            async def mock_download_blob(url, output_path, expected_size, progress_callback=None):
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_bytes(b"mock data")
+            
+            with patch.object(downloader, "_download_blob", side_effect=mock_download_blob):
+                result = await downloader.download_direct("qwen3:1.7b")
+            
+            # Check structure was created
+            manifest_dir = models_dir / "manifests" / "registry.ollama.ai" / "library" / "qwen3"
+            blobs_dir = models_dir / "blobs"
+            
+            assert manifest_dir.exists()
+            assert blobs_dir.exists()
+            assert (manifest_dir / "1.7b").exists()
+

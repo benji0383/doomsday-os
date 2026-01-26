@@ -11,6 +11,13 @@ from doomsday.download.progress import (
     DownloadProgress,
     DownloadSummary,
 )
+from doomsday.download.ollama import (
+    OllamaDownloader,
+    OllamaDownloadResult,
+    OllamaModelInfo,
+    check_ollama_installed,
+    start_ollama_daemon,
+)
 
 __all__ = [
     "DownloadClient",
@@ -20,4 +27,10 @@ __all__ = [
     "ParallelDownloadResults",
     "DownloadProgress",
     "DownloadSummary",
+    # Ollama
+    "OllamaDownloader",
+    "OllamaDownloadResult",
+    "OllamaModelInfo",
+    "check_ollama_installed",
+    "start_ollama_daemon",
 ]
