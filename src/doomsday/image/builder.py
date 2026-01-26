@@ -1163,8 +1163,8 @@ systemctl enable doomsday-first-boot.service 2>/dev/null || true
 systemctl enable doomsday-zram.service 2>/dev/null || true
 systemctl enable doomsday-tui.service 2>/dev/null || true
 
-# Set default target
-systemctl set-default multi-user.target
+# Set default target (use ln -sf because systemctl set-default doesn't work in chroot)
+ln -sf /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target 2>/dev/null || true
 
 echo "=== Post-Installation Complete ==="
 '''
