@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -30,8 +31,65 @@ from doomsday.bundle.manifest import (
 logger = logging.getLogger(__name__)
 
 
+class BundleValidationError(Exception):
+    """Raised when bundle validation fails."""
+    pass
+
+
+@dataclass
+class ComponentStatus:
+    """Tracks the status of a component during build."""
+    name: str
+    requested: bool = False  # Was this component explicitly requested?
+    provided_path: Path | None = None  # Path provided by user
+    bundled: bool = False  # Was it actually bundled?
+    bundled_path: Path | None = None  # Path in staging dir
+    error: str | None = None  # Error message if failed
+    
+    @property
+    def status_str(self) -> str:
+        """Return a status string for display."""
+        if self.bundled:
+            return "bundled"
+        elif self.requested and self.error:
+            return f"failed: {self.error}"
+        elif self.requested:
+            return "missing"
+        else:
+            return "skipped"
+
+
+@dataclass 
+class BuildResult:
+    """Result of a bundle build operation."""
+    success: bool
+    output_path: Path | None = None
+    components: dict[str, ComponentStatus] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    
+    def add_component(self, name: str) -> ComponentStatus:
+        """Add and return a new component status."""
+        self.components[name] = ComponentStatus(name=name)
+        return self.components[name]
+    
+    def get_bundled_components(self) -> list[str]:
+        """Return list of bundled component names."""
+        return [c.name for c in self.components.values() if c.bundled]
+    
+    def get_missing_requested(self) -> list[str]:
+        """Return list of requested but not bundled components."""
+        return [
+            c.name for c in self.components.values() 
+            if c.requested and not c.bundled
+        ]
+
+
 # Archive marker used by the launcher to find embedded content
 ARCHIVE_MARKER = b"__DOOMSDAY_ARCHIVE__"
+
+# Trailer magic that the launcher uses to identify the fat binary (must match launcher/src/main.rs)
+TRAILER_MAGIC = b"DOOMSDAY_END"
 
 
 class BundleBuilder:
@@ -80,6 +138,9 @@ class BundleBuilder:
         
         # Progress callback
         self._progress_callback: Callable[[str, float], None] | None = None
+        
+        # Build result tracking
+        self._build_result: BuildResult | None = None
     
     def set_progress_callback(
         self,
@@ -111,6 +172,7 @@ class BundleBuilder:
         launcher_binary: Path | None = None,
         skip_webui: bool = False,
         skip_tui: bool = False,
+        strict: bool = False,
     ) -> Path:
         """
         Build the fat binary.
@@ -126,11 +188,50 @@ class BundleBuilder:
             launcher_binary: Path to pre-built launcher (or will build from source)
             skip_webui: Skip bundling web UI
             skip_tui: Skip bundling TUI
+            strict: If True, fail the build if any explicitly provided component 
+                    cannot be bundled (e.g., file not found)
         
         Returns:
             Path to the created fat binary
+            
+        Raises:
+            BundleValidationError: If strict=True and a requested component is missing
         """
         self._report_progress("Initializing build", 0.0)
+        
+        # Initialize build result tracking
+        self._build_result = BuildResult(success=False)
+        
+        # Track requested components
+        python_status = self._build_result.add_component("python")
+        if python_dir:
+            python_status.requested = True
+            python_status.provided_path = python_dir
+        
+        ollama_status = self._build_result.add_component("ollama")
+        if ollama_binary:
+            ollama_status.requested = True
+            ollama_status.provided_path = ollama_binary
+            
+        kiwix_serve_status = self._build_result.add_component("kiwix-serve")
+        if kiwix_serve_binary:
+            kiwix_serve_status.requested = True
+            kiwix_serve_status.provided_path = kiwix_serve_binary
+            
+        kiwix_manage_status = self._build_result.add_component("kiwix-manage")
+        if kiwix_manage_binary:
+            kiwix_manage_status.requested = True
+            kiwix_manage_status.provided_path = kiwix_manage_binary
+            
+        tui_status = self._build_result.add_component("tui")
+        if tui_binary and not skip_tui:
+            tui_status.requested = True
+            tui_status.provided_path = tui_binary
+            
+        webui_status = self._build_result.add_component("webui")
+        if webui_dir and not skip_webui:
+            webui_status.requested = True
+            webui_status.provided_path = webui_dir
         
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -169,6 +270,15 @@ class BundleBuilder:
             self._report_progress("Staging agents", 0.7)
             await self._stage_agents(agents_dir)
             
+            # Validate that requested components were bundled
+            if strict:
+                missing = self._build_result.get_missing_requested()
+                if missing:
+                    raise BundleValidationError(
+                        f"Strict mode: The following requested components were not bundled: "
+                        f"{', '.join(missing)}. Provide valid paths or remove --strict flag."
+                    )
+            
             # Write manifest
             self._report_progress("Writing manifest", 0.75)
             manifest_path = self._staging_dir / "manifest.json"
@@ -185,12 +295,28 @@ class BundleBuilder:
             self._report_progress("Build complete", 1.0)
             logger.info(f"Fat binary created: {output_path}")
             
+            self._build_result.success = True
+            self._build_result.output_path = output_path
+            
             return output_path
+    
+    def get_build_result(self) -> BuildResult | None:
+        """Return the build result from the last build operation."""
+        return self._build_result
     
     async def _stage_python(self, python_dir: Path) -> None:
         """Stage the Python runtime."""
+        status = self._build_result.components.get("python")
         dest = self._staging_dir / "python"
         logger.info(f"Staging Python from {python_dir}")
+        
+        if not python_dir.exists():
+            error_msg = f"Python directory not found: {python_dir}"
+            logger.error(error_msg)
+            if status:
+                status.error = error_msg
+            self._build_result.errors.append(error_msg)
+            return
         
         # Copy Python installation
         shutil.copytree(python_dir, dest, symlinks=True)
@@ -223,6 +349,11 @@ class BundleBuilder:
             blake3=checksum,
             installed_packages=self._get_installed_packages(),
         )
+        
+        # Mark as bundled
+        if status:
+            status.bundled = True
+            status.bundled_path = dest
     
     async def _install_pip_packages(self, python_dir: Path) -> None:
         """Install required pip packages into the Python environment."""
@@ -283,6 +414,14 @@ class BundleBuilder:
         bin_dir = self._staging_dir / "bin"
         bin_dir.mkdir()
         
+        # Map binary type to component name for status tracking
+        binary_to_component = {
+            "ollama": "ollama",
+            "kiwix-serve": "kiwix-serve",
+            "kiwix-manage": "kiwix-manage",
+            "tui": "tui",
+        }
+        
         binaries = [
             (ollama, "ollama", "ollama"),
             (kiwix_serve, "kiwix-serve", "kiwix-serve"),
@@ -291,12 +430,22 @@ class BundleBuilder:
         ]
         
         for src, name, binary_type in binaries:
+            component_name = binary_to_component.get(binary_type)
+            status = self._build_result.components.get(component_name) if component_name else None
+            
             if src is None:
-                logger.warning(f"Skipping {name}: not provided")
+                msg = f"Skipping {name}: not provided"
+                logger.info(msg)
+                if status:
+                    self._build_result.warnings.append(msg)
                 continue
             
             if not src.exists():
-                logger.warning(f"Skipping {name}: {src} does not exist")
+                error_msg = f"Binary not found: {name} at {src}"
+                logger.error(error_msg)
+                if status:
+                    status.error = error_msg
+                self._build_result.errors.append(error_msg)
                 continue
             
             dest = bin_dir / name
@@ -321,6 +470,11 @@ class BundleBuilder:
                 size_bytes=dest.stat().st_size,
                 blake3=checksum,
             ))
+            
+            # Mark as bundled
+            if status:
+                status.bundled = True
+                status.bundled_path = dest
     
     async def _get_binary_version(self, binary: Path, binary_type: str) -> str:
         """Try to get version from a binary."""
@@ -393,6 +547,7 @@ class BundleBuilder:
     
     async def _stage_webui(self, webui_dir: Path) -> None:
         """Stage the Web UI static files."""
+        status = self._build_result.components.get("webui")
         dest = self._staging_dir / "webui"
         
         # Look for build output
@@ -401,7 +556,11 @@ class BundleBuilder:
             build_dir = webui_dir  # Maybe already pointing to build dir
         
         if not build_dir.exists():
-            logger.warning(f"Web UI directory not found: {webui_dir}")
+            error_msg = f"Web UI directory not found: {webui_dir}"
+            logger.error(error_msg)
+            if status:
+                status.error = error_msg
+            self._build_result.errors.append(error_msg)
             return
         
         logger.info(f"Staging Web UI from {build_dir}")
@@ -418,6 +577,11 @@ class BundleBuilder:
             size_bytes=size,
             blake3=checksum,
         )
+        
+        # Mark as bundled
+        if status:
+            status.bundled = True
+            status.bundled_path = dest
     
     async def _stage_agents(self, agents_dir: Path | None = None) -> None:
         """Stage agent configuration files."""
@@ -525,23 +689,38 @@ class BundleBuilder:
         launcher_data = launcher_binary.read_bytes()
         archive_data = archive_path.read_bytes()
         
-        # Calculate offsets
-        archive_offset = len(launcher_data)
+        # Fat binary format (must match launcher/src/archive.rs):
+        # ┌────────────────────────────────────┐
+        # │  Launcher ELF binary               │
+        # ├────────────────────────────────────┤
+        # │  ARCHIVE_MARKER (20 bytes)         │  <-- Marker before archive
+        # ├────────────────────────────────────┤
+        # │  Embedded archive (zstd + tar)     │
+        # ├────────────────────────────────────┤
+        # │  Trailer (28 bytes):               │
+        # │    - Archive offset (8 bytes, LE)  │  <-- Points to start of archive data
+        # │    - Archive size (8 bytes, LE)    │  <-- Size of archive only
+        # │    - TRAILER_MAGIC (12 bytes)      │
+        # └────────────────────────────────────┘
+        
+        # Calculate offsets - archive offset points to where archive data starts (after marker)
+        archive_offset = len(launcher_data) + len(ARCHIVE_MARKER)
         archive_size = len(archive_data)
         
-        # Create trailer (32 bytes)
-        # Format: offset (8 bytes LE) + size (8 bytes LE) + marker (16 bytes)
+        # Create trailer (28 bytes)
+        # NOTE: This format MUST match launcher/src/main.rs TRAILER_SIZE and TRAILER_MAGIC
         trailer = (
             archive_offset.to_bytes(8, "little") +
             archive_size.to_bytes(8, "little") +
-            ARCHIVE_MARKER
+            TRAILER_MAGIC
         )
         
-        # Write final binary
+        # Write final binary in correct order
         with open(output_path, "wb") as f:
-            f.write(launcher_data)
-            f.write(archive_data)
-            f.write(trailer)
+            f.write(launcher_data)      # Launcher ELF
+            f.write(ARCHIVE_MARKER)     # Archive marker (for verification)
+            f.write(archive_data)       # Compressed archive
+            f.write(trailer)            # Trailer with offsets + magic
         
         # Make executable
         output_path.chmod(0o755)

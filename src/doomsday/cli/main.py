@@ -1463,6 +1463,11 @@ def build_binary(
         "--skip-webui",
         help="Skip bundling the Web UI.",
     ),
+    strict: bool = typer.Option(
+        False,
+        "--strict",
+        help="Fail the build if any explicitly provided component cannot be bundled.",
+    ),
     version: str = typer.Option(
         "0.1.0",
         "--version", "-V",
@@ -1479,8 +1484,12 @@ def build_binary(
     - Doomsday Python application code
     - Built-in agent configurations
     
+    IMPORTANT: Only components that are explicitly provided will be bundled.
+    Use --strict to fail the build if any provided component is missing.
+    
     Example:
         doomsday build-binary --output ./dist/doomsday
+        doomsday build-binary --tui-binary ./tui/target/release/doomsday-tui --strict
         doomsday build-binary --python-dir ./downloads/python --skip-webui
     """
     asyncio.run(_build_binary_async(
@@ -1494,6 +1503,7 @@ def build_binary(
         launcher_binary=launcher_binary,
         skip_tui=skip_tui,
         skip_webui=skip_webui,
+        strict=strict,
         version=version,
     ))
 
@@ -1509,12 +1519,14 @@ async def _build_binary_async(
     launcher_binary: str | None,
     skip_tui: bool,
     skip_webui: bool,
+    strict: bool,
     version: str,
 ) -> None:
     """Async implementation of the build-binary command."""
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+    from rich.table import Table
     
-    from doomsday.bundle import BundleBuilder
+    from doomsday.bundle import BundleBuilder, BundleValidationError
     
     output_file = Path(output_path)
     output_dir = output_file.parent
@@ -1533,20 +1545,33 @@ async def _build_binary_async(
     
     # Display build plan
     console.print()
-    panel_content = f"[bold]Building Fat Binary[/bold]\n\nOutput: [cyan]{output_path}[/cyan]\nVersion: [cyan]{version}[/cyan]\n\n[bold]Components:[/bold]"
+    
+    # Create a table for component status
+    component_table = Table(show_header=True, header_style="bold")
+    component_table.add_column("Component", style="cyan")
+    component_table.add_column("Status", style="dim")
+    component_table.add_column("Path/Action")
     
     for name, path in components.items():
+        display_name = name.replace("_", " ").title()
         if path and path.exists():
-            panel_content += f"\n  ✓ {name}: [green]{path}[/green]"
+            component_table.add_row(display_name, "[green]✓ provided[/green]", f"[green]{path}[/green]")
         elif path:
-            panel_content += f"\n  ✗ {name}: [red]{path} (not found)[/red]"
+            component_table.add_row(display_name, "[red]✗ not found[/red]", f"[red]{path}[/red]")
         else:
-            panel_content += f"\n  ○ {name}: [dim]auto-detect/skip[/dim]"
+            component_table.add_row(display_name, "[dim]○ not provided[/dim]", "[dim]will be skipped[/dim]")
     
     if skip_tui:
-        panel_content += "\n  ○ [dim]TUI: skipped[/dim]"
+        component_table.add_row("TUI Binary", "[dim]○ skipped[/dim]", "[dim]--skip-tui flag[/dim]")
     if skip_webui:
-        panel_content += "\n  ○ [dim]WebUI: skipped[/dim]"
+        component_table.add_row("Web UI", "[dim]○ skipped[/dim]", "[dim]--skip-webui flag[/dim]")
+    
+    panel_content = (
+        f"[bold]Building Fat Binary[/bold]\n\n"
+        f"Output: [cyan]{output_path}[/cyan]\n"
+        f"Version: [cyan]{version}[/cyan]\n"
+        f"Strict mode: [cyan]{'yes' if strict else 'no'}[/cyan]\n"
+    )
     
     console.print(
         Panel(
@@ -1556,6 +1581,22 @@ async def _build_binary_async(
         )
     )
     console.print()
+    console.print(component_table)
+    console.print()
+    
+    # Warn if no major components provided
+    has_python = components["python_dir"] and components["python_dir"].exists()
+    has_binaries = any(
+        components[k] and components[k].exists() 
+        for k in ["ollama_binary", "kiwix_serve_binary", "kiwix_manage_binary", "tui_binary"]
+    )
+    
+    if not has_python and not has_binaries:
+        console.print(
+            "[yellow]⚠ Warning:[/yellow] No components provided. The fat binary will only contain "
+            "the launcher and application code.\n"
+            "[dim]This is useful for development but won't work as a standalone binary.[/dim]\n"
+        )
     
     # Create builder
     builder = BundleBuilder(
@@ -1588,9 +1629,27 @@ async def _build_binary_async(
                 launcher_binary=components["launcher_binary"],
                 skip_tui=skip_tui,
                 skip_webui=skip_webui,
+                strict=strict,
             )
             
             size_mb = result_path.stat().st_size / (1024 * 1024)
+            
+            # Get build result for detailed output
+            build_result = builder.get_build_result()
+            
+            # Create summary table
+            summary_table = Table(show_header=True, header_style="bold")
+            summary_table.add_column("Component", style="cyan")
+            summary_table.add_column("Status")
+            
+            if build_result:
+                for name, status in build_result.components.items():
+                    if status.bundled:
+                        summary_table.add_row(name, "[green]✓ bundled[/green]")
+                    elif status.requested:
+                        summary_table.add_row(name, f"[red]✗ {status.error or 'failed'}[/red]")
+                    else:
+                        summary_table.add_row(name, "[dim]○ skipped[/dim]")
             
             console.print()
             console.print(
@@ -1603,6 +1662,34 @@ async def _build_binary_async(
                     border_style="green",
                 )
             )
+            console.print()
+            console.print("[bold]Bundled Components:[/bold]")
+            console.print(summary_table)
+            
+            # Show warnings if any requested components were not bundled
+            if build_result:
+                missing = build_result.get_missing_requested()
+                if missing:
+                    console.print()
+                    console.print(
+                        f"[yellow]⚠ Warning:[/yellow] The following requested components were NOT bundled: "
+                        f"[red]{', '.join(missing)}[/red]\n"
+                        f"[dim]Use --strict to fail the build when this happens.[/dim]"
+                    )
+                    
+        except BundleValidationError as e:
+            console.print()
+            console.print(
+                Panel(
+                    f"[bold red]✗ Build failed - Validation error[/bold red]\n\n"
+                    f"Error: {e}\n\n"
+                    f"[dim]This error occurred because --strict mode was enabled and a "
+                    f"requested component could not be bundled.[/dim]",
+                    title="[bold red]Build Failed[/bold red]",
+                    border_style="red",
+                )
+            )
+            raise typer.Exit(1)
         except FileNotFoundError as e:
             console.print()
             console.print(

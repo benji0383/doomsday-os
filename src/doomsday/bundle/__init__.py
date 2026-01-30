@@ -19,7 +19,12 @@ from doomsday.bundle.manifest import (
     WebUIComponent,
     AgentComponent,
 )
-from doomsday.bundle.builder import BundleBuilder
+from doomsday.bundle.builder import (
+    BundleBuilder,
+    BundleValidationError,
+    BuildResult,
+    ComponentStatus,
+)
 from doomsday.bundle.components import (
     ComponentManager,
     ComponentSpec,
@@ -37,6 +42,9 @@ from doomsday.bundle.datapack import (
 
 __all__ = [
     "BundleBuilder",
+    "BundleValidationError",
+    "BuildResult",
+    "ComponentStatus",
     "BundleManifest",
     "ComponentInfo",
     "PythonComponent",

@@ -1,7 +1,7 @@
 # Doomsday OS — Technical Specification
 
 > **Version:** 4.0.0  
-> **Last Updated:** January 26, 2026  
+> **Last Updated:** January 30, 2026  
 > **Status:** Draft — Fat Binary Architecture  
 
 ---
@@ -136,6 +136,8 @@ The fat binary uses a **self-extracting archive** approach:
 │  ├── Set up environment variables                           │
 │  └── Exec into Python or subcommand                         │
 ├─────────────────────────────────────────────────────────────┤
+│  Archive Marker: __DOOMSDAY_ARCHIVE__ (20 bytes)            │
+├─────────────────────────────────────────────────────────────┤
 │  Embedded Archive (zstd compressed, ~150MB)                 │
 │  ├── python/                                                │
 │  │   ├── bin/python3.12                                     │
@@ -152,8 +154,19 @@ The fat binary uses a **self-extracting archive** approach:
 │  │   └── (static HTML/JS/CSS)                               │
 │  └── agents/                                                │
 │      └── (built-in agent definitions)                       │
+├─────────────────────────────────────────────────────────────┤
+│  Trailer (28 bytes):                                        │
+│  ├── Archive offset (8 bytes, little-endian)                │
+│  ├── Archive size (8 bytes, little-endian)                  │
+│  └── Magic: DOOMSDAY_END (12 bytes)                         │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+**Binary Format Details:**
+- The launcher reads the trailer from the last 28 bytes
+- Archive offset points to where the compressed archive data starts (after the marker)
+- The `__DOOMSDAY_ARCHIVE__` marker is used for validation during extraction
+- The `DOOMSDAY_END` magic identifies the file as a valid fat binary
 
 ### 2.3 Execution Modes
 
@@ -596,8 +609,17 @@ doomsday catalog models
 # Download assets
 doomsday download
 
-# Build fat binary
-doomsday build binary
+# Build fat binary (basic)
+doomsday build-binary
+
+# Build with specific components
+doomsday build-binary --tui-binary ./tui/target/release/doomsday-tui
+
+# Build with strict validation (fail if any provided component is missing)
+doomsday build-binary --tui-binary ./path/to/tui --strict
+
+# Skip specific components
+doomsday build-binary --skip-tui --skip-webui
 
 # Build data pack
 doomsday build data

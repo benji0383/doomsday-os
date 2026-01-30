@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 26, 2026 (Session 10)  
+> **Updated:** January 30, 2026 (Session 11)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -753,3 +753,90 @@ make tui                              # Build TUI first
    doomsday                     # ~150MB, the binary
    doomsday-data.tar.zst       # ~2GB+, the data
    ```
+
+---
+
+## Session 11: Fat Binary Bug Fixes (January 30, 2026)
+
+### Issue: Fat Binary Not Finding Embedded TUI
+
+**Problem:** When running the fat binary from the `dist` folder, the TUI wasn't found, 
+but running from outside the folder worked due to development mode fallback.
+
+**Root Cause:** Binary format mismatch between Python builder and Rust launcher:
+- Python was using `__DOOMSDAY_ARCHIVE__` (20 bytes) as trailer magic
+- Rust expected `DOOMSDAY_END` (12 bytes) as trailer magic
+- Python wasn't writing the `__DOOMSDAY_ARCHIVE__` marker before the archive data
+
+**Solution:**
+1. Fixed `builder.py` to use correct trailer format (28 bytes)
+2. Added `TRAILER_MAGIC = b"DOOMSDAY_END"` constant
+3. Write archive marker before archive data: `launcher + marker + archive + trailer`
+
+### ✅ Completed Tasks
+
+- [x] **BUILD-FIX-001**: Fix fat binary format mismatch
+  - Added `TRAILER_MAGIC = b"DOOMSDAY_END"` (12 bytes)
+  - Write `__DOOMSDAY_ARCHIVE__` marker before archive data
+  - Trailer now points to archive data (after marker)
+  - Format: `launcher | marker | archive | trailer`
+
+- [x] **BUILD-FIX-002**: Improve build-binary UX and validation
+  - Added `ComponentStatus` class to track provided/bundled state
+  - Added detailed table showing component status before build
+  - Added post-build summary showing what was actually bundled
+  - Clear distinction: `✓ provided` vs `○ not provided` vs `✗ not found`
+
+- [x] **BUILD-FIX-003**: Add `--strict` flag to fail on missing components
+  - Without `--strict`: warns if requested component not bundled
+  - With `--strict`: fails build if any provided component not bundled
+  - Helps catch configuration errors early
+
+- [x] **BUILD-FIX-004**: Update SPECS.md with binary format details
+  - Documented trailer format (28 bytes)
+  - Added archive marker documentation
+  - Updated build-binary CLI examples with --strict
+
+### Binary Format (Corrected)
+
+```
+┌────────────────────────────────────┐
+│  Launcher ELF binary (~1MB)        │
+├────────────────────────────────────┤
+│  __DOOMSDAY_ARCHIVE__ (20 bytes)   │  ← Validation marker
+├────────────────────────────────────┤
+│  Embedded archive (zstd + tar)     │  ← archive_offset points here
+├────────────────────────────────────┤
+│  Trailer (28 bytes):               │
+│    - Archive offset (8 bytes, LE)  │
+│    - Archive size (8 bytes, LE)    │
+│    - Magic: DOOMSDAY_END (12 bytes)│
+└────────────────────────────────────┘
+```
+
+### New Build Output Example
+
+```
+╭──────────────────────────────────────── Doomsday Build Binary ────────────────────────────────────────╮
+│ Building Fat Binary                                                                                   │
+│ Output: ./dist/doomsday                                                                               │
+│ Strict mode: yes                                                                                      │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Component           ┃ Status         ┃ Path/Action                        ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Tui Binary          │ ✓ provided     │ ../tui/target/release/doomsday-tui │
+│ Python Dir          │ ○ not provided │ will be skipped                    │
+│ ...                 │                │                                    │
+└─────────────────────┴────────────────┴────────────────────────────────────┘
+
+Bundled Components:
+┏━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ Component    ┃ Status    ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ tui          │ ✓ bundled │
+│ python       │ ○ skipped │
+│ ...          │           │
+└──────────────┴───────────┘
+```
