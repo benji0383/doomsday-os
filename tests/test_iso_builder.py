@@ -176,12 +176,16 @@ class TestGenerateMkosiConf:
 class TestGenerateMkosiPostinst:
     """Tests for mkosi post-install script."""
 
-    def test_postinst_enables_services(self):
-        """Post-install should enable doomsday services."""
+    def test_postinst_does_not_enable_services(self):
+        """Post-install should NOT enable services (done via symlinks in skeleton)."""
         script = generate_mkosi_postinst()
-        assert "systemctl enable doomsday-first-boot.service" in script
-        assert "systemctl enable doomsday.service" in script
-        assert "systemctl enable doomsday-tui.service" in script
+        # Services are enabled via symlinks in the skeleton directory
+        # This avoids issues with systemctl in chroot environments
+        # Check that there are no actual systemctl enable commands (not just in comments)
+        for line in script.split('\n'):
+            if line.strip().startswith('#'):
+                continue
+            assert "systemctl enable " not in line, f"Found systemctl enable in: {line}"
 
     def test_postinst_creates_doomsday_dir(self):
         """Post-install should create /opt/doomsday."""
@@ -192,6 +196,17 @@ class TestGenerateMkosiPostinst:
         """Post-install should set hostname to doomsday."""
         script = generate_mkosi_postinst()
         assert 'echo "doomsday" > /etc/hostname' in script
+
+    def test_postinst_sets_default_target_via_symlink(self):
+        """Post-install should set default target via symlink, not systemctl."""
+        script = generate_mkosi_postinst()
+        # Should use symlink instead of systemctl set-default (doesn't work in chroot)
+        assert "ln -sf /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target" in script
+        # Should NOT use systemctl set-default
+        for line in script.split('\n'):
+            if line.strip().startswith('#'):
+                continue
+            assert "systemctl set-default" not in line, f"Found systemctl set-default in: {line}"
 
 
 class TestGenerateGettyOverride:
@@ -454,6 +469,13 @@ class TestISOBuilder:
         assert (systemd_dir / "doomsday.service").exists()
         assert (systemd_dir / "doomsday-tui.service").exists()
         assert (systemd_dir / "doomsday-first-boot.service").exists()
+        
+        # Check that services are enabled via symlinks
+        multi_user_wants = systemd_dir / "multi-user.target.wants"
+        assert multi_user_wants.exists()
+        assert (multi_user_wants / "doomsday-first-boot.service").is_symlink()
+        assert (multi_user_wants / "doomsday.service").is_symlink()
+        assert (multi_user_wants / "doomsday-tui.service").is_symlink()
 
     @pytest.mark.asyncio
     async def test_copy_fat_binary(self, mock_inputs, tmp_path: Path):

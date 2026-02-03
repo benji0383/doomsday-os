@@ -428,17 +428,15 @@ def generate_mkosi_postinst() -> str:
 #!/bin/bash
 set -e
 
-# Enable services
-systemctl enable doomsday-first-boot.service
-systemctl enable doomsday.service
-systemctl enable doomsday-tui.service
+# Services are enabled via symlinks in the skeleton, no need for systemctl enable
 
-# Disable unnecessary services for faster boot
-systemctl mask systemd-firstboot.service
-systemctl mask systemd-machine-id-commit.service
+# Disable unnecessary services for faster boot (ignore errors if service doesn't exist)
+systemctl mask systemd-firstboot.service 2>/dev/null || true
+systemctl mask systemd-machine-id-commit.service 2>/dev/null || true
 
-# Set default target
-systemctl set-default multi-user.target
+# Set default target via symlink (systemctl set-default doesn't work in chroot)
+mkdir -p /etc/systemd/system
+ln -sf /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target
 
 # Create doomsday directory
 mkdir -p /opt/doomsday
@@ -690,6 +688,24 @@ class ISOBuilder:
         
         # First boot service
         (systemd_dir / "doomsday-first-boot.service").write_text(generate_first_boot_service())
+        
+        # Create symlinks to enable services (instead of using systemctl enable)
+        # This is more reliable in chroot/container build environments
+        multi_user_wants = systemd_dir / "multi-user.target.wants"
+        multi_user_wants.mkdir(exist_ok=True)
+        
+        # Enable doomsday-first-boot.service
+        (multi_user_wants / "doomsday-first-boot.service").symlink_to(
+            "/etc/systemd/system/doomsday-first-boot.service"
+        )
+        # Enable doomsday.service
+        (multi_user_wants / "doomsday.service").symlink_to(
+            "/etc/systemd/system/doomsday.service"
+        )
+        # Enable doomsday-tui.service
+        (multi_user_wants / "doomsday-tui.service").symlink_to(
+            "/etc/systemd/system/doomsday-tui.service"
+        )
         
         # Getty override for tty1
         getty_dir = systemd_dir / "getty@tty1.service.d"
