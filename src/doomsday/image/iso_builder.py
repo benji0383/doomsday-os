@@ -185,33 +185,18 @@ WantedBy=multi-user.target
 
 
 def generate_mkosi_postinst() -> str:
-    """Generate post-install script for mkosi."""
+    """Generate post-install script for mkosi.
+
+    NOTE: This runs in a read-only environment during the 'final' phase.
+    All file writes should be done via mkosi.skeleton instead.
+    This script should only run commands that don't write to disk.
+    """
     return """\
 #!/bin/bash
 set -e
 
-# Create doomsday directory
-mkdir -p /opt/doomsday
-
-# Set hostname
-echo "doomsday" > /etc/hostname
-
-# Configure os-release
-cat > /etc/os-release << 'EOF'
-NAME="Doomsday OS"
-VERSION="0.1.0"
-ID=doomsday
-ID_LIKE=fedora
-VERSION_ID=0.1.0
-PRETTY_NAME="Doomsday OS 0.1.0"
-HOME_URL="https://github.com/doomsday-os"
-EOF
-
-# Disable unnecessary services
+# Disable unnecessary services (uses symlinks, which work)
 systemctl mask systemd-firstboot.service 2>/dev/null || true
-
-# Set graphical target (we'll override tty1)
-ln -sf /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target
 
 echo "Doomsday OS post-install complete"
 """
@@ -442,10 +427,26 @@ class ISOBuilder:
         self._build_dir.mkdir(parents=True, exist_ok=True)
 
         # Create mkosi structure
-        (self._build_dir / "mkosi.skeleton" / "opt" / "doomsday").mkdir(parents=True)
-        (self._build_dir / "mkosi.skeleton" / "etc" / "systemd" / "system").mkdir(parents=True)
+        skeleton = self._build_dir / "mkosi.skeleton"
+        (skeleton / "opt" / "doomsday").mkdir(parents=True)
+        (skeleton / "etc" / "systemd" / "system").mkdir(parents=True)
         (self._build_dir / "mkosi.extra").mkdir(exist_ok=True)
         (self._build_dir / "mkosi.postinst.d").mkdir(exist_ok=True)
+
+        # Create hostname file in skeleton (avoids read-only fs issues)
+        (skeleton / "etc" / "hostname").write_text("doomsday\n")
+
+        # Create os-release in skeleton
+        os_release = """\
+NAME="Doomsday OS"
+VERSION="0.1.0"
+ID=doomsday
+ID_LIKE=fedora
+VERSION_ID=0.1.0
+PRETTY_NAME="Doomsday OS 0.1.0"
+HOME_URL="https://github.com/doomsday-os"
+"""
+        (skeleton / "etc" / "os-release").write_text(os_release)
 
     async def _step_write_mkosi_config(self) -> None:
         """Write mkosi configuration files."""

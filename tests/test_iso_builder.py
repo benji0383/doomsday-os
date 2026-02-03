@@ -122,20 +122,15 @@ class TestGenerateMkosiPostinst:
         script = generate_mkosi_postinst()
         assert script.startswith("#!/bin/bash")
 
-    def test_postinst_creates_doomsday_dir(self):
-        """Post-install should create /opt/doomsday."""
+    def test_postinst_masks_firstboot(self):
+        """Post-install should mask systemd-firstboot.service."""
         script = generate_mkosi_postinst()
-        assert "mkdir -p /opt/doomsday" in script
+        assert "systemctl mask systemd-firstboot.service" in script
 
-    def test_postinst_sets_hostname(self):
-        """Post-install should set hostname to doomsday."""
+    def test_postinst_prints_completion(self):
+        """Post-install should print completion message."""
         script = generate_mkosi_postinst()
-        assert 'echo "doomsday" > /etc/hostname' in script
-
-    def test_postinst_configures_os_release(self):
-        """Post-install should configure os-release."""
-        script = generate_mkosi_postinst()
-        assert 'NAME="Doomsday OS"' in script
+        assert "post-install complete" in script
 
 
 # --- Test data classes ---
@@ -348,6 +343,42 @@ class TestISOBuilderSteps:
             assert (builder._build_dir / "mkosi.skeleton" / "opt" / "doomsday").exists()
             assert (builder._build_dir / "mkosi.skeleton" / "etc" / "systemd" / "system").exists()
             assert (builder._build_dir / "mkosi.postinst.d").exists()
+
+    @pytest.mark.asyncio
+    async def test_create_build_dir_creates_hostname(self):
+        """Should create hostname file in skeleton."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            options = ISOBuildOptions(
+                fat_binary=Path("/fake/binary"),
+                data_pack=Path("/fake/data.tar.zst"),
+                cache_dir=Path(tmpdir),
+            )
+            builder = ISOBuilder(options)
+            await builder._step_create_build_dir()
+
+            assert builder._build_dir is not None
+            hostname_file = builder._build_dir / "mkosi.skeleton" / "etc" / "hostname"
+            assert hostname_file.exists()
+            assert "doomsday" in hostname_file.read_text()
+
+    @pytest.mark.asyncio
+    async def test_create_build_dir_creates_os_release(self):
+        """Should create os-release file in skeleton."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            options = ISOBuildOptions(
+                fat_binary=Path("/fake/binary"),
+                data_pack=Path("/fake/data.tar.zst"),
+                cache_dir=Path(tmpdir),
+            )
+            builder = ISOBuilder(options)
+            await builder._step_create_build_dir()
+
+            assert builder._build_dir is not None
+            os_release_file = builder._build_dir / "mkosi.skeleton" / "etc" / "os-release"
+            assert os_release_file.exists()
+            content = os_release_file.read_text()
+            assert 'NAME="Doomsday OS"' in content
+            assert "ID=doomsday" in content
 
     @pytest.mark.asyncio
     async def test_write_mkosi_config(self):
