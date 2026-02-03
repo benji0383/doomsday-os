@@ -698,125 +698,117 @@ compression_level = 19         # zstd level (1-22)
 
 ## 9. OS Image Generation
 
-### 9.1 Image Contents
+### 9.1 Simple Boot Architecture
 
-The bootable OS image contains just the essential files:
+The OS image uses a **tmux-based boot** instead of complex systemd services.
+This is simpler, more debuggable, and works reliably.
+
+**Why tmux instead of systemd?**
+- No read-only filesystem issues during build
+- Easy to debug (just look at the split panes)
+- Works the same in development and production
+- One script to rule them all
+
+### 9.2 Image Contents
+
+The bootable OS image contains just four files:
 
 ```
 /opt/doomsday/
 ├── doomsday                    # THE FAT BINARY (~100-200 MB)
 ├── doomsday-data.tar.zst       # DATA PACK (compressed, 2-100 GB)
-├── first-boot.sh               # First boot extraction script
-└── .first_boot_complete        # Marker file (created after first boot)
+├── boot.sh                     # Main boot script (tmux launcher)
+└── run-tui.sh                  # TUI warmup script
 
 /opt/doomsday/data/             # EXTRACTED DATA (after first boot)
 ├── models/                     # Ollama model blobs
 ├── zim/                        # ZIM knowledge files
+├── manifest.json               # Data pack manifest
 └── config.toml                 # Optional configuration overrides
-
-/etc/systemd/system/
-├── doomsday.service            # Main service (runs doomsday serve)
-├── doomsday-tui.service        # TUI on tty1
-└── doomsday-first-boot.service # One-shot extraction on first boot
 ```
 
-### 9.2 Systemd Services
+### 9.3 Boot Scripts
 
-Three systemd services work together:
-
-**doomsday-first-boot.service** (runs once on first boot):
-```ini
-[Unit]
-Description=Doomsday First Boot Setup
-ConditionPathExists=!/opt/doomsday/.first_boot_complete
-Before=doomsday.service
-
-[Service]
-Type=oneshot
-ExecStart=/opt/doomsday/first-boot.sh
-RemainAfterExit=yes
-StandardOutput=tty
-TTYPath=/dev/tty1
-TimeoutStartSec=600
+**boot.sh** - Main entry point:
+```bash
+./boot.sh /opt/doomsday
 ```
 
-**doomsday.service** (main service):
-```ini
-[Unit]
-Description=Doomsday AI Agent System
-After=local-fs.target doomsday-first-boot.service
+The boot script:
+1. Validates the doomsday binary and data exist
+2. Extracts the data archive if not already extracted
+3. Launches tmux with a horizontal split:
+   - **Top pane (80%)**: TUI interface (after warmup)
+   - **Bottom pane (20%)**: Backend server (`doomsday serve`)
 
-[Service]
-Type=simple
-ExecStart=/opt/doomsday/doomsday serve --data /opt/doomsday/data
-Restart=always
-RestartSec=5
-MemoryMax=90%
+**run-tui.sh** - TUI warmup script:
+1. Waits for API server to be ready (port 8000)
+2. Waits for Ollama to be ready (port 11434)
+3. Warms up the model (loads it into memory)
+4. Launches the TUI
 
-# The fat binary manages all subprocesses internally
-# No need for separate ollama, kiwix, agent-runtime services
-```
-
-**doomsday-tui.service** (TUI interface on tty1):
-```ini
-[Unit]
-Description=Doomsday TUI Interface
-After=doomsday.service
-Requires=doomsday.service
-
-[Service]
-Type=simple
-ExecStart=/opt/doomsday/doomsday tui
-Restart=always
-TTYPath=/dev/tty1
-Environment="TERM=xterm-256color"
-```
-
-### 9.3 Boot Sequence
+### 9.4 Boot Sequence
 
 ```
 BIOS/UEFI
     │
     ▼
-GRUB (with Doomsday branding)
+GRUB
     │
     ▼
 Linux Kernel + initramfs
     │
     ▼
-systemd
+systemd (minimal, just one service)
     │
-    ├─► doomsday-first-boot.service (if first boot)
-    │   │
-    │   ▼
-    │   ┌─────────────────────────────────────────────────────────────┐
-    │   │  FIRST BOOT SCRIPT (/opt/doomsday/first-boot.sh)           │
-    │   │  1. Show Doomsday banner                                    │
-    │   │  2. Verify files exist                                      │
-    │   │  3. Create /opt/doomsday/data directory                     │
-    │   │  4. Extract doomsday-data.tar.zst (with progress)           │
-    │   │  5. Create .first_boot_complete marker                      │
-    │   └─────────────────────────────────────────────────────────────┘
+    ▼
+doomsday-boot.service (auto-login on tty1)
     │
-    ├─► doomsday.service
-    │   │
-    │   ▼
-    │   ┌─────────────────────────────────────────────────────────────┐
-    │   │  FAT BINARY STARTUP (doomsday serve)                        │
-    │   │  1. Extract embedded archive to cache (if needed)           │
-    │   │  2. Start kiwix-serve (port 8080)                           │
-    │   │  3. Start ollama serve (port 11434)                         │
-    │   │  4. Wait for health checks                                  │
-    │   │  5. Start FastAPI server (port 8000)                        │
-    │   └─────────────────────────────────────────────────────────────┘
+    ▼
+┌─────────────────────────────────────────────────────────────┐
+│  boot.sh /opt/doomsday                                      │
+│                                                             │
+│  1. Show Doomsday banner                                    │
+│  2. Validate binary and data pack exist                     │
+│  3. Extract data if needed (with progress bar)              │
+│  4. Launch tmux session                                     │
+└─────────────────────────────────────────────────────────────┘
     │
-    └─► doomsday-tui.service
-        │
-        ▼
-        TUI running on tty1
+    ▼
+┌─────────────────────────────────────────────────────────────┐
+│  TMUX SESSION                                               │
+│ ┌─────────────────────────────────────────────────────────┐ │
+│ │  TOP PANE (80%) - run-tui.sh                            │ │
+│ │                                                         │ │
+│ │  1. Wait for API server (port 8000)                     │ │
+│ │  2. Wait for Ollama (port 11434)                        │ │
+│ │  3. Warm up model                                       │ │
+│ │  4. Launch: doomsday tui                                │ │
+│ ├─────────────────────────────────────────────────────────┤ │
+│ │  BOTTOM PANE (20%) - Server                             │ │
+│ │                                                         │ │
+│ │  doomsday serve --data /opt/doomsday/data               │ │
+│ │  (starts kiwix, ollama, API internally)                 │ │
+│ └─────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-### 9.4 Building the ISO
+### 9.5 Development Usage
+
+The same boot scripts work during development:
+
+```bash
+# Build the fat binary and data pack
+uv run doomsday build-binary --output ./dist/doomsday
+uv run doomsday build-data --output ./dist/doomsday-data.tar.zst
+
+# Run with boot script (same as ISO!)
+./boot-script/boot.sh ./dist
+```
+
+This ensures what you test locally is exactly what runs on the ISO.
+
+### 9.6 Building the ISO
 
 ```bash
 # Step 1: Build the fat binary
@@ -832,7 +824,7 @@ uv run doomsday build-iso \
     --output ./dist/doomsday.iso
 ```
 
-### 9.5 Testing with QEMU
+### 9.7 Testing with QEMU
 
 ```bash
 # Test the ISO in QEMU
@@ -844,6 +836,14 @@ qemu-system-x86_64 \
 # Or write to USB
 sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
 ```
+
+### 9.8 tmux Controls
+
+When running:
+- `Ctrl+B` then `D` - Detach from session (leave running)
+- `Ctrl+B` then `↑`/`↓` - Switch between panes
+- `Ctrl+C` in bottom pane - Stop the server
+- `tmux attach -t doomsday` - Reattach to session
 
 ---
 
@@ -911,7 +911,15 @@ sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
 2. **Testable** — Run `./doomsday --data ./data` anywhere
 3. **Debuggable** — One process tree, one log stream
 4. **Reproducible** — Same binary everywhere
-5. **Simple OS integration** — One systemd service
+5. **Simple OS integration** — tmux-based boot, no systemd complexity
+
+### Benefits of tmux-Based Boot
+
+1. **Same in dev and prod** — `boot.sh ./dist` works everywhere
+2. **Visual debugging** — See server logs in bottom pane
+3. **No read-only filesystem issues** — No systemd service installation
+4. **Easy to understand** — Just bash scripts
+5. **Interactive** — Switch panes, check status, restart easily
 
 ### Trade-offs
 

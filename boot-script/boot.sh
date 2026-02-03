@@ -1,0 +1,236 @@
+#!/bin/bash
+# ============================================================================
+# Doomsday OS Boot Script
+# ============================================================================
+# 
+# This script bootstraps the Doomsday system from a folder containing:
+#   - doomsday          (the fat binary)
+#   - doomsday-data.tar.zst  (the data archive)
+#
+# Usage:
+#   ./boot.sh /path/to/doomsday/folder
+#
+# The script will:
+#   1. Extract the data archive if not already extracted
+#   2. Start tmux with a horizontal split:
+#      - Top pane (80%): TUI interface (after warmup)
+#      - Bottom pane (20%): Backend server (doomsday serve)
+#
+# ============================================================================
+
+set -e
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+NC='\033[0m'
+BOLD='\033[1m'
+DIM='\033[2m'
+
+# ============================================================================
+# Helper Functions
+# ============================================================================
+
+print_banner() {
+    echo -e "${CYAN}"
+    cat << 'EOF'
+
+    ____                                    __           
+   / __ \____  ____  ____ ___  _____  ____/ /___ ___  __
+  / / / / __ \/ __ \/ __ `__ \/ ___/ / __  / __ `/ / / /
+ / /_/ / /_/ / /_/ / / / / / (__  ) / /_/ / /_/ / /_/ / 
+/_____/\____/\____/_/ /_/ /_/____/  \__,_/\__,_/\__, /  
+                                               /____/   
+          AI Agents for the End of the World
+
+EOF
+    echo -e "${NC}"
+}
+
+print_step() {
+    echo -e "${CYAN}>>>${NC} ${BOLD}$1${NC}"
+}
+
+print_success() {
+    echo -e "${GREEN}[OK]${NC} $1"
+}
+
+print_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+    exit 1
+}
+
+print_info() {
+    echo -e "${BLUE}[INFO]${NC} $1"
+}
+
+print_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $1"
+}
+
+draw_line() {
+    echo -e "${DIM}$(printf '%.0s─' {1..60})${NC}"
+}
+
+# ============================================================================
+# Argument Parsing
+# ============================================================================
+
+if [ $# -lt 1 ]; then
+    echo "Usage: $0 <doomsday-folder>"
+    echo ""
+    echo "Arguments:"
+    echo "  doomsday-folder  Path to folder containing doomsday binary and data archive"
+    echo ""
+    echo "Example:"
+    echo "  $0 ./dist"
+    echo "  $0 /opt/doomsday"
+    exit 1
+fi
+
+DOOMSDAY_FOLDER="$1"
+
+# Resolve to absolute path
+DOOMSDAY_FOLDER="$(cd "$DOOMSDAY_FOLDER" 2>/dev/null && pwd)"
+
+# ============================================================================
+# Validation
+# ============================================================================
+
+clear
+print_banner
+
+print_step "Validating installation..."
+draw_line
+
+BINARY="$DOOMSDAY_FOLDER/doomsday"
+DATA_ARCHIVE="$DOOMSDAY_FOLDER/doomsday-data.tar.zst"
+DATA_DIR="$DOOMSDAY_FOLDER/data"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Check folder exists
+if [ ! -d "$DOOMSDAY_FOLDER" ]; then
+    print_error "Folder not found: $DOOMSDAY_FOLDER"
+fi
+print_success "Folder: $DOOMSDAY_FOLDER"
+
+# Check binary exists
+if [ ! -f "$BINARY" ]; then
+    print_error "Binary not found: $BINARY"
+fi
+if [ ! -x "$BINARY" ]; then
+    chmod +x "$BINARY"
+fi
+BINARY_SIZE=$(du -h "$BINARY" | cut -f1)
+print_success "Binary: doomsday ($BINARY_SIZE)"
+
+# Check data archive or extracted data
+if [ -d "$DATA_DIR" ] && [ -f "$DATA_DIR/manifest.json" ]; then
+    print_success "Data: Already extracted at $DATA_DIR"
+    NEEDS_EXTRACTION=false
+elif [ -f "$DATA_ARCHIVE" ]; then
+    ARCHIVE_SIZE=$(du -h "$DATA_ARCHIVE" | cut -f1)
+    print_success "Archive: doomsday-data.tar.zst ($ARCHIVE_SIZE)"
+    NEEDS_EXTRACTION=true
+else
+    print_error "No data found. Need either:\n  - $DATA_DIR (extracted data)\n  - $DATA_ARCHIVE (data archive)"
+fi
+
+# Check tmux is available
+if ! command -v tmux &> /dev/null; then
+    print_error "tmux is required but not installed. Install with: sudo dnf install tmux"
+fi
+print_success "tmux: $(tmux -V)"
+
+echo ""
+
+# ============================================================================
+# Data Extraction
+# ============================================================================
+
+if [ "$NEEDS_EXTRACTION" = true ]; then
+    print_step "Extracting data archive..."
+    draw_line
+    
+    print_info "Source: $DATA_ARCHIVE"
+    print_info "Destination: $DATA_DIR"
+    echo ""
+    
+    mkdir -p "$DATA_DIR"
+    cd "$DATA_DIR"
+    
+    # Extract with progress
+    if command -v pv &> /dev/null; then
+        pv "$DATA_ARCHIVE" | tar --zstd -xf -
+    else
+        print_info "Extracting (this may take a while)..."
+        tar --zstd -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
+            echo -ne "\r\033[K${DIM}  $line${NC}"
+        done
+        echo ""
+    fi
+    
+    print_success "Extraction complete!"
+    
+    # Show what was extracted
+    if [ -d "$DATA_DIR/models" ]; then
+        MODEL_COUNT=$(find "$DATA_DIR/models" -type f 2>/dev/null | wc -l)
+        MODEL_SIZE=$(du -sh "$DATA_DIR/models" 2>/dev/null | cut -f1)
+        print_info "  Models: $MODEL_COUNT files ($MODEL_SIZE)"
+    fi
+    if [ -d "$DATA_DIR/zim" ]; then
+        ZIM_COUNT=$(find "$DATA_DIR/zim" -name "*.zim" 2>/dev/null | wc -l)
+        ZIM_SIZE=$(du -sh "$DATA_DIR/zim" 2>/dev/null | cut -f1)
+        print_info "  ZIM files: $ZIM_COUNT files ($ZIM_SIZE)"
+    fi
+    echo ""
+fi
+
+# ============================================================================
+# Launch tmux session
+# ============================================================================
+
+print_step "Starting Doomsday..."
+draw_line
+
+SESSION_NAME="doomsday"
+
+# Kill existing session if any
+tmux kill-session -t "$SESSION_NAME" 2>/dev/null || true
+
+# Create new session (detached)
+# The session starts with the server in the main pane
+tmux new-session -d -s "$SESSION_NAME" -x "$(tput cols)" -y "$(tput lines)"
+
+# Split horizontally: top 80%, bottom 20%
+tmux split-window -v -p 20 -t "$SESSION_NAME"
+
+# Bottom pane (pane 1): Run the server
+tmux send-keys -t "$SESSION_NAME:0.1" "cd '$DOOMSDAY_FOLDER' && '$BINARY' serve --data '$DATA_DIR'" Enter
+
+# Top pane (pane 0): Run the TUI warmup script
+tmux send-keys -t "$SESSION_NAME:0.0" "'$SCRIPT_DIR/run-tui.sh' '$BINARY' '$DATA_DIR'" Enter
+
+# Select top pane
+tmux select-pane -t "$SESSION_NAME:0.0"
+
+print_success "tmux session '$SESSION_NAME' created"
+print_info "Layout: Top (TUI) 80% | Bottom (Server) 20%"
+echo ""
+
+# ============================================================================
+# Attach to session
+# ============================================================================
+
+print_step "Attaching to session..."
+draw_line
+print_info "Press Ctrl+B then D to detach"
+print_info "Press Ctrl+C in bottom pane to stop server"
+echo ""
+
+sleep 1
+exec tmux attach-session -t "$SESSION_NAME"
