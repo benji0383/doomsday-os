@@ -1512,10 +1512,10 @@ def build_iso(
         help="Path to the data pack (tar.zst).",
     ),
     output: str = typer.Option(
-        "./dist/doomsday.iso",
+        "./dist/doomsday.raw",
         "--output",
         "-o",
-        help="Output ISO file path.",
+        help="Output disk image path (.raw).",
     ),
     keep_build_dir: bool = typer.Option(
         False,
@@ -1530,10 +1530,10 @@ def build_iso(
     ),
 ) -> None:
     """
-    Build a bootable Doomsday OS ISO image.
+    Build a bootable Doomsday OS disk image.
 
-    Creates a bootable ISO from the fat binary and data pack.
-    The ISO boots into a minimal Linux system that:
+    Creates a bootable raw disk image from the fat binary and data pack.
+    The image boots into a minimal Linux system that:
 
     1. Extracts the data pack on first boot
     2. Runs doomsday serve in the background
@@ -1593,14 +1593,14 @@ async def _build_iso_async(
     console.print()
     console.print(
         Panel(
-            f"[bold]Building Doomsday OS ISO[/bold]\n\n"
+            f"[bold]Building Doomsday OS Image[/bold]\n\n"
             f"Fat binary: [cyan]{fat_binary}[/cyan] ({format_size(fat_binary)})\n"
             f"Data pack:  [cyan]{data_pack}[/cyan] ({format_size(data_pack)})\n"
             f"Output:     [cyan]{output}[/cyan]\n"
             f"Label:      [cyan]{volume_label}[/cyan]\n\n"
-            f"[dim]The ISO will contain a minimal Linux system that boots directly\n"
+            f"[dim]The image will contain a minimal Linux system that boots directly\n"
             f"into Doomsday with the TUI interface.[/dim]",
-            title="[bold cyan]Doomsday ISO Build[/bold cyan]",
+            title="[bold cyan]Doomsday Image Build[/bold cyan]",
             border_style="cyan",
         )
     )
@@ -1666,7 +1666,7 @@ async def _build_iso_async(
     builder.set_progress_callback(on_progress)
 
     # Execute build
-    console.print("[bold]Starting ISO build...[/bold]\n")
+    console.print("[bold]Starting image build...[/bold]\n")
 
     result = await builder.build()
 
@@ -1684,15 +1684,17 @@ async def _build_iso_async(
 
         console.print(
             Panel(
-                f"[bold green]✓ ISO build completed successfully![/bold green]\n\n"
+                f"[bold green]✓ Image build completed successfully![/bold green]\n\n"
                 f"Output: [cyan]{result.output_path}[/cyan]\n"
                 f"Size: [cyan]{size_str}[/cyan]\n"
                 f"Duration: [cyan]{result.duration_seconds:.1f}s[/cyan]\n\n"
-                f"[bold]To test with QEMU:[/bold]\n"
-                f"  qemu-system-x86_64 -m 8G -enable-kvm -drive file={result.output_path},format=raw\n\n"
+                f"[bold]To test with QEMU (UEFI):[/bold]\n"
+                f"  qemu-system-x86_64 -m 8G -enable-kvm \\\n"
+                f"    -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/OVMF_CODE.fd \\\n"
+                f"    -drive file={result.output_path},format=raw,if=virtio\n\n"
                 f"[bold]To write to USB:[/bold]\n"
                 f"  sudo dd if={result.output_path} of=/dev/sdX bs=4M status=progress",
-                title="[bold green]ISO Build Complete[/bold green]",
+                title="[bold green]Image Build Complete[/bold green]",
                 border_style="green",
             )
         )

@@ -100,7 +100,7 @@ class ISOBuildOptions(BaseModel):
     data_pack: Path
 
     # Output
-    output_path: Path = Path("doomsday.iso")
+    output_path: Path = Path("doomsday.raw")
 
     # Build options
     cache_dir: Path | None = None
@@ -533,7 +533,7 @@ HOME_URL="https://github.com/doomsday-os"
             raise RuntimeError(f"mkosi build failed:\n{result.stderr}\n{result.stdout}")
 
     async def _step_convert_to_iso(self) -> None:
-        """Convert the disk image to ISO format."""
+        """Placeholder: keep mkosi's raw disk output as-is."""
         assert self._build_dir is not None
 
         # mkosi outputs to image.raw by default
@@ -559,7 +559,7 @@ HOME_URL="https://github.com/doomsday-os"
                 f"Build directory contents: {list(self._build_dir.iterdir())}"
             )
 
-        # For now, just copy the disk image
-        # The disk image can be directly written to USB with dd
-        # or booted with QEMU
+        # Placeholder: mkosi already produces a bootable raw disk image.
+        # We keep it as-is (with a .raw extension) and do not attempt to
+        # convert to a true ISO here.
         shutil.copy2(disk_image, self.options.output_path)
