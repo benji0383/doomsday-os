@@ -772,17 +772,37 @@ class BundleBuilder:
 
         logger.info(f"Creating archive: {archive_path}")
 
+        # First, log what we're about to archive
+        logger.info("Scanning staging directory for archive...")
+        total_files = 0
+        total_size = 0
+        for item in self._staging_dir.rglob("*"):
+            if item.is_file():
+                total_files += 1
+                total_size += item.stat().st_size
+        logger.info(f"Will archive {total_files} files, {total_size / 1024 / 1024:.1f} MB total")
+
         # First create tar
         tar_path = self.output_dir / f"doomsday-{self.version}.tar"
 
         with tarfile.open(tar_path, "w") as tar:
             for item in self._staging_dir.iterdir():
+                item_size = (
+                    sum(f.stat().st_size for f in item.rglob("*") if f.is_file())
+                    if item.is_dir()
+                    else item.stat().st_size
+                )
+                logger.info(f"Adding to archive: {item.name} ({item_size / 1024 / 1024:.1f} MB)")
                 tar.add(item, arcname=item.name)
 
+        tar_size = tar_path.stat().st_size
+        logger.info(f"Created uncompressed tar: {tar_size / 1024 / 1024:.1f} MB")
+
         # Compress with zstd
+        logger.info("Compressing with zstd -3 (fast mode)...")
         proc = await asyncio.create_subprocess_exec(
             "zstd",
-            "-19",  # High compression level
+            "-3",  # Fast compression for testing (use -19 for release)
             "--rm",  # Remove input file
             "-f",  # Force overwrite
             str(tar_path),
