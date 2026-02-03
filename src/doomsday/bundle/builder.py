@@ -371,6 +371,9 @@ class BundleBuilder:
             "tomli_w",
             "typer",
             "pyyaml",
+            "beautifulsoup4",  # HTML parsing for Kiwix client
+            "blake3",  # Hashing
+            "zstandard",  # Compression
         ]
         
         logger.info(f"Installing pip packages: {', '.join(packages)}")
@@ -403,6 +406,9 @@ class BundleBuilder:
             "tomli_w",
             "typer",
             "pyyaml",
+            "beautifulsoup4",
+            "blake3",
+            "zstandard",
         ]
     
     async def _stage_binaries(
