@@ -235,7 +235,7 @@ The following is already implemented and will be reused:
   - Install pip dependencies into site-packages:
     - fastapi, uvicorn, httpx, pydantic
     - rich, aiosqlite, ollama, tomli, tomli_w
-    - typer, pyyaml
+    - typer, pyyaml, beautifulsoup4, blake3, zstandard
   - Copy doomsday source to `app/doomsday/`
 
 - [x] **BUNDLE-005**: Implement binary collection ✅ (Session 3)
@@ -899,12 +899,18 @@ The TUI command worked fine because it directly runs the `doomsday-tui` binary.
   - Added `tomli_w` to `_get_installed_packages()` list
   - Required by `doomsday/config/loader.py` for TOML writing
 
+- [x] **BUNDLE-FIX-002**: Add missing pip packages for runtime
+  - Added `beautifulsoup4` (bs4) - Required for HTML parsing in Kiwix client
+  - Added `blake3` - Required for fast hashing
+  - Added `zstandard` - Required for compression
+  - These were in pyproject.toml but missing from bundle builder
+
 ### Files Modified
 
 - `launcher/src/config.rs`: Added `python_path` field and `PYTHONPATH` env var
 - `launcher/src/runtime.rs`: Changed module invocation from `doomsday.cli` to `doomsday`
-- `src/doomsday/bundle/builder.py`: Added `tomli_w` to pip packages list
-- `SPECS.md`: Updated launcher environment variables documentation
+- `src/doomsday/bundle/builder.py`: Added missing pip packages (tomli_w, beautifulsoup4, blake3, zstandard)
+- `SPECS.md`: Updated launcher environment variables and bundled packages list
 - `TASKS.md`: Updated session notes and package lists
 
 ### Environment Variables Set by Launcher

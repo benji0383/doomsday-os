@@ -256,6 +256,9 @@ All components communicate via localhost:
 - ollama (client library, talks to Ollama server)
 - tomli + tomli_w (TOML parsing and writing)
 - pyyaml (YAML support)
+- beautifulsoup4 (HTML parsing for Kiwix)
+- blake3 (fast hashing)
+- zstandard (compression)
 
 ### 3.2 LLM Server (Ollama)
 
