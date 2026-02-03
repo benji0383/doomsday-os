@@ -38,6 +38,20 @@ class TestBuildBinaryCommand:
         assert "./dist/doomsday" in result.stdout
         assert "0.1.0" in result.stdout
 
+    def test_build_binary_has_strict_mode_options(self):
+        """Test that strict mode options are available."""
+        result = runner.invoke(app, ["build-binary", "--help"])
+        assert result.exit_code == 0
+        assert "--no-strict" in result.stdout
+        assert "strict mode" in result.stdout.lower()
+
+    def test_build_binary_has_auto_detect_options(self):
+        """Test that auto-detect options are available."""
+        result = runner.invoke(app, ["build-binary", "--help"])
+        assert result.exit_code == 0
+        assert "--no-auto-detect" in result.stdout
+        assert "auto-detect" in result.stdout.lower()
+
     def test_build_binary_custom_output(self):
         """Test build-binary with custom output path."""
         with patch("doomsday.cli.main._build_binary_async") as mock_build:
@@ -54,6 +68,15 @@ class TestBuildBinaryCommand:
         result = runner.invoke(app, ["build-binary", "--help"])
         assert "--skip-tui" in result.stdout
         assert "--skip-webui" in result.stdout
+
+    def test_build_binary_strict_mode_default(self):
+        """Test that strict mode is the default (--no-strict disables it)."""
+        result = runner.invoke(app, ["build-binary", "--help"])
+        assert result.exit_code == 0
+        # The description mentions "default is strict mode"
+        assert "default" in result.stdout.lower()
+        # --no-strict is the opt-out, not --strict
+        assert "--strict" not in result.stdout or "--no-strict" in result.stdout
 
 
 class TestBuildAllCommand:

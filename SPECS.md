@@ -606,17 +606,23 @@ doomsday init
 doomsday catalog zim
 doomsday catalog models
 
+# Download binary components (Python, Ollama, Kiwix)
+doomsday download-components
+
 # Download assets
 doomsday download
 
-# Build fat binary (basic)
+# Build fat binary (auto-detects components from cache and Makefile paths)
 doomsday build-binary
 
-# Build with specific components
-doomsday build-binary --tui-binary ./tui/target/release/doomsday-tui
+# Build fat binary (allow empty build for development)
+doomsday build-binary --no-strict
 
-# Build with strict validation (fail if any provided component is missing)
-doomsday build-binary --tui-binary ./path/to/tui --strict
+# Build with specific component override (takes precedence over auto-detected)
+doomsday build-binary --tui-binary ./custom/path/to/tui
+
+# Disable auto-detection (require explicit paths)
+doomsday build-binary --no-auto-detect
 
 # Skip specific components
 doomsday build-binary --skip-tui --skip-webui
@@ -630,6 +636,17 @@ doomsday build
 # Build OS image (includes fat binary + data)
 doomsday build image
 ```
+
+**Component Auto-Detection:**
+
+By default, `build-binary` auto-detects components from:
+1. **Cache**: `~/.cache/doomsday/downloads/extracted/` (downloaded via `download-components`)
+2. **Makefile paths**: `launcher/target/release/`, `tui/target/release/`, `webui/build/`
+
+**Strict Mode (default):**
+
+The build fails if no components are provided or auto-detected. Use `--no-strict` to 
+allow building a minimal binary without components (useful for development only).
 
 ### 8.3 Configuration
 

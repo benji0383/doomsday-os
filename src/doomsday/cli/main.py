@@ -1463,10 +1463,15 @@ def build_binary(
         "--skip-webui",
         help="Skip bundling the Web UI.",
     ),
-    strict: bool = typer.Option(
+    no_strict: bool = typer.Option(
         False,
-        "--strict",
-        help="Fail the build if any explicitly provided component cannot be bundled.",
+        "--no-strict",
+        help="Allow build to succeed even if components are missing (default is strict mode).",
+    ),
+    no_auto_detect: bool = typer.Option(
+        False,
+        "--no-auto-detect",
+        help="Disable auto-detection of components from cache and Makefile paths.",
     ),
     version: str = typer.Option(
         "0.1.0",
@@ -1484,14 +1489,26 @@ def build_binary(
     - Doomsday Python application code
     - Built-in agent configurations
     
-    IMPORTANT: Only components that are explicitly provided will be bundled.
-    Use --strict to fail the build if any provided component is missing.
+    COMPONENT AUTO-DETECTION:
+    By default, components are auto-detected from:
+    - Downloaded components in ~/.cache/doomsday/downloads/extracted/
+    - Built artifacts from Makefile paths (launcher/, tui/, webui/build/)
+    
+    Use --no-auto-detect to disable this behavior.
+    
+    STRICT MODE (default):
+    Build fails if no components are provided/detected. Use --no-strict to allow
+    building a minimal binary without components (for development only).
     
     Example:
-        doomsday build-binary --output ./dist/doomsday
-        doomsday build-binary --tui-binary ./tui/target/release/doomsday-tui --strict
-        doomsday build-binary --python-dir ./downloads/python --skip-webui
+        doomsday build-binary                          # Auto-detect and build
+        doomsday build-binary --no-strict              # Allow empty build
+        doomsday build-binary --tui-binary ./custom-tui  # Override auto-detected TUI
+        doomsday build-binary --skip-tui --skip-webui  # Skip specific components
     """
+    # strict mode is the default, --no-strict disables it
+    strict = not no_strict
+    
     asyncio.run(_build_binary_async(
         output_path=output,
         python_dir=python_dir,
@@ -1504,8 +1521,116 @@ def build_binary(
         skip_tui=skip_tui,
         skip_webui=skip_webui,
         strict=strict,
+        auto_detect=not no_auto_detect,
         version=version,
     ))
+
+
+async def _auto_detect_components() -> dict[str, Path | None]:
+    """
+    Auto-detect component paths from cache and Makefile-defined locations.
+    
+    Checks:
+    1. ~/.cache/doomsday/downloads/extracted/ for downloaded components
+    2. Makefile paths relative to project root:
+       - launcher/target/release/doomsday (launcher binary)
+       - tui/target/release/doomsday-tui (TUI binary)
+       - webui/build/ (Web UI static files)
+    
+    Returns:
+        Dictionary mapping component names to detected paths (or None if not found)
+    """
+    from doomsday.download import ComponentDownloader, get_current_platform
+    from doomsday.config.catalog import load_catalog
+    
+    detected: dict[str, Path | None] = {
+        "python_dir": None,
+        "ollama_binary": None,
+        "kiwix_serve_binary": None,
+        "kiwix_manage_binary": None,
+        "tui_binary": None,
+        "webui_dir": None,
+        "launcher_binary": None,
+    }
+    
+    # Try to get current platform
+    try:
+        platform = get_current_platform()
+    except RuntimeError:
+        return detected  # Can't detect without knowing platform
+    
+    # Check cache for downloaded components
+    cache_dir = Path.home() / ".cache" / "doomsday" / "downloads"
+    extract_dir = cache_dir / "extracted"
+    
+    try:
+        catalog = load_catalog()
+    except Exception:
+        catalog = None
+    
+    if catalog and extract_dir.exists():
+        # Check for Python
+        python_comp = catalog.get_component("python", platform)
+        if python_comp:
+            python_path = extract_dir / "python" / python_comp.version / "python"
+            if python_path.exists():
+                detected["python_dir"] = python_path
+        
+        # Check for Ollama
+        ollama_comp = catalog.get_component("ollama", platform)
+        if ollama_comp:
+            ollama_base = extract_dir / "ollama" / ollama_comp.version
+            # binaries list has "bin/ollama"
+            for binary_rel in ollama_comp.binaries:
+                ollama_path = ollama_base / binary_rel
+                if ollama_path.exists():
+                    detected["ollama_binary"] = ollama_path
+                    break
+        
+        # Check for Kiwix
+        kiwix_comp = catalog.get_component("kiwix", platform)
+        if kiwix_comp:
+            kiwix_base = extract_dir / "kiwix" / kiwix_comp.version
+            # Find kiwix-serve and kiwix-manage in binaries list
+            for binary_rel in kiwix_comp.binaries:
+                binary_path = kiwix_base / binary_rel
+                if binary_path.exists():
+                    if "kiwix-serve" in binary_rel:
+                        detected["kiwix_serve_binary"] = binary_path
+                    elif "kiwix-manage" in binary_rel:
+                        detected["kiwix_manage_binary"] = binary_path
+    
+    # Check Makefile paths relative to the project root
+    # Try to find the project root by looking for pyproject.toml
+    project_root = Path.cwd()
+    
+    # Search upward for pyproject.toml to find project root
+    search_path = project_root
+    for _ in range(10):  # Limit search depth
+        if (search_path / "pyproject.toml").exists() and (search_path / "Makefile").exists():
+            project_root = search_path
+            break
+        parent = search_path.parent
+        if parent == search_path:
+            break
+        search_path = parent
+    
+    # Check launcher binary (from Makefile: launcher/target/release/doomsday)
+    launcher_path = project_root / "launcher" / "target" / "release" / "doomsday"
+    if launcher_path.exists():
+        detected["launcher_binary"] = launcher_path
+    
+    # Check TUI binary (from Makefile: tui/target/release/doomsday-tui)
+    tui_path = project_root / "tui" / "target" / "release" / "doomsday-tui"
+    if tui_path.exists():
+        detected["tui_binary"] = tui_path
+    
+    # Check WebUI (from Makefile: webui/build/)
+    webui_path = project_root / "webui" / "build"
+    if webui_path.exists() and (webui_path / "index.html").exists():
+        detected["webui_dir"] = webui_path
+    
+    return detected
 
 
 async def _build_binary_async(
@@ -1520,6 +1645,7 @@ async def _build_binary_async(
     skip_tui: bool,
     skip_webui: bool,
     strict: bool,
+    auto_detect: bool,
     version: str,
 ) -> None:
     """Async implementation of the build-binary command."""
@@ -1527,20 +1653,26 @@ async def _build_binary_async(
     from rich.table import Table
     
     from doomsday.bundle import BundleBuilder, BundleValidationError
+    from doomsday.download import ComponentDownloader, get_current_platform
     
     output_file = Path(output_path)
     output_dir = output_file.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     
-    # Collect component paths
+    # Auto-detect components from cache and Makefile paths
+    auto_detected: dict[str, Path | None] = {}
+    if auto_detect:
+        auto_detected = await _auto_detect_components()
+    
+    # Collect component paths (user-provided takes precedence over auto-detected)
     components: dict[str, Path | None] = {
-        "python_dir": Path(python_dir) if python_dir else None,
-        "ollama_binary": Path(ollama_binary) if ollama_binary else None,
-        "kiwix_serve_binary": Path(kiwix_serve_binary) if kiwix_serve_binary else None,
-        "kiwix_manage_binary": Path(kiwix_manage_binary) if kiwix_manage_binary else None,
-        "tui_binary": Path(tui_binary) if tui_binary else None,
-        "webui_dir": Path(webui_dir) if webui_dir else None,
-        "launcher_binary": Path(launcher_binary) if launcher_binary else None,
+        "python_dir": Path(python_dir) if python_dir else auto_detected.get("python_dir"),
+        "ollama_binary": Path(ollama_binary) if ollama_binary else auto_detected.get("ollama_binary"),
+        "kiwix_serve_binary": Path(kiwix_serve_binary) if kiwix_serve_binary else auto_detected.get("kiwix_serve_binary"),
+        "kiwix_manage_binary": Path(kiwix_manage_binary) if kiwix_manage_binary else auto_detected.get("kiwix_manage_binary"),
+        "tui_binary": Path(tui_binary) if tui_binary else auto_detected.get("tui_binary"),
+        "webui_dir": Path(webui_dir) if webui_dir else auto_detected.get("webui_dir"),
+        "launcher_binary": Path(launcher_binary) if launcher_binary else auto_detected.get("launcher_binary"),
     }
     
     # Display build plan
@@ -1550,16 +1682,48 @@ async def _build_binary_async(
     component_table = Table(show_header=True, header_style="bold")
     component_table.add_column("Component", style="cyan")
     component_table.add_column("Status", style="dim")
-    component_table.add_column("Path/Action")
+    component_table.add_column("Path/Source")
+    
+    # Track which components were auto-detected vs user-provided
+    user_provided_names = set()
+    if python_dir:
+        user_provided_names.add("python_dir")
+    if ollama_binary:
+        user_provided_names.add("ollama_binary")
+    if kiwix_serve_binary:
+        user_provided_names.add("kiwix_serve_binary")
+    if kiwix_manage_binary:
+        user_provided_names.add("kiwix_manage_binary")
+    if tui_binary:
+        user_provided_names.add("tui_binary")
+    if webui_dir:
+        user_provided_names.add("webui_dir")
+    if launcher_binary:
+        user_provided_names.add("launcher_binary")
     
     for name, path in components.items():
         display_name = name.replace("_", " ").title()
+        is_user_provided = name in user_provided_names
+        source_label = "[cyan](user)[/cyan]" if is_user_provided else "[magenta](auto)[/magenta]"
+        
         if path and path.exists():
-            component_table.add_row(display_name, "[green]✓ provided[/green]", f"[green]{path}[/green]")
+            component_table.add_row(
+                display_name, 
+                "[green]✓ found[/green]", 
+                f"[green]{path}[/green] {source_label}"
+            )
         elif path:
-            component_table.add_row(display_name, "[red]✗ not found[/red]", f"[red]{path}[/red]")
+            component_table.add_row(
+                display_name, 
+                "[red]✗ not found[/red]", 
+                f"[red]{path}[/red] {source_label}"
+            )
         else:
-            component_table.add_row(display_name, "[dim]○ not provided[/dim]", "[dim]will be skipped[/dim]")
+            component_table.add_row(
+                display_name, 
+                "[dim]○ not provided[/dim]", 
+                "[dim]will be skipped[/dim]"
+            )
     
     if skip_tui:
         component_table.add_row("TUI Binary", "[dim]○ skipped[/dim]", "[dim]--skip-tui flag[/dim]")
@@ -1571,6 +1735,7 @@ async def _build_binary_async(
         f"Output: [cyan]{output_path}[/cyan]\n"
         f"Version: [cyan]{version}[/cyan]\n"
         f"Strict mode: [cyan]{'yes' if strict else 'no'}[/cyan]\n"
+        f"Auto-detect: [cyan]{'yes' if auto_detect else 'no'}[/cyan]\n"
     )
     
     console.print(
@@ -1590,13 +1755,31 @@ async def _build_binary_async(
         components[k] and components[k].exists() 
         for k in ["ollama_binary", "kiwix_serve_binary", "kiwix_manage_binary", "tui_binary"]
     )
+    has_webui = components["webui_dir"] and components["webui_dir"].exists() and not skip_webui
     
-    if not has_python and not has_binaries:
-        console.print(
-            "[yellow]⚠ Warning:[/yellow] No components provided. The fat binary will only contain "
-            "the launcher and application code.\n"
-            "[dim]This is useful for development but won't work as a standalone binary.[/dim]\n"
-        )
+    if not has_python and not has_binaries and not has_webui:
+        if strict:
+            console.print(
+                Panel(
+                    "[bold red]✗ Build failed - No components provided[/bold red]\n\n"
+                    "No components were provided or auto-detected. In strict mode (default),\n"
+                    "at least one component must be bundled.\n\n"
+                    "[bold]To fix this:[/bold]\n"
+                    "  1. Run [cyan]doomsday download-components[/cyan] to download components\n"
+                    "  2. Build TUI: [cyan]cd tui && cargo build --release[/cyan]\n"
+                    "  3. Build WebUI: [cyan]cd webui && npm install && npm run build[/cyan]\n\n"
+                    "Or use [cyan]--no-strict[/cyan] to build without components (dev only).",
+                    title="[bold red]Build Failed[/bold red]",
+                    border_style="red",
+                )
+            )
+            raise typer.Exit(1)
+        else:
+            console.print(
+                "[yellow]⚠ Warning:[/yellow] No components provided. The fat binary will only contain "
+                "the launcher and application code.\n"
+                "[dim]This is useful for development but won't work as a standalone binary.[/dim]\n"
+            )
     
     # Create builder
     builder = BundleBuilder(

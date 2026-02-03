@@ -787,15 +787,21 @@ but running from outside the folder worked due to development mode fallback.
   - Added post-build summary showing what was actually bundled
   - Clear distinction: `✓ provided` vs `○ not provided` vs `✗ not found`
 
-- [x] **BUILD-FIX-003**: Add `--strict` flag to fail on missing components
-  - Without `--strict`: warns if requested component not bundled
-  - With `--strict`: fails build if any provided component not bundled
-  - Helps catch configuration errors early
+- [x] **BUILD-FIX-003**: Strict mode now default (opt-out with --no-strict)
+  - Changed `--strict` to `--no-strict` (strict is now the default)
+  - Build fails if no components are provided/detected in strict mode
+  - Use `--no-strict` for development builds without components
 
-- [x] **BUILD-FIX-004**: Update SPECS.md with binary format details
+- [x] **BUILD-FIX-004**: Add component auto-detection
+  - Components auto-detected from `~/.cache/doomsday/downloads/extracted/`
+  - Also checks Makefile paths: `launcher/`, `tui/`, `webui/build/`
+  - User-provided paths take precedence over auto-detected
+  - Use `--no-auto-detect` to disable auto-detection
+
+- [x] **BUILD-FIX-005**: Update SPECS.md with binary format details
   - Documented trailer format (28 bytes)
   - Added archive marker documentation
-  - Updated build-binary CLI examples with --strict
+  - Updated build-binary CLI examples
 
 ### Binary Format (Corrected)
 
@@ -821,22 +827,27 @@ but running from outside the folder worked due to development mode fallback.
 │ Building Fat Binary                                                                                   │
 │ Output: ./dist/doomsday                                                                               │
 │ Strict mode: yes                                                                                      │
+│ Auto-detect: yes                                                                                      │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Component           ┃ Status         ┃ Path/Action                        ┃
-┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ Tui Binary          │ ✓ provided     │ ../tui/target/release/doomsday-tui │
-│ Python Dir          │ ○ not provided │ will be skipped                    │
-│ ...                 │                │                                    │
-└─────────────────────┴────────────────┴────────────────────────────────────┘
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Component           ┃ Status         ┃ Path/Source                                  ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Python Dir          │ ✓ found        │ ~/.cache/doomsday/.../python (auto)          │
+│ Tui Binary          │ ✓ found        │ tui/target/release/doomsday-tui (auto)       │
+│ Webui Dir           │ ✓ found        │ webui/build (auto)                           │
+│ Ollama Binary       │ ○ not provided │ will be skipped                              │
+│ ...                 │                │                                              │
+└─────────────────────┴────────────────┴──────────────────────────────────────────────┘
 
 Bundled Components:
 ┏━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
 ┃ Component    ┃ Status    ┃
 ┡━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ python       │ ✓ bundled │
 │ tui          │ ✓ bundled │
-│ python       │ ○ skipped │
+│ webui        │ ✓ bundled │
+│ ollama       │ ○ skipped │
 │ ...          │           │
 └──────────────┴───────────┘
 ```
