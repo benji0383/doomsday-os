@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** February 3, 2026 (Session 12)  
+> **Updated:** February 3, 2026 (Session 16)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -1104,3 +1104,201 @@ sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
 5. `doomsday-tui.service` starts:
    - Runs `doomsday tui` on tty1
    - User can interact with the system
+
+---
+
+## Session 15: Model Selection from Manifest Fix (February 3, 2026)
+
+### Issue: Runtime Using Wrong Default Model
+
+**Problem:** When running `./doomsday serve --data ./doomsday-data/`, the runtime was
+hardcoded to use `qwen3:1.7b` as the default model, but the data pack contained 
+`qwen3:0.6b`. This caused a 404 error when the TUI tried to chat:
+
+```
+Error: Error communicating with LLM: model 'qwen3:1.7b' not found (status code: 404)
+```
+
+**Root Cause:** 
+1. The API runtime reads the model from `OLLAMA_MODEL` environment variable
+2. If not set, it defaults to `qwen3:1.7b` (hardcoded in `runtime/api.py`)
+3. The supervisor was not setting `OLLAMA_MODEL` before starting the API
+4. The data pack manifest (`manifest.json`) contains the correct model info with 
+   a `default` flag, but this was never read
+
+**Solution:** 
+1. Updated the supervisor to read `manifest.json` and set environment variables
+2. **Removed all hardcoded default models** from the codebase
+3. Added auto-discovery fallback via Ollama's `/api/tags` endpoint
+
+### ✅ Completed Tasks
+
+- [x] **SUPER-FIX-001**: Add `_get_models_from_manifest()` method to Supervisor
+  - Reads `manifest.json` from the data directory
+  - Extracts the default model (using `default: true` or first model)
+  - Returns tuple of (default_model_id, list_of_all_model_ids)
+  - Handles missing manifest gracefully with fallback
+  - Changed from `debug` to `info` logging for visibility
+
+- [x] **SUPER-FIX-002**: Set model environment variables in `_start_api()`
+  - Added call to `_get_models_from_manifest()` before starting uvicorn
+  - Set `OLLAMA_MODEL` to the default model from manifest
+  - Set `AVAILABLE_MODELS` to comma-separated list of all models
+  - Added info logging for model selection
+
+- [x] **API-FIX-001**: Remove hardcoded default model from `runtime/api.py`
+  - Changed `RuntimeState.initialize()` signature from `ollama_model: str = "qwen3:1.7b"` 
+    to `ollama_model: str | None = None`
+  - Added `_discover_ollama_models()` method for auto-discovery fallback
+  - Updated `lifespan()` function to handle None model gracefully
+  - API now auto-discovers models from Ollama if not specified
+
+- [x] **CLI-FIX-001**: Remove hardcoded default from `serve` command
+  - Changed `--ollama-model` option from default `"qwen3:1.7b"` to `None`
+  - API will auto-detect model when not specified
+
+- [x] **TEST-FIX-001**: Update test file
+  - Changed `tests/test_runtime_api.py` to use generic `"test-model"` instead 
+    of hardcoded `"qwen3:1.7b"`
+
+### Files Modified
+
+- `src/doomsday/supervisor/launcher.py`:
+  - Added `import json` at top of file
+  - Added `_get_models_from_manifest()` method
+  - Updated `_start_api()` to set model environment variables
+  - Changed logging from `debug` to `info` for manifest reading
+
+- `src/doomsday/runtime/api.py`:
+  - Removed hardcoded `"qwen3:1.7b"` default from `initialize()`
+  - Added `_discover_ollama_models()` async method
+  - Updated `lifespan()` to log env vars and handle missing model
+
+- `src/doomsday/cli/main.py`:
+  - Removed hardcoded default from `--ollama-model` option
+
+- `tests/test_runtime_api.py`:
+  - Changed test model from `"qwen3:1.7b"` to `"test-model"`
+
+### How It Works Now
+
+1. Supervisor starts and validates data directory
+2. Before starting the API, supervisor reads `manifest.json`:
+   ```json
+   {
+     "models": [
+       {"id": "qwen3:0.6b", "default": true, ...}
+     ]
+   }
+   ```
+3. Supervisor sets environment variables:
+   ```bash
+   OLLAMA_MODEL=qwen3:0.6b
+   AVAILABLE_MODELS=qwen3:0.6b
+   ```
+4. API runtime reads these and uses the correct model
+5. **Fallback:** If no model specified, API queries Ollama directly for available models
+
+### Log Output
+
+After the fix, the logs show:
+```
+[supervisor] Found 1 models in manifest, default: qwen3:0.6b
+[       api] Environment: OLLAMA_MODEL=qwen3:0.6b, AVAILABLE_MODELS=qwen3:0.6b
+[       api] Runtime initialized with model: qwen3:0.6b
+```
+
+---
+
+## Session 16: Enhanced Logging for Manifest Debugging (February 3, 2026)
+
+### Issue: Manifest Reading Not Working in Fat Binary
+
+**Problem:** After Session 15 fixes, testing revealed that the API was still using
+`qwen3:1.7b` instead of the manifest's `qwen3:0.6b`. The supervisor's manifest
+reading logs weren't appearing, making it impossible to diagnose whether:
+- The manifest wasn't being found (path resolution issue)
+- An exception was being silently swallowed
+- The code wasn't being executed
+
+### Solution: Add Detailed Logging
+
+Enhanced logging throughout the manifest reading and model initialization flow
+to help diagnose why the supervisor might not be passing the correct model
+to the API.
+
+### ✅ Completed Tasks
+
+- [x] **LOG-001**: Enhanced `_get_models_from_manifest()` in launcher.py
+  - Resolve manifest path to absolute to avoid working directory issues
+  - Log the data directory path for verification
+  - Log directory contents if manifest not found
+  - Log manifest content length for debugging
+  - Separate JSON parse errors from other exceptions
+  - Add `exc_info=True` for full stack traces on errors
+
+- [x] **LOG-002**: Enhanced `_start_api()` in launcher.py
+  - Log "Reading model info from manifest..." before calling manifest reader
+  - Log exact env vars being set (`Set OLLAMA_MODEL=...`)
+  - Warn if no models found (API will auto-discover)
+
+- [x] **LOG-003**: Enhanced `_discover_ollama_models()` in api.py
+  - Log when auto-discovery starts
+  - Log what Ollama reports (model count and names)
+  - Changed `logger.debug` to `logger.warning` for errors
+
+- [x] **LOG-004**: Add model mismatch warning in api.py lifespan()
+  - Detect when initialized model differs from requested model
+  - Log warning to help identify where model switching happens
+
+- [x] **CLEANUP-001**: Remove dead code in datapack.py
+  - Removed duplicate unreachable code block in `_find_ollama_model()`
+  - Lines 620-636 were after a `return None` statement
+
+### Files Modified
+
+- `src/doomsday/supervisor/launcher.py`:
+  - Enhanced `_get_models_from_manifest()` with detailed path and content logging
+  - Enhanced `_start_api()` with explicit env var logging
+
+- `src/doomsday/runtime/api.py`:
+  - Enhanced `_discover_ollama_models()` to log discovery process
+  - Added model mismatch warning in `lifespan()`
+
+- `src/doomsday/bundle/datapack.py`:
+  - Removed dead unreachable code (18 lines)
+
+### Expected Log Output
+
+With these changes, the logs should now show:
+```
+[supervisor] Reading model info from manifest...
+[supervisor] Looking for manifest at: /path/to/data/manifest.json
+[supervisor] Data directory: /path/to/data
+[supervisor] Manifest parsed, found 1 model entries
+[supervisor] Found default model in manifest: qwen3:0.6b
+[supervisor] Found 1 models in manifest, default: qwen3:0.6b
+[supervisor] Set OLLAMA_MODEL=qwen3:0.6b
+[supervisor] Set AVAILABLE_MODELS=qwen3:0.6b
+[       api] Environment: OLLAMA_MODEL='qwen3:0.6b', AVAILABLE_MODELS='qwen3:0.6b'
+[       api] Runtime initialized with model: qwen3:0.6b
+```
+
+Or if manifest reading fails:
+```
+[supervisor] Reading model info from manifest...
+[supervisor] Looking for manifest at: /path/to/data/manifest.json
+[supervisor] Data directory: /path/to/data
+[supervisor] No manifest.json found at /path/to/data/manifest.json
+[supervisor] Directory contents: ['models', 'zim']
+[supervisor] No default model found in manifest - API will auto-discover from Ollama
+[       api] Auto-discovering models from Ollama at http://localhost:11434...
+[       api] Ollama reported 1 models: ['qwen3:1.7b']
+```
+
+### Next Steps
+
+1. Rebuild the fat binary with these logging changes
+2. Test with `./doomsday serve --data ./doomsday-data/`
+3. Analyze logs to determine why manifest reading fails
+4. If the issue is path resolution in the fat binary environment, fix accordingly

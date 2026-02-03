@@ -617,24 +617,6 @@ class DataPackBuilder:
 
         return None
 
-        # Parse model_id to get name and tag
-        if ":" in model_id:
-            name, tag = model_id.split(":", 1)
-        else:
-            name, tag = model_id, "latest"
-
-        # Find the manifest file
-        manifest_path = ollama_models / "manifests" / "registry.ollama.ai" / "library" / name / tag
-
-        if manifest_path.exists():
-            try:
-                manifest = json.loads(manifest_path.read_text())
-                return (manifest_path, manifest)
-            except (json.JSONDecodeError, OSError):
-                pass
-
-        return None
-
     def _copy_ollama_model(
         self,
         model_id: str,

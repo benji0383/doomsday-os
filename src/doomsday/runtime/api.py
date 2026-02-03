@@ -80,7 +80,7 @@ class AgentListResponse(BaseModel):
 
 class ModelInfo(BaseModel):
     """Public model information."""
-    
+
     id: str = Field(description="Model identifier (e.g., qwen3:4b)")
     name: str = Field(description="Human-readable name")
     active: bool = Field(description="Whether this is the currently active model")
@@ -90,7 +90,7 @@ class ModelInfo(BaseModel):
 
 class ModelListResponse(BaseModel):
     """Response for model listing endpoint."""
-    
+
     models: list[ModelInfo] = Field(description="List of available models")
     active_model_id: str | None = Field(description="Currently active model ID")
     count: int = Field(description="Total number of models")
@@ -98,12 +98,13 @@ class ModelListResponse(BaseModel):
 
 class ModelSelectRequest(BaseModel):
     """Request body for model selection endpoint."""
+
     pass  # No body needed, model ID is in URL
 
 
 class ModelSelectResponse(BaseModel):
     """Response for model selection endpoint."""
-    
+
     status: str = Field(description="Selection status")
     model_id: str = Field(description="Selected model ID")
     model_name: str = Field(description="Selected model name")
@@ -162,7 +163,7 @@ class RuntimeState:
         self.agent_registry: AgentRegistry | None = None
         self.conversations: dict[str, Conversation] = {}
         self.agents: dict[str, SimpleAgent] = {}
-        
+
         # Multi-model support
         self.available_models: list[dict[str, Any]] = []  # List of available models
         self.active_model_id: str | None = None
@@ -177,16 +178,16 @@ class RuntimeState:
     ) -> None:
         """
         Initialize all runtime components.
-        
+
         Args:
             ollama_host: Ollama server URL
-            ollama_model: Default model to use (will be the active model). If None, 
+            ollama_model: Default model to use (will be the active model). If None,
                           attempts to auto-detect from Ollama or fails gracefully.
             kiwix_url: Kiwix server URL
             available_models: List of available model IDs (if None, attempts to discover)
         """
         self.ollama_host = ollama_host
-        
+
         # If no model specified, try to discover from Ollama
         if not ollama_model and not available_models:
             logger.info("No model specified, attempting to discover from Ollama...")
@@ -196,8 +197,10 @@ class RuntimeState:
                 ollama_model = discovered[0]
                 logger.info(f"Discovered models from Ollama: {discovered}")
             else:
-                logger.warning("No models discovered from Ollama. Agent functionality will be limited.")
-        
+                logger.warning(
+                    "No models discovered from Ollama. Agent functionality will be limited."
+                )
+
         # Initialize available models
         if available_models:
             self.available_models = [{"id": m, "name": m} for m in available_models]
@@ -205,14 +208,14 @@ class RuntimeState:
             self.available_models = [{"id": ollama_model, "name": ollama_model}]
         else:
             self.available_models = []
-        
+
         # Set active model (can be None if no models available)
         self.active_model_id = ollama_model
-        
+
         # Create Ollama client for active model if we have one
         if ollama_model:
             self.ollama_clients[ollama_model] = OllamaClient(host=ollama_host, model=ollama_model)
-        
+
         # Initialize Kiwix client
         self.kiwix = KiwixClient(base_url=kiwix_url)
 
@@ -237,11 +240,11 @@ class RuntimeState:
         """Recreate agent instances with the current active model."""
         if not self.agent_registry or not self.active_model_id:
             return
-            
+
         ollama = self.get_active_ollama_client()
         if not ollama:
             return
-            
+
         self.agents.clear()
         for config in self.agent_registry.get_all_configs():
             agent = create_simple_agent(
@@ -262,60 +265,72 @@ class RuntimeState:
     async def _discover_ollama_models(self, ollama_host: str) -> list[str]:
         """
         Discover available models from Ollama server.
-        
+
         Args:
             ollama_host: Ollama server URL
-            
+
         Returns:
             List of model IDs available on the server
         """
         import httpx
-        
+
+        logger.info(f"Auto-discovering models from Ollama at {ollama_host}...")
+
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(f"{ollama_host}/api/tags")
                 if response.status_code == 200:
                     data = response.json()
                     models = data.get("models", [])
-                    return [m.get("name", m.get("model", "")) for m in models if m.get("name") or m.get("model")]
+                    model_names = [
+                        m.get("name", m.get("model", ""))
+                        for m in models
+                        if m.get("name") or m.get("model")
+                    ]
+                    logger.info(f"Ollama reported {len(model_names)} models: {model_names}")
+                    return model_names
+                else:
+                    logger.warning(f"Ollama /api/tags returned status {response.status_code}")
         except Exception as e:
-            logger.debug(f"Failed to discover models from Ollama: {e}")
-        
+            logger.warning(f"Failed to discover models from Ollama: {e}")
+
         return []
 
     async def switch_model(self, model_id: str) -> bool:
         """
         Switch to a different model.
-        
+
         Args:
             model_id: The model ID to switch to
-            
+
         Returns:
             True if switch was successful, False otherwise
         """
         # Check if model is available
         if not any(m["id"] == model_id for m in self.available_models):
             return False
-        
+
         # Create Ollama client for this model if not exists
         if model_id not in self.ollama_clients:
             self.ollama_clients[model_id] = OllamaClient(host=self.ollama_host, model=model_id)
-        
+
         self.active_model_id = model_id
-        
+
         # Recreate agents with new model
         await self._recreate_agents()
-        
+
         logger.info(f"Switched to model: {model_id}")
         return True
 
     def add_available_model(self, model_id: str, model_name: str | None = None) -> None:
         """Add a model to the available models list."""
         if not any(m["id"] == model_id for m in self.available_models):
-            self.available_models.append({
-                "id": model_id,
-                "name": model_name or model_id,
-            })
+            self.available_models.append(
+                {
+                    "id": model_id,
+                    "name": model_name or model_id,
+                }
+            )
 
     async def shutdown(self) -> None:
         """Clean up resources."""
@@ -337,34 +352,42 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan handler."""
     # Startup
     logger.info("Starting Doomsday Agent Runtime...")
-    
+
     # Read configuration from environment
     ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
     ollama_model = os.environ.get("OLLAMA_MODEL")  # No default - will auto-discover if not set
     kiwix_url = os.environ.get("KIWIX_URL", "http://localhost:8080")
-    
-    logger.info(f"Environment: OLLAMA_MODEL={ollama_model!r}, AVAILABLE_MODELS={os.environ.get('AVAILABLE_MODELS')!r}")
-    
+
+    logger.info(
+        f"Environment: OLLAMA_MODEL={ollama_model!r}, AVAILABLE_MODELS={os.environ.get('AVAILABLE_MODELS')!r}"
+    )
+
     # Parse available models from environment (comma-separated)
     available_models_str = os.environ.get("AVAILABLE_MODELS", "")
     if available_models_str:
         available_models = [m.strip() for m in available_models_str.split(",") if m.strip()]
     else:
         available_models = None
-    
+
     await state.initialize(
         ollama_host=ollama_host,
         ollama_model=ollama_model,
         kiwix_url=kiwix_url,
         available_models=available_models,
     )
-    
+
     # Log actual active model (may have been auto-discovered)
     if state.active_model_id:
         logger.info(f"Runtime initialized with model: {state.active_model_id}")
+        # Warn if the active model differs from what was requested
+        if ollama_model and state.active_model_id != ollama_model:
+            logger.warning(
+                f"Model mismatch! Requested '{ollama_model}' but using '{state.active_model_id}'. "
+                "Check that the model exists in the data pack and Ollama loaded it correctly."
+            )
     else:
         logger.warning("Runtime initialized without any model - chat functionality will be limited")
-    
+
     if state.available_models:
         logger.info(f"Available models: {[m['id'] for m in state.available_models]}")
 
@@ -409,12 +432,12 @@ WEBUI_PATH = os.environ.get("DOOMSDAY_WEBUI_PATH", "/opt/doomsday/webui")
 def _get_webui_path() -> Path | None:
     """
     Get the path to the web UI static files.
-    
+
     Looks in several locations:
     1. DOOMSDAY_WEBUI_PATH environment variable
     2. /opt/doomsday/webui (production)
     3. webui/build relative to project root (development)
-    
+
     Returns None if no web UI is found.
     """
     # Check environment variable first
@@ -423,17 +446,17 @@ def _get_webui_path() -> Path | None:
         path = Path(env_path)
         if path.exists() and (path / "index.html").exists():
             return path
-    
+
     # Check production location
     prod_path = Path("/opt/doomsday/webui")
     if prod_path.exists() and (prod_path / "index.html").exists():
         return prod_path
-    
+
     # Check development location (relative to this file)
     dev_path = Path(__file__).parent.parent.parent.parent / "webui" / "build"
     if dev_path.exists() and (dev_path / "index.html").exists():
         return dev_path
-    
+
     return None
 
 
@@ -442,11 +465,7 @@ _webui_path = _get_webui_path()
 if _webui_path:
     logger.info(f"Serving web UI from: {_webui_path}")
     # Mount _app directory for immutable assets (JS/CSS)
-    app.mount(
-        "/_app",
-        StaticFiles(directory=str(_webui_path / "_app")),
-        name="webui_app"
-    )
+    app.mount("/_app", StaticFiles(directory=str(_webui_path / "_app")), name="webui_app")
 else:
     logger.warning("Web UI not found. API-only mode.")
 
@@ -461,7 +480,7 @@ else:
 async def root():
     """
     Serve the web UI index page.
-    
+
     If the web UI is not available, returns API info.
     """
     webui_path = _get_webui_path()
@@ -471,7 +490,7 @@ async def root():
         "service": "Doomsday Agent Runtime",
         "version": "1.0.0",
         "api_docs": "/docs",
-        "message": "Web UI not available. Use /docs for API documentation."
+        "message": "Web UI not available. Use /docs for API documentation.",
     }
 
 
@@ -561,7 +580,7 @@ async def get_agent(agent_id: str) -> AgentInfo:
 async def list_models() -> ModelListResponse:
     """
     List all available LLM models.
-    
+
     Returns the list of models that can be used, along with
     which model is currently active.
     """
@@ -576,7 +595,7 @@ async def list_models() -> ModelListResponse:
                 size_gb=model_info.get("size_gb", 0.0),
             )
         )
-    
+
     return ModelListResponse(
         models=models,
         active_model_id=state.active_model_id,
@@ -596,7 +615,7 @@ async def get_model(model_id: str) -> ModelInfo:
                 min_ram_gb=model_info.get("min_ram_gb", 0),
                 size_gb=model_info.get("size_gb", 0.0),
             )
-    
+
     raise HTTPException(status_code=404, detail=f"Model not found: {model_id}")
 
 
@@ -604,24 +623,21 @@ async def get_model(model_id: str) -> ModelInfo:
 async def select_model(model_id: str) -> ModelSelectResponse:
     """
     Select a model as the active model for new chats.
-    
+
     This will switch the runtime to use the specified model
     for all subsequent chat requests (unless overridden per-request).
     """
     success = await state.switch_model(model_id)
     if not success:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Model not found or unavailable: {model_id}"
-        )
-    
+        raise HTTPException(status_code=404, detail=f"Model not found or unavailable: {model_id}")
+
     # Get model name
     model_name = model_id
     for model_info in state.available_models:
         if model_info["id"] == model_id:
             model_name = model_info.get("name", model_id)
             break
-    
+
     return ModelSelectResponse(
         status="selected",
         model_id=model_id,
@@ -660,7 +676,7 @@ async def _stream_chat_response(
                     "arguments": event.arguments,
                 }
                 yield f"data: {json.dumps(event_data)}\n\n"
-                
+
             elif isinstance(event, ToolResultEvent):
                 # Yield tool result event
                 event_data = {
@@ -671,7 +687,7 @@ async def _stream_chat_response(
                     "error": event.error,
                 }
                 yield f"data: {json.dumps(event_data)}\n\n"
-                
+
             elif isinstance(event, MessageChunkEvent):
                 # Yield message chunk
                 full_response += event.content
@@ -680,12 +696,12 @@ async def _stream_chat_response(
                     "content": event.content,
                 }
                 yield f"data: {json.dumps(event_data)}\n\n"
-                
+
             elif isinstance(event, DoneEvent):
                 # Add assistant response to conversation
                 assistant_msg = Message(role="assistant", content=full_response)
                 conversation.add_message(assistant_msg)
-                
+
                 # Send completion event
                 done_data = {
                     "type": "done",
@@ -693,7 +709,7 @@ async def _stream_chat_response(
                     "message_count": len(conversation.messages),
                 }
                 yield f"data: {json.dumps(done_data)}\n\n"
-                
+
             elif isinstance(event, ErrorEvent):
                 error_data = {
                     "type": "error",
@@ -718,7 +734,7 @@ async def chat(request: ChatRequest) -> StreamingResponse:
     - tool_call events: When the agent calls a tool
     - done events: When the response is complete
     - error events: If an error occurs
-    
+
     Supports optional model_id override to use a different model for this chat.
     """
     if not state.agent_registry:
@@ -730,10 +746,7 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         # Temporarily switch to requested model
         success = await state.switch_model(request.model_id)
         if not success:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Model not available: {request.model_id}"
-            )
+            raise HTTPException(status_code=400, detail=f"Model not available: {request.model_id}")
 
     # Get agent (may have been recreated with new model)
     agent = state.agents.get(request.agent_id)
@@ -853,28 +866,28 @@ async def robots_txt() -> FileResponse:
 async def spa_fallback(path: str) -> FileResponse:
     """
     SPA fallback route for client-side routing.
-    
+
     Serves the index.html for any non-API routes to support
     client-side routing in the SvelteKit web UI.
     """
     # Skip API routes (they should have been handled already)
     if path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API endpoint not found")
-    
+
     webui_path = _get_webui_path()
     if not webui_path:
         raise HTTPException(status_code=404, detail="Web UI not available")
-    
+
     # Try to serve the exact file first (for static assets)
     file_path = webui_path / path
     if file_path.exists() and file_path.is_file():
         return FileResponse(file_path)
-    
+
     # Fall back to index.html for SPA routing
     index_path = webui_path / "index.html"
     if index_path.exists():
         return FileResponse(index_path)
-    
+
     raise HTTPException(status_code=404, detail="Page not found")
 
 
