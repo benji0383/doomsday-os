@@ -146,6 +146,15 @@ min_ram_gb = 2
 recommended_for = ["low-ram", "summarization"]
 supports_tools = true
 
+[[model]]
+id = "qwen3:0.6b"
+name = "Qwen 3 0.6B"
+description = "Minimal version of Qwen 3. Basic reasoning and tool use with extremely low resource requirements."
+size_gb = 0.5
+min_ram_gb = 1
+recommended_for = ["ultra-low-ram", "minimal-power"]
+supports_tools = true
+
 # ============================================================================
 # Binary Components - For Fat Binary Build
 # These are external dependencies bundled into the doomsday fat binary
