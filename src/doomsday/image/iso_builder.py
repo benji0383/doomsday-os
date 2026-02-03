@@ -130,9 +130,14 @@ UnifiedKernelImages=no
 Packages=
     # Boot essentials
     systemd
-    systemd-boot
     kernel-core
     linux-firmware
+    
+    # GRUB bootloader (EFI)
+    grub2-efi-x64
+    grub2-efi-x64-modules
+    shim-x64
+    efibootmgr
     
     # Required for extraction
     tar
