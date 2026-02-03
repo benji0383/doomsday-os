@@ -171,7 +171,7 @@ class RuntimeState:
     async def initialize(
         self,
         ollama_host: str = "http://localhost:11434",
-        ollama_model: str = "qwen3:1.7b",
+        ollama_model: str | None = None,
         kiwix_url: str = "http://localhost:8080",
         available_models: list[str] | None = None,
     ) -> None:
@@ -180,23 +180,38 @@ class RuntimeState:
         
         Args:
             ollama_host: Ollama server URL
-            ollama_model: Default model to use (will be the active model)
+            ollama_model: Default model to use (will be the active model). If None, 
+                          attempts to auto-detect from Ollama or fails gracefully.
             kiwix_url: Kiwix server URL
-            available_models: List of available model IDs (if None, just use ollama_model)
+            available_models: List of available model IDs (if None, attempts to discover)
         """
         self.ollama_host = ollama_host
+        
+        # If no model specified, try to discover from Ollama
+        if not ollama_model and not available_models:
+            logger.info("No model specified, attempting to discover from Ollama...")
+            discovered = await self._discover_ollama_models(ollama_host)
+            if discovered:
+                available_models = discovered
+                ollama_model = discovered[0]
+                logger.info(f"Discovered models from Ollama: {discovered}")
+            else:
+                logger.warning("No models discovered from Ollama. Agent functionality will be limited.")
         
         # Initialize available models
         if available_models:
             self.available_models = [{"id": m, "name": m} for m in available_models]
-        else:
+        elif ollama_model:
             self.available_models = [{"id": ollama_model, "name": ollama_model}]
+        else:
+            self.available_models = []
         
-        # Set active model
+        # Set active model (can be None if no models available)
         self.active_model_id = ollama_model
         
-        # Create Ollama client for active model
-        self.ollama_clients[ollama_model] = OllamaClient(host=ollama_host, model=ollama_model)
+        # Create Ollama client for active model if we have one
+        if ollama_model:
+            self.ollama_clients[ollama_model] = OllamaClient(host=ollama_host, model=ollama_model)
         
         # Initialize Kiwix client
         self.kiwix = KiwixClient(base_url=kiwix_url)
@@ -243,6 +258,30 @@ class RuntimeState:
         if not self.active_model_id:
             return None
         return self.ollama_clients.get(self.active_model_id)
+
+    async def _discover_ollama_models(self, ollama_host: str) -> list[str]:
+        """
+        Discover available models from Ollama server.
+        
+        Args:
+            ollama_host: Ollama server URL
+            
+        Returns:
+            List of model IDs available on the server
+        """
+        import httpx
+        
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(f"{ollama_host}/api/tags")
+                if response.status_code == 200:
+                    data = response.json()
+                    models = data.get("models", [])
+                    return [m.get("name", m.get("model", "")) for m in models if m.get("name") or m.get("model")]
+        except Exception as e:
+            logger.debug(f"Failed to discover models from Ollama: {e}")
+        
+        return []
 
     async def switch_model(self, model_id: str) -> bool:
         """
@@ -301,8 +340,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     
     # Read configuration from environment
     ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-    ollama_model = os.environ.get("OLLAMA_MODEL", "qwen3:1.7b")
+    ollama_model = os.environ.get("OLLAMA_MODEL")  # No default - will auto-discover if not set
     kiwix_url = os.environ.get("KIWIX_URL", "http://localhost:8080")
+    
+    logger.info(f"Environment: OLLAMA_MODEL={ollama_model!r}, AVAILABLE_MODELS={os.environ.get('AVAILABLE_MODELS')!r}")
     
     # Parse available models from environment (comma-separated)
     available_models_str = os.environ.get("AVAILABLE_MODELS", "")
@@ -317,7 +358,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         kiwix_url=kiwix_url,
         available_models=available_models,
     )
-    logger.info(f"Runtime initialized with model: {ollama_model}")
+    
+    # Log actual active model (may have been auto-discovered)
+    if state.active_model_id:
+        logger.info(f"Runtime initialized with model: {state.active_model_id}")
+    else:
+        logger.warning("Runtime initialized without any model - chat functionality will be limited")
+    
     if state.available_models:
         logger.info(f"Available models: {[m['id'] for m in state.available_models]}")
 

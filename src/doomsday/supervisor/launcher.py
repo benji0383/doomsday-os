@@ -301,8 +301,10 @@ class Supervisor:
         """
         manifest_path = self.config.data_dir / "manifest.json"
         
+        logger.info(f"Looking for manifest at: {manifest_path}")
+        
         if not manifest_path.exists():
-            logger.debug(f"No manifest.json found at {manifest_path}")
+            logger.warning(f"No manifest.json found at {manifest_path}")
             return None, []
         
         try:
@@ -310,7 +312,7 @@ class Supervisor:
             models = manifest_data.get("models", [])
             
             if not models:
-                logger.debug("Manifest has no models")
+                logger.warning("Manifest exists but has no models")
                 return None, []
             
             # Get all model IDs
@@ -327,6 +329,7 @@ class Supervisor:
             if not default_model and model_ids:
                 default_model = model_ids[0]
             
+            logger.info(f"Found {len(model_ids)} models in manifest, default: {default_model}")
             return default_model, model_ids
             
         except Exception as e:

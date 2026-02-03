@@ -143,13 +143,13 @@ class TestRuntimeState:
         runtime = RuntimeState()
         await runtime.initialize(
             ollama_host="http://localhost:11434",
-            ollama_model="qwen3:1.7b",
+            ollama_model="test-model",  # Use generic model name for tests
             kiwix_url="http://localhost:8080",
         )
 
         # Multi-model support: check active model and ollama clients
-        assert runtime.active_model_id == "qwen3:1.7b"
-        assert "qwen3:1.7b" in runtime.ollama_clients
+        assert runtime.active_model_id == "test-model"
+        assert "test-model" in runtime.ollama_clients
         assert runtime.get_active_ollama_client() is not None
         assert runtime.kiwix is not None
         assert runtime.tool_registry is not None

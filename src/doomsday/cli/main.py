@@ -935,9 +935,9 @@ def serve(
         help="Ollama server URL.",
     ),
     ollama_model: str = typer.Option(
-        "qwen3:1.7b",
+        None,
         "--ollama-model",
-        help="Ollama model to use.",
+        help="Ollama model to use. If not specified, will auto-discover from Ollama.",
     ),
     kiwix_url: str = typer.Option(
         "http://localhost:8080",
@@ -961,14 +961,16 @@ def serve(
 
     # Set environment variables for the runtime
     os.environ["OLLAMA_HOST"] = ollama_host
-    os.environ["OLLAMA_MODEL"] = ollama_model
+    if ollama_model:
+        os.environ["OLLAMA_MODEL"] = ollama_model
     os.environ["KIWIX_URL"] = kiwix_url
 
+    model_display = ollama_model if ollama_model else "auto-detect"
     console.print(
         Panel(
             f"[bold green]🚀 Starting Agent Runtime[/bold green]\n\n"
             f"API: [cyan]http://{host}:{port}[/cyan]\n"
-            f"Ollama: [cyan]{ollama_host}[/cyan] ({ollama_model})\n"
+            f"Ollama: [cyan]{ollama_host}[/cyan] ({model_display})\n"
             f"Kiwix: [cyan]{kiwix_url}[/cyan]",
             title="[bold]doomsday serve[/bold]",
             border_style="green",
