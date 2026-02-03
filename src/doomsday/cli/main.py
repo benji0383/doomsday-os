@@ -1763,6 +1763,11 @@ def build_binary(
         "--skip-webui",
         help="Skip bundling the Web UI.",
     ),
+    skip_gpu_libs: bool = typer.Option(
+        False,
+        "--skip-gpu-libs",
+        help="Skip GPU libraries (CUDA/Vulkan ~4GB), include only CPU optimization libs (~7MB).",
+    ),
     no_strict: bool = typer.Option(
         False,
         "--no-strict",
@@ -1822,6 +1827,7 @@ def build_binary(
             launcher_binary=launcher_binary,
             skip_tui=skip_tui,
             skip_webui=skip_webui,
+            skip_gpu_libs=skip_gpu_libs,
             strict=strict,
             auto_detect=not no_auto_detect,
             version=version,
@@ -1947,6 +1953,7 @@ async def _build_binary_async(
     launcher_binary: str | None,
     skip_tui: bool,
     skip_webui: bool,
+    skip_gpu_libs: bool,
     strict: bool,
     auto_detect: bool,
     version: str,
@@ -2118,6 +2125,7 @@ async def _build_binary_async(
                 skip_tui=skip_tui,
                 skip_webui=skip_webui,
                 strict=strict,
+                include_gpu_libs=not skip_gpu_libs,
             )
 
             size_mb = result_path.stat().st_size / (1024 * 1024)
