@@ -203,9 +203,11 @@ The Rust launcher stub:
 3. **Validate**: Check extracted files are intact (quick hash check)
 4. **Set environment**:
    - `PYTHONHOME` → extracted Python
+   - `PYTHONPATH` → app directory (contains doomsday module)
    - `DOOMSDAY_ROOT` → extraction directory
    - `DOOMSDAY_DATA` → user-provided data path
-5. **Execute**: `exec` into appropriate component
+   - `PATH` → prepend bin/ and python/bin/ directories
+5. **Execute**: `exec` into appropriate component (using `python -m doomsday`)
 
 ### 2.5 Component Communication
 
@@ -249,8 +251,11 @@ All components communicate via localhost:
 - httpx (async HTTP client)
 - Pydantic (validation)
 - Rich (CLI output)
+- Typer (CLI framework)
 - aiosqlite (conversation storage)
-- ollama (client library, talks to llama-server)
+- ollama (client library, talks to Ollama server)
+- tomli + tomli_w (TOML parsing and writing)
+- pyyaml (YAML support)
 
 ### 3.2 LLM Server (Ollama)
 

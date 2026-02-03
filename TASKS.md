@@ -2,7 +2,7 @@
 
 > **Version:** 4.0.0  
 > **Created:** January 24, 2026  
-> **Updated:** January 30, 2026 (Session 11)  
+> **Updated:** February 3, 2026 (Session 12)  
 > **Status:** Fat Binary Architecture Pivot  
 
 ---
@@ -174,15 +174,18 @@ The following is already implemented and will be reused:
   - Verify extraction with quick checksum
   - Handle extraction failures gracefully
 
-- [x] **LAUNCH-005**: Implement environment setup ✅ (Session 6)
+- [x] **LAUNCH-005**: Implement environment setup ✅ (Session 6, updated Session 12)
   ```rust
   env::set_var("PYTHONHOME", extracted.join("python"));
+  env::set_var("PYTHONPATH", extracted.join("app"));  // For doomsday module
   env::set_var("DOOMSDAY_ROOT", &extracted);
   env::set_var("DOOMSDAY_DATA", &args.data);
+  // Also update PATH to include bin/ and python/bin/
   ```
 
-- [x] **LAUNCH-006**: Implement exec into Python ✅ (Session 6)
-  - For `doomsday --data ./data`: exec Python supervisor
+- [x] **LAUNCH-006**: Implement exec into Python ✅ (Session 6, updated Session 12)
+  - For `doomsday --data ./data`: exec `python -m doomsday run` (supervisor)
+  - For `doomsday serve`: exec `python -m doomsday run --headless`
   - For `doomsday tui`: exec TUI binary
   - For `doomsday extract`: just extract and exit
 
@@ -227,11 +230,12 @@ The following is already implemented and will be reused:
   - Cache downloads in `~/.cache/doomsday/downloads/`
   - Verify checksums
 
-- [x] **BUNDLE-004**: Implement Python bundling ✅ (Session 3)
+- [x] **BUNDLE-004**: Implement Python bundling ✅ (Session 3, updated Session 12)
   - Extract python-build-standalone
   - Install pip dependencies into site-packages:
     - fastapi, uvicorn, httpx, pydantic
-    - rich, aiosqlite, ollama, tomli
+    - rich, aiosqlite, ollama, tomli, tomli_w
+    - typer, pyyaml
   - Copy doomsday source to `app/doomsday/`
 
 - [x] **BUNDLE-005**: Implement binary collection ✅ (Session 3)
@@ -850,4 +854,67 @@ Bundled Components:
 │ ollama       │ ○ skipped │
 │ ...          │           │
 └──────────────┴───────────┘
+```
+
+---
+
+## Session 12: Fat Binary Python Module Fix (February 3, 2026)
+
+### Issue: Fat Binary Python Module Not Found
+
+**Problem:** When running `./doomsday serve --data ./data`, Python failed with:
+```
+ModuleNotFoundError: No module named 'doomsday'
+```
+
+The TUI command worked fine because it directly runs the `doomsday-tui` binary.
+
+**Root Causes:**
+
+1. **Missing `PYTHONPATH`**: The launcher set `PYTHONHOME` but not `PYTHONPATH`.
+   The doomsday module lives in `app/doomsday/` but Python didn't know to look there.
+
+2. **Wrong module invocation**: The launcher was calling `python -m doomsday.cli`
+   but `doomsday.cli` is a package without `__main__.py`. The correct invocation
+   is `python -m doomsday` which uses `doomsday/__main__.py`.
+
+3. **Missing pip package**: The bundle builder was missing `tomli_w` in the list
+   of packages to install, causing import failures after the module was found.
+
+### ✅ Completed Tasks
+
+- [x] **LAUNCH-FIX-001**: Add `PYTHONPATH` environment variable
+  - Added `python_path` field to `LauncherEnv` struct
+  - Set `PYTHONPATH` to point to `app/` directory in extracted archive
+  - Updated `LauncherEnv::apply()` to set the env var
+  - Updated tests to verify `python_path` is correctly set
+
+- [x] **LAUNCH-FIX-002**: Fix Python module invocation
+  - Changed `python -m doomsday.cli run` → `python -m doomsday run`
+  - Fixed in both `run_full_fat_binary()` and `run_serve()` functions
+  - The `doomsday/__main__.py` correctly imports and runs the CLI app
+
+- [x] **BUNDLE-FIX-001**: Add missing `tomli_w` pip package
+  - Added `tomli_w` to `_install_pip_packages()` in builder.py
+  - Added `tomli_w` to `_get_installed_packages()` list
+  - Required by `doomsday/config/loader.py` for TOML writing
+
+### Files Modified
+
+- `launcher/src/config.rs`: Added `python_path` field and `PYTHONPATH` env var
+- `launcher/src/runtime.rs`: Changed module invocation from `doomsday.cli` to `doomsday`
+- `src/doomsday/bundle/builder.py`: Added `tomli_w` to pip packages list
+- `SPECS.md`: Updated launcher environment variables documentation
+- `TASKS.md`: Updated session notes and package lists
+
+### Environment Variables Set by Launcher
+
+The launcher now sets these environment variables before executing Python:
+
+```rust
+env::set_var("DOOMSDAY_ROOT", &extracted);      // Extraction directory
+env::set_var("DOOMSDAY_DATA", &data_path);      // User's data directory
+env::set_var("PYTHONHOME", extracted.join("python"));  // Python installation
+env::set_var("PYTHONPATH", extracted.join("app"));     // For doomsday module
+// PATH also updated to include bin/ and python/bin/
 ```

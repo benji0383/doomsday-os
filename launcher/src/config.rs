@@ -81,16 +81,20 @@ pub struct LauncherEnv {
     pub doomsday_data: PathBuf,
     /// Path to the Python home directory.
     pub python_home: PathBuf,
+    /// Path to the Python application code (contains the doomsday module).
+    pub python_path: PathBuf,
 }
 
 impl LauncherEnv {
     /// Create a new launcher environment from the given paths.
     pub fn new(doomsday_root: PathBuf, doomsday_data: PathBuf) -> Self {
         let python_home = doomsday_root.join("python");
+        let python_path = doomsday_root.join("app");
         Self {
             doomsday_root,
             doomsday_data,
             python_home,
+            python_path,
         }
     }
     
@@ -99,6 +103,9 @@ impl LauncherEnv {
         std::env::set_var("DOOMSDAY_ROOT", &self.doomsday_root);
         std::env::set_var("DOOMSDAY_DATA", &self.doomsday_data);
         std::env::set_var("PYTHONHOME", &self.python_home);
+        
+        // Set PYTHONPATH so Python can find the doomsday module in app/
+        std::env::set_var("PYTHONPATH", &self.python_path);
         
         // Also update PATH to include our binaries
         let bin_dir = self.doomsday_root.join("bin");
@@ -176,5 +183,6 @@ mod tests {
         assert_eq!(env.doomsday_root, root);
         assert_eq!(env.doomsday_data, data);
         assert_eq!(env.python_home, PathBuf::from("/opt/doomsday/python"));
+        assert_eq!(env.python_path, PathBuf::from("/opt/doomsday/app"));
     }
 }

@@ -67,10 +67,11 @@ fn run_full_fat_binary(args: &Args, data_path: &PathBuf) -> LauncherResult<()> {
     env.apply();
     
     // Execute the Python supervisor
+    // Use `python -m doomsday` which runs __main__.py in the doomsday package
     let python_bin = extraction_dir.join("python/bin/python3");
     
     let mut cmd = Command::new(&python_bin);
-    cmd.arg("-m").arg("doomsday.cli");
+    cmd.arg("-m").arg("doomsday");
     cmd.arg("run");
     cmd.arg(data_path);
     
@@ -152,8 +153,9 @@ pub fn run_serve(args: &Args) -> LauncherResult<()> {
         
         let python_bin = extraction_dir.join("python/bin/python3");
         
+        // Use `python -m doomsday` which runs __main__.py in the doomsday package
         let mut cmd = Command::new(&python_bin);
-        cmd.arg("-m").arg("doomsday.cli");
+        cmd.arg("-m").arg("doomsday");
         cmd.arg("run");
         cmd.arg(&data_path);
         cmd.arg("--headless");  // serve is always headless

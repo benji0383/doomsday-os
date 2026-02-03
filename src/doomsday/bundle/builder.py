@@ -368,6 +368,7 @@ class BundleBuilder:
             "aiosqlite",
             "ollama",
             "tomli",
+            "tomli_w",
             "typer",
             "pyyaml",
         ]
@@ -399,6 +400,7 @@ class BundleBuilder:
             "aiosqlite",
             "ollama",
             "tomli",
+            "tomli_w",
             "typer",
             "pyyaml",
         ]
