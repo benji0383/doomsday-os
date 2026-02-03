@@ -1495,6 +1495,219 @@ async def _build_data_async(
             raise typer.Exit(1)
 
 
+@app.command("build-iso")
+def build_iso(
+    fat_binary: str = typer.Option(
+        "./dist/doomsday",
+        "--binary",
+        "-b",
+        help="Path to the fat binary.",
+    ),
+    data_pack: str = typer.Option(
+        "./dist/doomsday-data.tar.zst",
+        "--data",
+        "-d",
+        help="Path to the data pack (tar.zst).",
+    ),
+    output: str = typer.Option(
+        "./dist/doomsday.iso",
+        "--output",
+        "-o",
+        help="Output ISO file path.",
+    ),
+    keep_build_dir: bool = typer.Option(
+        False,
+        "--keep-build-dir",
+        help="Keep the build directory for debugging.",
+    ),
+    volume_label: str = typer.Option(
+        "DOOMSDAY",
+        "--label",
+        "-l",
+        help="Volume label for the ISO.",
+    ),
+) -> None:
+    """
+    Build a bootable Doomsday OS ISO image.
+
+    Creates a bootable ISO from the fat binary and data pack.
+    The ISO boots into a minimal Linux system that:
+
+    1. Extracts the data pack on first boot
+    2. Runs doomsday serve in the background
+    3. Launches the TUI on the console
+
+    Requires the fat binary and data pack to be built first:
+        doomsday build-binary
+        doomsday build-data
+
+    Example:
+        doomsday build-iso --binary ./dist/doomsday --data ./dist/doomsday-data.tar.zst
+    """
+    asyncio.run(
+        _build_iso_async(
+            fat_binary_path=fat_binary,
+            data_pack_path=data_pack,
+            output_path=output,
+            keep_build_dir=keep_build_dir,
+            volume_label=volume_label,
+        )
+    )
+
+
+async def _build_iso_async(
+    fat_binary_path: str,
+    data_pack_path: str,
+    output_path: str,
+    keep_build_dir: bool,
+    volume_label: str,
+) -> None:
+    """Async implementation of build-iso command."""
+    from rich.table import Table
+
+    from doomsday.image.iso_builder import (
+        ISOBuilder,
+        ISOBuildOptions,
+        ISOBuildProgress,
+        ISOBuildStatus,
+    )
+
+    fat_binary = Path(fat_binary_path)
+    data_pack = Path(data_pack_path)
+    output = Path(output_path)
+
+    # Display build plan
+    def format_size(path: Path) -> str:
+        if not path.exists():
+            return "[red]NOT FOUND[/red]"
+        size = path.stat().st_size
+        if size >= 1024 * 1024 * 1024:
+            return f"{size / (1024 * 1024 * 1024):.1f} GB"
+        elif size >= 1024 * 1024:
+            return f"{size / (1024 * 1024):.1f} MB"
+        else:
+            return f"{size / 1024:.1f} KB"
+
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Building Doomsday OS ISO[/bold]\n\n"
+            f"Fat binary: [cyan]{fat_binary}[/cyan] ({format_size(fat_binary)})\n"
+            f"Data pack:  [cyan]{data_pack}[/cyan] ({format_size(data_pack)})\n"
+            f"Output:     [cyan]{output}[/cyan]\n"
+            f"Label:      [cyan]{volume_label}[/cyan]\n\n"
+            f"[dim]The ISO will contain a minimal Linux system that boots directly\n"
+            f"into Doomsday with the TUI interface.[/dim]",
+            title="[bold cyan]Doomsday ISO Build[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    console.print()
+
+    # Create build options
+    options = ISOBuildOptions(
+        fat_binary=fat_binary,
+        data_pack=data_pack,
+        output_path=output,
+        keep_build_dir=keep_build_dir,
+        volume_label=volume_label,
+    )
+
+    # Create builder
+    builder = ISOBuilder(options)
+
+    # Progress display
+    def render_progress(progress: ISOBuildProgress) -> Table:
+        """Render the build progress as a table."""
+        table = Table(show_header=True, header_style="bold")
+        table.add_column("Step", style="dim")
+        table.add_column("Description")
+        table.add_column("Status")
+        table.add_column("Time")
+
+        for step in progress.steps:
+            status_style = {
+                ISOBuildStatus.PENDING: "dim",
+                ISOBuildStatus.RUNNING: "yellow",
+                ISOBuildStatus.COMPLETED: "green",
+                ISOBuildStatus.FAILED: "red",
+                ISOBuildStatus.SKIPPED: "dim",
+            }.get(step.status, "")
+
+            status_icon = {
+                ISOBuildStatus.PENDING: "○",
+                ISOBuildStatus.RUNNING: "◐",
+                ISOBuildStatus.COMPLETED: "✓",
+                ISOBuildStatus.FAILED: "✗",
+                ISOBuildStatus.SKIPPED: "—",
+            }.get(step.status, "?")
+
+            time_str = ""
+            if step.duration_seconds is not None:
+                time_str = f"{step.duration_seconds:.1f}s"
+
+            table.add_row(
+                step.name,
+                step.description,
+                f"[{status_style}]{status_icon} {step.status.value}[/]",
+                time_str,
+            )
+
+        return table
+
+    progress_state: ISOBuildProgress | None = None
+
+    def on_progress(progress: ISOBuildProgress) -> None:
+        nonlocal progress_state
+        progress_state = progress
+
+    builder.set_progress_callback(on_progress)
+
+    # Execute build
+    console.print("[bold]Starting ISO build...[/bold]\n")
+
+    result = await builder.build()
+
+    # Display final progress
+    if progress_state:
+        console.print(render_progress(progress_state))
+        console.print()
+
+    # Display result
+    if result.success:
+        size_mb = result.image_size_bytes / (1024 * 1024) if result.image_size_bytes else 0
+        size_gb = result.image_size_bytes / (1024 * 1024 * 1024) if result.image_size_bytes else 0
+
+        size_str = f"{size_gb:.1f} GB" if size_gb >= 1 else f"{size_mb:.1f} MB"
+
+        console.print(
+            Panel(
+                f"[bold green]✓ ISO build completed successfully![/bold green]\n\n"
+                f"Output: [cyan]{result.output_path}[/cyan]\n"
+                f"Size: [cyan]{size_str}[/cyan]\n"
+                f"Duration: [cyan]{result.duration_seconds:.1f}s[/cyan]\n\n"
+                f"[bold]To test with QEMU:[/bold]\n"
+                f"  qemu-system-x86_64 -m 8G -enable-kvm -drive file={result.output_path},format=raw\n\n"
+                f"[bold]To write to USB:[/bold]\n"
+                f"  sudo dd if={result.output_path} of=/dev/sdX bs=4M status=progress",
+                title="[bold green]ISO Build Complete[/bold green]",
+                border_style="green",
+            )
+        )
+    else:
+        console.print(
+            Panel(
+                f"[bold red]✗ ISO build failed[/bold red]\n\n"
+                f"Error: {result.error}\n\n"
+                f"[dim]If this is a dependency error, make sure mkosi is installed:[/dim]\n"
+                f"  sudo dnf install mkosi",
+                title="[bold red]Build Failed[/bold red]",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(1)
+
+
 @app.command("build-binary")
 def build_binary(
     output: str = typer.Option(

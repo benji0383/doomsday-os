@@ -700,43 +700,76 @@ compression_level = 19         # zstd level (1-22)
 
 ### 9.1 Image Contents
 
-The bootable OS image contains:
+The bootable OS image contains just the essential files:
 
 ```
-/
-├── boot/                       # GRUB, kernel, initramfs
-├── usr/
-│   └── local/
-│       └── bin/
-│           └── doomsday        # THE FAT BINARY
-├── data/                       # Extracted data pack
-│   ├── models/
-│   ├── zim/
-│   └── conversations/
-└── etc/
-    └── systemd/
-        └── system/
-            └── doomsday.service  # Single service!
+/opt/doomsday/
+├── doomsday                    # THE FAT BINARY (~100-200 MB)
+├── doomsday-data.tar.zst       # DATA PACK (compressed, 2-100 GB)
+├── first-boot.sh               # First boot extraction script
+└── .first_boot_complete        # Marker file (created after first boot)
+
+/opt/doomsday/data/             # EXTRACTED DATA (after first boot)
+├── models/                     # Ollama model blobs
+├── zim/                        # ZIM knowledge files
+└── config.toml                 # Optional configuration overrides
+
+/etc/systemd/system/
+├── doomsday.service            # Main service (runs doomsday serve)
+├── doomsday-tui.service        # TUI on tty1
+└── doomsday-first-boot.service # One-shot extraction on first boot
 ```
 
-### 9.2 Systemd Service (ONE service!)
+### 9.2 Systemd Services
 
+Three systemd services work together:
+
+**doomsday-first-boot.service** (runs once on first boot):
+```ini
+[Unit]
+Description=Doomsday First Boot Setup
+ConditionPathExists=!/opt/doomsday/.first_boot_complete
+Before=doomsday.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/doomsday/first-boot.sh
+RemainAfterExit=yes
+StandardOutput=tty
+TTYPath=/dev/tty1
+TimeoutStartSec=600
+```
+
+**doomsday.service** (main service):
 ```ini
 [Unit]
 Description=Doomsday AI Agent System
-After=local-fs.target
+After=local-fs.target doomsday-first-boot.service
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/doomsday --data /data --web
+ExecStart=/opt/doomsday/doomsday serve --data /opt/doomsday/data
 Restart=always
 RestartSec=5
+MemoryMax=90%
 
 # The fat binary manages all subprocesses internally
 # No need for separate ollama, kiwix, agent-runtime services
+```
 
-[Install]
-WantedBy=multi-user.target
+**doomsday-tui.service** (TUI interface on tty1):
+```ini
+[Unit]
+Description=Doomsday TUI Interface
+After=doomsday.service
+Requires=doomsday.service
+
+[Service]
+Type=simple
+ExecStart=/opt/doomsday/doomsday tui
+Restart=always
+TTYPath=/dev/tty1
+Environment="TERM=xterm-256color"
 ```
 
 ### 9.3 Boot Sequence
@@ -753,20 +786,63 @@ Linux Kernel + initramfs
     ▼
 systemd
     │
-    ▼
-doomsday.service
+    ├─► doomsday-first-boot.service (if first boot)
+    │   │
+    │   ▼
+    │   ┌─────────────────────────────────────────────────────────────┐
+    │   │  FIRST BOOT SCRIPT (/opt/doomsday/first-boot.sh)           │
+    │   │  1. Show Doomsday banner                                    │
+    │   │  2. Verify files exist                                      │
+    │   │  3. Create /opt/doomsday/data directory                     │
+    │   │  4. Extract doomsday-data.tar.zst (with progress)           │
+    │   │  5. Create .first_boot_complete marker                      │
+    │   └─────────────────────────────────────────────────────────────┘
     │
-    ▼
-┌─────────────────────────────────────────────────────────────┐
-│  FAT BINARY STARTUP                                         │
-│  1. Extract to /tmp/.doomsday/ (if needed)                  │
-│  2. Start kiwix-serve (background, port 8080)               │
-│  3. Start ollama serve (background, port 11434)             │
-│  4. Wait for health checks                                  │
-│  5. Start FastAPI server (port 8000, serves WebUI)          │
-│  6. If TTY: Launch TUI on tty1                              │
-│  7. Ready!                                                  │
-└─────────────────────────────────────────────────────────────┘
+    ├─► doomsday.service
+    │   │
+    │   ▼
+    │   ┌─────────────────────────────────────────────────────────────┐
+    │   │  FAT BINARY STARTUP (doomsday serve)                        │
+    │   │  1. Extract embedded archive to cache (if needed)           │
+    │   │  2. Start kiwix-serve (port 8080)                           │
+    │   │  3. Start ollama serve (port 11434)                         │
+    │   │  4. Wait for health checks                                  │
+    │   │  5. Start FastAPI server (port 8000)                        │
+    │   └─────────────────────────────────────────────────────────────┘
+    │
+    └─► doomsday-tui.service
+        │
+        ▼
+        TUI running on tty1
+```
+
+### 9.4 Building the ISO
+
+```bash
+# Step 1: Build the fat binary
+uv run doomsday build-binary
+
+# Step 2: Build the data pack  
+uv run doomsday build-data
+
+# Step 3: Build the ISO
+uv run doomsday build-iso \
+    --binary ./dist/doomsday \
+    --data ./dist/doomsday-data.tar.zst \
+    --output ./dist/doomsday.iso
+```
+
+### 9.5 Testing with QEMU
+
+```bash
+# Test the ISO in QEMU
+qemu-system-x86_64 \
+    -m 8G \
+    -enable-kvm \
+    -drive file=./dist/doomsday.iso,format=raw
+
+# Or write to USB
+sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
 ```
 
 ---

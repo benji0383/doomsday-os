@@ -564,43 +564,42 @@ The following is already implemented and will be reused:
 
 ### 💿 Image Builder (Simplified)
 
-- [ ] **IMG-001**: Simplify systemd to single service
-  ```ini
-  # /etc/systemd/system/doomsday.service
-  [Unit]
-  Description=Doomsday AI System
-  After=local-fs.target
-  
-  [Service]
-  Type=simple
-  ExecStart=/usr/local/bin/doomsday --data /data
-  Restart=always
-  
-  [Install]
-  WantedBy=multi-user.target
+- [x] **IMG-001**: Rewrite ISO builder from scratch ✅ (Session 14)
+  - Complete rewrite of `src/doomsday/image/iso_builder.py`
+  - New simplified approach: just fat binary + data pack
+  - Three systemd services:
+    - `doomsday-first-boot.service`: One-shot extraction on first boot
+    - `doomsday.service`: Main service (runs `doomsday serve`)
+    - `doomsday-tui.service`: TUI interface on tty1
+
+- [x] **IMG-002**: Create first boot script ✅ (Session 14)
+  - Shows Doomsday banner with ASCII art
+  - Verifies fat binary and data pack exist
+  - Extracts `doomsday-data.tar.zst` to `/opt/doomsday/data`
+  - Shows extraction progress
+  - Creates marker file to prevent re-running
+
+- [x] **IMG-003**: Add `build-iso` CLI command ✅ (Session 14)
+  ```bash
+  doomsday build-iso \
+      --binary ./dist/doomsday \
+      --data ./dist/doomsday-data.tar.zst \
+      --output ./dist/doomsday.iso
   ```
 
-- [ ] **IMG-002**: Simplify image contents
-  ```
-  /usr/local/bin/doomsday    # Fat binary
-  /data/                      # Extracted data pack
-  /etc/systemd/system/doomsday.service
-  ```
-
-- [ ] **IMG-003**: Update mkosi configuration
-  - Remove ollama, kiwix packages
-  - Remove multiple service files
-  - Just copy fat binary
-
-- [ ] **IMG-004**: Update GRUB configuration
-  - Simpler boot message
-  - Single boot option
+- [x] **IMG-004**: Write ISO builder tests ✅ (Session 14)
+  - 51 tests in `tests/test_iso_builder.py`
+  - Tests for all service generators
+  - Tests for first boot script
+  - Tests for mkosi configuration
+  - Tests for builder initialization and steps
 
 - [ ] **IMG-005**: Test OS image in QEMU
   - Boot to login
+  - Verify first boot extraction works
   - Verify doomsday.service starts
-  - Verify all components running
-  - Test TUI and Web UI
+  - Verify TUI appears on tty1
+  - Test Web UI on port 8000
 
 ---
 
@@ -999,3 +998,109 @@ To fix this, run:
 
 This will download the configured models to the appropriate location.
 ```
+---
+
+## Session 14: ISO Builder Rewrite (February 3, 2026)
+
+### Complete Rewrite of ISO Builder
+
+**Problem:** The existing ISO builder was designed for the old multi-service architecture
+with separate systemd services for ollama, kiwix, and the agent runtime. This was
+complex, error-prone, and didn't work with the new fat binary architecture.
+
+**Solution:** Complete rewrite with a simplified approach:
+- Copy just TWO files to the image: fat binary + data pack
+- Three simple systemd services that work together
+- First boot script extracts the data pack with clear progress messages
+
+### ✅ Completed Tasks
+
+- [x] **ISO-001**: Create new `iso_builder.py` module
+  - Complete rewrite from scratch
+  - `ISOBuilder` class with async build steps
+  - Progress tracking with callbacks
+  - Clean separation of concerns
+
+- [x] **ISO-002**: Implement first boot extraction script
+  - ASCII art Doomsday banner
+  - Step-by-step progress output with colors
+  - Verifies fat binary and data pack exist
+  - Extracts with progress using `pv` or fallback
+  - Creates marker file to prevent re-running
+
+- [x] **ISO-003**: Generate systemd services
+  - `doomsday-first-boot.service`: One-shot extraction on first boot
+  - `doomsday.service`: Main service running `doomsday serve`
+  - `doomsday-tui.service`: TUI interface on tty1
+  - Getty override to use tty1 for TUI
+
+- [x] **ISO-004**: Add `build-iso` CLI command
+  ```bash
+  doomsday build-iso \
+      --binary ./dist/doomsday \
+      --data ./dist/doomsday-data.tar.zst \
+      --output ./dist/doomsday.iso \
+      --label DOOMSDAY
+  ```
+  - Rich progress display
+  - Clear error messages
+  - QEMU and USB write instructions on success
+
+- [x] **ISO-005**: Write comprehensive tests
+  - 51 tests in `tests/test_iso_builder.py`
+  - Tests for all service generators
+  - Tests for first boot script content
+  - Tests for mkosi configuration
+  - Tests for builder initialization
+  - Tests for input validation
+  - Tests for build steps
+
+### New Files
+
+- `src/doomsday/image/iso_builder.py`: Complete ISO builder implementation
+- `tests/test_iso_builder.py`: 51 tests for ISO builder
+
+### Modified Files
+
+- `src/doomsday/image/__init__.py`: Export new ISO builder classes
+- `src/doomsday/cli/main.py`: Add `build-iso` command
+- `SPECS.md`: Update section 9 (OS Image Generation)
+- `TASKS.md`: Update Phase 4 tasks, add Session 14 notes
+
+### ISO Build Workflow
+
+```bash
+# Step 1: Build the fat binary
+uv run doomsday build-binary
+
+# Step 2: Build the data pack
+uv run doomsday build-data
+
+# Step 3: Build the ISO
+uv run doomsday build-iso \
+    --binary ./dist/doomsday \
+    --data ./dist/doomsday-data.tar.zst \
+    --output ./dist/doomsday.iso
+
+# Step 4: Test in QEMU
+qemu-system-x86_64 -m 8G -enable-kvm -drive file=./dist/doomsday.iso,format=raw
+
+# Or write to USB
+sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
+```
+
+### Boot Sequence
+
+1. GRUB loads kernel
+2. systemd starts
+3. `doomsday-first-boot.service` runs (if first boot):
+   - Shows banner
+   - Extracts data pack to `/opt/doomsday/data`
+   - Creates marker file
+4. `doomsday.service` starts:
+   - Runs `doomsday serve --data /opt/doomsday/data`
+   - Fat binary extracts embedded archive to cache
+   - Starts kiwix-serve, ollama, and API server
+5. `doomsday-tui.service` starts:
+   - Runs `doomsday tui` on tty1
+   - User can interact with the system

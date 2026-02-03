@@ -84,6 +84,20 @@ from doomsday.image.mkosi_runner import (
     generate_iso_creation_script,
     get_iso_info,
 )
+from doomsday.image.iso_builder import (
+    ISOBuildOptions,
+    ISOBuildProgress,
+    ISOBuildResult,
+    ISOBuildStage,
+    ISOBuildStatus,
+    ISOBuildStep,
+    ISOBuilder,
+    generate_doomsday_service,
+    generate_doomsday_tui_service as generate_iso_tui_service,
+    generate_first_boot_script as generate_iso_first_boot_script,
+    generate_first_boot_service as generate_iso_first_boot_service,
+    generate_mkosi_conf as generate_iso_mkosi_conf,
+)
 
 __all__ = [
     # Builder classes
@@ -157,4 +171,17 @@ __all__ = [
     "MkosiRunner",
     "generate_iso_creation_script",
     "get_iso_info",
+    # Simplified ISO builder (v4.0)
+    "ISOBuildOptions",
+    "ISOBuildProgress",
+    "ISOBuildResult",
+    "ISOBuildStage",
+    "ISOBuildStatus",
+    "ISOBuildStep",
+    "ISOBuilder",
+    "generate_doomsday_service",
+    "generate_iso_tui_service",
+    "generate_iso_first_boot_script",
+    "generate_iso_first_boot_service",
+    "generate_iso_mkosi_conf",
 ]
