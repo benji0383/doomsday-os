@@ -5,6 +5,7 @@ Coordinates all Doomsday processes: Ollama, Kiwix, and the FastAPI runtime.
 """
 
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -290,6 +291,48 @@ class Supervisor:
         
         logger.info(f"Data directory validated: {data_dir}")
     
+    def _get_models_from_manifest(self) -> tuple[str | None, list[str]]:
+        """
+        Read the manifest.json from the data directory to get model info.
+        
+        Returns:
+            A tuple of (default_model_id, list_of_all_model_ids).
+            If manifest doesn't exist or has no models, returns (None, []).
+        """
+        manifest_path = self.config.data_dir / "manifest.json"
+        
+        if not manifest_path.exists():
+            logger.debug(f"No manifest.json found at {manifest_path}")
+            return None, []
+        
+        try:
+            manifest_data = json.loads(manifest_path.read_text())
+            models = manifest_data.get("models", [])
+            
+            if not models:
+                logger.debug("Manifest has no models")
+                return None, []
+            
+            # Get all model IDs
+            model_ids = [m.get("id") for m in models if m.get("id")]
+            
+            # Find the default model
+            default_model = None
+            for model in models:
+                if model.get("default", False):
+                    default_model = model.get("id")
+                    break
+            
+            # If no explicit default, use the first model
+            if not default_model and model_ids:
+                default_model = model_ids[0]
+            
+            return default_model, model_ids
+            
+        except Exception as e:
+            logger.warning(f"Failed to read manifest: {e}")
+            return None, []
+
     async def _start_kiwix(self) -> None:
         """Start the Kiwix server."""
         if self.config.kiwix_serve_binary is None:
@@ -354,6 +397,15 @@ class Supervisor:
         # Set environment variables for the runtime
         os.environ["OLLAMA_HOST"] = f"http://{self.config.ollama_host}:{self.config.ollama_port}"
         os.environ["KIWIX_URL"] = f"http://{self.config.kiwix_host}:{self.config.kiwix_port}"
+        
+        # Read manifest to get model info
+        default_model, available_models = self._get_models_from_manifest()
+        if default_model:
+            os.environ["OLLAMA_MODEL"] = default_model
+            logger.info(f"Using model from manifest: {default_model}")
+        if available_models:
+            os.environ["AVAILABLE_MODELS"] = ",".join(available_models)
+            logger.info(f"Available models: {available_models}")
         
         # Configure uvicorn
         config = uvicorn.Config(
