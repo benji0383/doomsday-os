@@ -546,6 +546,12 @@ HOME_URL="https://github.com/doomsday-os"
                     break
 
         if not disk_image.exists():
+            # Try versioned filenames like doomsday_0.1.0.raw
+            for f in self._build_dir.glob("doomsday_*.raw"):
+                disk_image = f
+                break
+
+        if not disk_image.exists():
             raise FileNotFoundError(
                 f"mkosi output not found. Expected: {disk_image}\n"
                 f"Build directory contents: {list(self._build_dir.iterdir())}"
