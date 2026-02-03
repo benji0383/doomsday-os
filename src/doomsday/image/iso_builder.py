@@ -121,23 +121,19 @@ ImageId=doomsday
 ImageVersion=0.1.0
 CompressOutput=false
 
-[Content]
-Bootable=yes
-Bootloader=grub
-UnifiedKernelImages=no
-
 # Minimal packages - just what we need to boot and run
 Packages=
     # Boot essentials
     systemd
-    kernel-core
+    systemd-boot
+    kernel
+    kernel-modules
     linux-firmware
+    dracut
     
-    # GRUB bootloader (EFI)
-    grub2-efi-x64
-    grub2-efi-x64-modules
-    shim-x64
-    efibootmgr
+    # Filesystem support
+    xfsprogs
+    e2fsprogs
     
     # Required for extraction
     tar
@@ -157,6 +153,12 @@ Packages=
 
 [Validation]
 SecureBoot=no
+
+[Content]
+Bootable=yes
+Bootloader=systemd-boot
+UnifiedKernelImages=no
+KernelCommandLine=rw quiet
 
 [Runtime]
 RAM=4G
