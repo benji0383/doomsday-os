@@ -396,7 +396,20 @@ When extracted or used directly:
 └── config.toml             # Runtime configuration
 ```
 
-### 4.4 Runtime Configuration
+### 4.4 Model Sources
+
+The data pack supports two model formats:
+
+1. **Ollama Models** (Recommended): Downloaded via `doomsday download` and stored in the standard Ollama format at `~/.ollama/models/`. These are automatically discovered when building the data pack.
+
+2. **Standalone GGUF Files**: Raw GGUF model files placed in the downloads directory (`./downloads/models/`). The build process searches for `.gguf` files matching the configured model IDs.
+
+**Build Process:**
+1. Run `doomsday download` to download configured Ollama models
+2. Run `doomsday build-data` to package models and ZIM files into the data pack
+3. The build will fail with a clear error if models are not found, prompting to run the download command first
+
+### 4.5 Runtime Configuration
 
 ```toml
 # /data/config.toml (optional)
@@ -596,7 +609,8 @@ The builder creates BOTH artifacts:
 │                                                              │
 │  4. CREATE DATA PACK                                         │
 │     ├─► Download ZIM files (if not cached)                   │
-│     ├─► Download GGUF models (if not cached)                 │
+│     ├─► Download models via Ollama (if not cached)            │
+│     ├─► Verify models exist before packaging                 │
 │     ├─► Generate manifest.json                               │
 │     ├─► Compress with zstd                                   │
 │     └─► Output: doomsday-data.tar.zst                        │

@@ -924,3 +924,78 @@ env::set_var("PYTHONHOME", extracted.join("python"));  // Python installation
 env::set_var("PYTHONPATH", extracted.join("app"));     // For doomsday module
 // PATH also updated to include bin/ and python/bin/
 ```
+
+---
+
+## Session 13: Data Pack Model Fix (February 3, 2026)
+
+### Issue: Models Not Included in Data Pack Build
+
+**Problem:** When running `doomsday build-data`, configured models were not being included in the data pack even when they existed. The output showed:
+```
+Model file not found for: qwen3:1.7b
+Model file not found for: gemma2:2b
+```
+
+**Root Cause:** The `build_from_config()` method in `DataPackBuilder` was only logging warnings when models weren't found, rather than failing the build. Additionally:
+1. Models downloaded via `doomsday download` are stored in `~/.ollama/models/` 
+2. The `_find_model_file()` method only searched for `.gguf` files in the downloads directory
+3. Missing models resulted in silent warnings instead of clear errors
+
+**Solution:**
+1. **Added proper error handling**: Changed from warnings to a `FileNotFoundError` when models are configured but not found
+2. **Improved error messages**: Clear guidance to run `doomsday download` first
+3. **Enhanced model discovery**: `_find_model_file()` now also searches the `models/` subdirectory
+4. **Better logging**: Added debug/info logs to help diagnose model discovery issues
+5. **CLI improvements**: Specific error handling in `build-data` command with actionable fix instructions
+
+### ✅ Completed Tasks
+
+- [x] **DATA-FIX-001**: Add FileNotFoundError when models not found
+  - Modified `build_from_config()` in `datapack.py` to track missing models
+  - Raise `FileNotFoundError` with clear message listing missing models and fix command
+  - Updated CLI to catch this error and display helpful instructions
+
+- [x] **DATA-FIX-002**: Improve model discovery logging
+  - Added info logging when models are found (both GGUF and Ollama formats)
+  - Added debug logging when model paths don't exist
+  - Helps diagnose model location issues
+
+- [x] **DATA-FIX-003**: Search models subdirectory
+  - `_find_model_file()` now searches both `downloads_dir/` and `downloads_dir/models/`
+  - Supports GGUF files placed in either location
+
+- [x] **DATA-FIX-004**: Update SPECS.md documentation
+  - Added section 4.4: "Model Sources" explaining Ollama vs GGUF formats
+  - Updated build pipeline diagram to show model verification step
+  - Clarified two-step process: download first, then build
+
+### Files Modified
+
+- `src/doomsday/bundle/datapack.py`: 
+  - `build_from_config()`: Added missing_models tracking and FileNotFoundError
+  - `_find_ollama_model()`: Added logging for debugging
+  - `_find_model_file()`: Added models/ subdirectory search
+  
+- `src/doomsday/cli/main.py`:
+  - `_build_data_async()`: Added FileNotFoundError handling with actionable error message
+  
+- `SPECS.md`:
+  - Updated build pipeline (line 599)
+  - Added section 4.4: "Model Sources"
+  - Renumbered subsequent sections
+
+### New Error Message
+
+When models are not found, users now see:
+```
+✗ Build failed - Models not found
+
+Error: No models found. Configured models: qwen3:1.7b, gemma2:2b. 
+Missing: qwen3:1.7b, gemma2:2b. Please run 'doomsday download' first.
+
+To fix this, run:
+  doomsday download doomsday.toml --output ./downloads
+
+This will download the configured models to the appropriate location.
+```
