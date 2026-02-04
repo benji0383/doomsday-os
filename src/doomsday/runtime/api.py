@@ -435,8 +435,9 @@ def _get_webui_path() -> Path | None:
 
     Looks in several locations:
     1. DOOMSDAY_WEBUI_PATH environment variable
-    2. /opt/doomsday/webui (production)
-    3. webui/build relative to project root (development)
+    2. DOOMSDAY_ROOT/webui (fat binary extraction)
+    3. /opt/doomsday/webui (production)
+    4. webui/build relative to project root (development)
 
     Returns None if no web UI is found.
     """
@@ -446,6 +447,13 @@ def _get_webui_path() -> Path | None:
         path = Path(env_path)
         if path.exists() and (path / "index.html").exists():
             return path
+
+    # Check DOOMSDAY_ROOT (fat binary extraction directory)
+    doomsday_root = os.environ.get("DOOMSDAY_ROOT")
+    if doomsday_root:
+        root_webui_path = Path(doomsday_root) / "webui"
+        if root_webui_path.exists() and (root_webui_path / "index.html").exists():
+            return root_webui_path
 
     # Check production location
     prod_path = Path("/opt/doomsday/webui")
