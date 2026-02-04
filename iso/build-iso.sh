@@ -189,11 +189,8 @@ print_info "Minimum ISO size needed: ${MIN_ISO_SIZE_MB} MB"
 
 print_step "Preparing build environment..."
 
-# Create output directory
-mkdir -p "$OUTPUT_DIR"
-
-# Create working directory
-WORK_DIR="${OUTPUT_DIR}/work"
+# Create working directory (outside output dir since livemedia-creator requires result_dir to not exist)
+WORK_DIR="${SCRIPT_DIR}/.work"
 mkdir -p "$WORK_DIR"
 
 # Copy doomsday files to work directory
@@ -471,12 +468,14 @@ if command -v getenforce &> /dev/null; then
     fi
 fi
 
-# Clean output directory (livemedia-creator requires it to not exist)
+# Clean output directory (livemedia-creator requires result_dir to NOT exist)
 if [ -d "$OUTPUT_DIR" ]; then
     print_info "Cleaning output directory..."
     rm -rf "$OUTPUT_DIR"
 fi
-mkdir -p "$OUTPUT_DIR"
+
+# Store build log in work directory during build, move later
+BUILD_LOG="${WORK_DIR}/build.log"
 
 # Run livemedia-creator
 livemedia-creator \
@@ -489,9 +488,15 @@ livemedia-creator \
     --releasever "${FEDORA_RELEASE}" \
     --volid "DOOMSDAY-OS" \
     --tmp "${WORK_DIR}/lmc-tmp" \
-    --logfile "${OUTPUT_DIR}/livemedia-creator.log" \
+    --logfile "${WORK_DIR}/livemedia-creator.log" \
     --resultdir "$OUTPUT_DIR" \
-    2>&1 | tee "${OUTPUT_DIR}/build.log"
+    2>&1 | tee "$BUILD_LOG"
+
+# Move logs to output directory
+if [ -d "$OUTPUT_DIR" ]; then
+    cp "${WORK_DIR}/build.log" "${OUTPUT_DIR}/" 2>/dev/null || true
+    cp "${WORK_DIR}/livemedia-creator.log" "${OUTPUT_DIR}/" 2>/dev/null || true
+fi
 
 # Check if ISO was created
 ISO_PATH="${OUTPUT_DIR}/doomsday-os-live.iso"
