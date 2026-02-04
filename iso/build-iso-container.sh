@@ -135,6 +135,13 @@ fi
 
 print_success "Using container engine: $CONTAINER_ENGINE"
 
+# Check if running as root (required for loop device access in livemedia-creator)
+if [ "$EUID" -ne 0 ] && [ "$CONTAINER_ENGINE" = "podman" ]; then
+    print_warn "livemedia-creator requires loop device access which needs root privileges"
+    print_info "Re-running with sudo..."
+    exec sudo "$0" "$DOOMSDAY_FOLDER" "${@}"
+fi
+
 # Check doomsday folder
 if [ ! -d "$DOOMSDAY_FOLDER" ]; then
     print_error "Folder not found: $DOOMSDAY_FOLDER"
@@ -371,9 +378,14 @@ rm -rf "$ISO_OUTPUT_DIR"
 mkdir -p "$ISO_OUTPUT_DIR"
 
 # Run container
+# Note: livemedia-creator needs access to loop devices for disk image creation
 $CONTAINER_ENGINE run \
     --rm \
     --privileged \
+    --cap-add=SYS_ADMIN \
+    --cap-add=MKNOD \
+    --device=/dev/loop-control \
+    -v /dev:/dev \
     -v "$INPUT_DIR:/input:ro" \
     -v "$OUTPUT_DIR:/output-base" \
     doomsday-iso-builder
