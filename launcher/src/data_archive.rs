@@ -199,13 +199,34 @@ fn extract_tar_from_bytes(data: &[u8], output_dir: &Path) -> LauncherResult<()> 
     Ok(())
 }
 
+/// Default data archive filenames to search for in the current directory.
+const DEFAULT_DATA_FILES: &[&str] = &["doomsday-data.tar.zst", "doomsday-data.tar"];
+
+/// Find a default data archive in the current directory.
+///
+/// Searches for `doomsday-data.tar.zst` or `doomsday-data.tar` in the current
+/// working directory.
+pub fn find_default_data_archive() -> LauncherResult<Option<PathBuf>> {
+    let current_dir = std::env::current_dir()?;
+
+    for filename in DEFAULT_DATA_FILES {
+        let path = current_dir.join(filename);
+        if path.exists() && path.is_file() {
+            return Ok(Some(path));
+        }
+    }
+
+    Ok(None)
+}
+
 /// Resolve the data path, handling both directories and archives.
 ///
 /// This function implements the logic:
 /// 1. If cached data exists, use it (ignore --data argument)
-/// 2. If --data is an archive, extract it to cache and use the cache
-/// 3. If --data is a directory, use it directly
-/// 4. Otherwise, return an error
+/// 2. If --data is provided and is an archive, extract it to cache and use the cache
+/// 3. If --data is provided and is a directory, use it directly
+/// 4. If no --data, search for default data archives in current directory
+/// 5. Otherwise, return an error
 pub fn resolve_data_path(data_arg: Option<&PathBuf>) -> LauncherResult<PathBuf> {
     // First, check if we have cached data from a previous extraction
     if let Some(cached_path) = get_cached_data_path()? {
@@ -213,21 +234,31 @@ pub fn resolve_data_path(data_arg: Option<&PathBuf>) -> LauncherResult<PathBuf> 
         return Ok(cached_path);
     }
 
-    // No cached data, we need a --data argument
-    let data_path = data_arg.ok_or_else(|| {
-        LauncherError::Config(
-            "--data is required (or cached data must exist from a previous run)".to_string(),
-        )
-    })?;
+    // Determine the data path to use
+    let data_path = if let Some(path) = data_arg {
+        // User provided --data argument
+        path.clone()
+    } else if let Some(default_path) = find_default_data_archive()? {
+        // Found a default data archive in current directory
+        eprintln!("Found default data archive: {}", default_path.display());
+        default_path
+    } else {
+        // No data source available
+        return Err(LauncherError::Config(
+            "--data is required (or cached data must exist from a previous run, \
+             or a default data archive like doomsday-data.tar.zst must be in the current directory)"
+                .to_string(),
+        ));
+    };
 
     // Check if the data path is an archive
-    if is_archive_file(data_path) {
+    if is_archive_file(&data_path) {
         // Extract the archive and return the cache path
-        extract_data_archive(data_path)
+        extract_data_archive(&data_path)
     } else {
         // Assume it's a directory, return as-is
         // Validation will happen later
-        Ok(data_path.clone())
+        Ok(data_path)
     }
 }
 

@@ -58,7 +58,7 @@ pub struct Args {
     pub skip_kiwix: bool,
 
     #[command(subcommand)]
-    pub command: Option<Command>,
+    pub command: Command,
 }
 
 #[derive(Subcommand, Debug)]
@@ -98,24 +98,20 @@ pub enum Command {
 fn main() -> LauncherResult<()> {
     let args = Args::parse();
 
-    // Handle subcommands first
+    // Handle subcommands
     match &args.command {
-        Some(Command::Version { verbose }) => {
+        Command::Version { verbose } => {
             return runtime::show_version(*verbose);
         }
-        Some(Command::Extract { output }) => {
+        Command::Extract { output } => {
             return extract::extract_to(output);
         }
-        Some(Command::Serve) => {
+        Command::Serve => {
             // serve always runs in headless mode using the global port
             return runtime::run_serve(&args);
         }
-        Some(Command::Tui { api, kiwix }) => {
+        Command::Tui { api, kiwix } => {
             return runtime::run_tui(&args, api, kiwix);
-        }
-        None => {
-            // Default: run everything
-            return runtime::run_full(&args);
         }
     }
 }
@@ -133,29 +129,50 @@ mod tests {
 
     #[test]
     fn test_args_parse_minimal() {
-        let args = Args::try_parse_from(["doomsday"]).unwrap();
+        // Now requires a subcommand - serve is the simplest
+        let args = Args::try_parse_from(["doomsday", "serve"]).unwrap();
         assert!(args.data.is_none());
         assert!(!args.web);
         assert_eq!(args.port, 8000);
+        match args.command {
+            Command::Serve => {}
+            _ => panic!("Expected Serve command"),
+        }
+    }
+
+    #[test]
+    fn test_args_parse_no_subcommand_fails() {
+        // Without a subcommand, parsing should fail
+        let result = Args::try_parse_from(["doomsday"]);
+        assert!(result.is_err());
     }
 
     #[test]
     fn test_args_parse_with_data() {
-        let args = Args::try_parse_from(["doomsday", "--data", "/path/to/data"]).unwrap();
+        let args = Args::try_parse_from(["doomsday", "serve", "--data", "/path/to/data"]).unwrap();
         assert_eq!(args.data, Some(PathBuf::from("/path/to/data")));
+        match args.command {
+            Command::Serve => {}
+            _ => panic!("Expected Serve command"),
+        }
     }
 
     #[test]
     fn test_args_parse_web_mode() {
-        let args = Args::try_parse_from(["doomsday", "--web", "--data", "./data"]).unwrap();
+        let args =
+            Args::try_parse_from(["doomsday", "serve", "--web", "--data", "./data"]).unwrap();
         assert!(args.web);
+        match args.command {
+            Command::Serve => {}
+            _ => panic!("Expected Serve command"),
+        }
     }
 
     #[test]
     fn test_args_parse_serve_command() {
         let args = Args::try_parse_from(["doomsday", "serve"]).unwrap();
         match args.command {
-            Some(Command::Serve) => {}
+            Command::Serve => {}
             _ => panic!("Expected Serve command"),
         }
     }
@@ -165,7 +182,7 @@ mod tests {
         let args = Args::try_parse_from(["doomsday", "--port", "9000", "serve"]).unwrap();
         assert_eq!(args.port, 9000);
         match args.command {
-            Some(Command::Serve) => {}
+            Command::Serve => {}
             _ => panic!("Expected Serve command"),
         }
     }
@@ -174,7 +191,7 @@ mod tests {
     fn test_args_parse_extract_command() {
         let args = Args::try_parse_from(["doomsday", "extract", "--output", "/tmp/out"]).unwrap();
         match args.command {
-            Some(Command::Extract { output }) => {
+            Command::Extract { output } => {
                 assert_eq!(output, PathBuf::from("/tmp/out"))
             }
             _ => panic!("Expected Extract command"),
@@ -193,7 +210,7 @@ mod tests {
         ])
         .unwrap();
         match args.command {
-            Some(Command::Tui { api, kiwix }) => {
+            Command::Tui { api, kiwix } => {
                 assert_eq!(api, "http://localhost:9000");
                 assert_eq!(kiwix, "http://localhost:8888");
             }
@@ -205,15 +222,26 @@ mod tests {
     fn test_args_parse_version_command() {
         let args = Args::try_parse_from(["doomsday", "version", "--verbose"]).unwrap();
         match args.command {
-            Some(Command::Version { verbose }) => assert!(verbose),
+            Command::Version { verbose } => assert!(verbose),
             _ => panic!("Expected Version command"),
         }
     }
 
     #[test]
     fn test_args_parse_log_level() {
-        let args =
-            Args::try_parse_from(["doomsday", "--log-level", "debug", "--data", "./data"]).unwrap();
+        let args = Args::try_parse_from([
+            "doomsday",
+            "serve",
+            "--log-level",
+            "debug",
+            "--data",
+            "./data",
+        ])
+        .unwrap();
         assert_eq!(args.log_level, "debug");
+        match args.command {
+            Command::Serve => {}
+            _ => panic!("Expected Serve command"),
+        }
     }
 }
