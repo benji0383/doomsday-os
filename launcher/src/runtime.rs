@@ -52,6 +52,15 @@ pub fn show_version(verbose: bool) -> LauncherResult<()> {
 
 /// Run the full Doomsday system (supervisor + all services).
 pub fn run_full(args: &Args) -> LauncherResult<()> {
+    // IMPORTANT: Extract fat binary FIRST before resolving data path.
+    // The fat binary extraction deletes the entire cache directory,
+    // so if we extract data first, it will be deleted by the fat binary extraction.
+    let extraction_dir = if is_fat_binary() {
+        Some(get_extraction_dir()?)
+    } else {
+        None
+    };
+
     // Resolve the data path (handles archives, cached data, and directories)
     let data_path = resolve_data_path(args.data.as_ref())?;
 
@@ -59,17 +68,19 @@ pub fn run_full(args: &Args) -> LauncherResult<()> {
     validate_data_dir(&data_path)?;
 
     // Determine if we're running from a fat binary or development mode
-    if is_fat_binary() {
-        run_full_fat_binary(args, &data_path)
+    if let Some(extraction_dir) = extraction_dir {
+        run_full_fat_binary(args, &data_path, extraction_dir)
     } else {
         run_full_development(args, &data_path)
     }
 }
 
 /// Run full system from fat binary.
-fn run_full_fat_binary(args: &Args, data_path: &PathBuf) -> LauncherResult<()> {
-    let extraction_dir = get_extraction_dir()?;
-
+fn run_full_fat_binary(
+    args: &Args,
+    data_path: &PathBuf,
+    extraction_dir: PathBuf,
+) -> LauncherResult<()> {
     // Set up environment
     let env = LauncherEnv::new(extraction_dir.clone(), data_path.clone());
     env.apply();
@@ -159,13 +170,21 @@ fn run_full_development(args: &Args, data_path: &PathBuf) -> LauncherResult<()> 
 
 /// Run the API server only (always headless mode).
 pub fn run_serve(args: &Args) -> LauncherResult<()> {
+    // IMPORTANT: Extract fat binary FIRST before resolving data path.
+    // The fat binary extraction deletes the entire cache directory,
+    // so if we extract data first, it will be deleted by the fat binary extraction.
+    let extraction_dir = if is_fat_binary() {
+        Some(get_extraction_dir()?)
+    } else {
+        None
+    };
+
     // Resolve the data path (handles archives, cached data, and directories)
     let data_path = resolve_data_path(args.data.as_ref())?;
 
     validate_data_dir(&data_path)?;
 
-    if is_fat_binary() {
-        let extraction_dir = get_extraction_dir()?;
+    if let Some(extraction_dir) = extraction_dir {
         let env = LauncherEnv::new(extraction_dir.clone(), data_path.clone());
         env.apply();
 
