@@ -519,13 +519,19 @@ impl App {
 
             KeyCode::Char(c) => {
                 self.input_buffer.insert(self.input_cursor, c);
-                self.input_cursor += 1;
+                self.input_cursor += c.len_utf8();
             }
 
             KeyCode::Backspace => {
                 if self.input_cursor > 0 {
-                    self.input_cursor -= 1;
-                    self.input_buffer.remove(self.input_cursor);
+                    // Find the previous character boundary
+                    let prev = self.input_buffer[..self.input_cursor]
+                        .char_indices()
+                        .next_back()
+                        .map(|(idx, _)| idx)
+                        .unwrap_or(0);
+                    self.input_buffer.remove(prev);
+                    self.input_cursor = prev;
                 }
             }
 
@@ -537,13 +543,22 @@ impl App {
 
             KeyCode::Left => {
                 if self.input_cursor > 0 {
-                    self.input_cursor -= 1;
+                    // Move to previous character boundary
+                    let prev = self.input_buffer[..self.input_cursor]
+                        .char_indices()
+                        .next_back()
+                        .map(|(idx, _)| idx)
+                        .unwrap_or(0);
+                    self.input_cursor = prev;
                 }
             }
 
             KeyCode::Right => {
                 if self.input_cursor < self.input_buffer.len() {
-                    self.input_cursor += 1;
+                    // Move to next character boundary
+                    if let Some((idx, c)) = self.input_buffer[self.input_cursor..].char_indices().next() {
+                        self.input_cursor += c.len_utf8();
+                    }
                 }
             }
 
