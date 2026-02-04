@@ -227,7 +227,7 @@ bootloader --timeout=1
 network --bootproto=dhcp --device=link --activate
 services --enabled=NetworkManager
 
-%packages
+%packages --ignoremissing
 @core
 @standard
 tmux
