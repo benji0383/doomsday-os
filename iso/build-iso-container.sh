@@ -313,6 +313,9 @@ KICKSTART
 # Flatten kickstart
 ksflatten -c /build/doomsday.ks -o /build/doomsday-flat.ks
 
+# Clean the output directory (livemedia-creator requires it to NOT exist)
+rm -rf /output-base/iso-result
+
 # Build ISO
 livemedia-creator \
     --ks /build/doomsday-flat.ks \
@@ -325,7 +328,7 @@ livemedia-creator \
     --volid "DOOMSDAY-OS" \
     --tmp /build/lmc-tmp \
     --logfile /build/livemedia-creator.log \
-    --resultdir /output
+    --resultdir /output-base/iso-result
 
 echo "Build complete!"
 EOF
@@ -361,19 +364,22 @@ cp "$DOOMSDAY_FOLDER/doomsday" "$INPUT_DIR/"
 cp "$DOOMSDAY_FOLDER/$DATA_FILE" "$INPUT_DIR/" 2>/dev/null || true
 cp -r "${SCRIPT_DIR}/../boot-script" "$INPUT_DIR/boot-scripts"
 
-# Prepare output directory
-mkdir -p "$OUTPUT_DIR"
+# Prepare output directory - livemedia-creator requires the resultdir to NOT exist
+# So we use a subdirectory that we clean before each run
+ISO_OUTPUT_DIR="${OUTPUT_DIR}/iso-result"
+rm -rf "$ISO_OUTPUT_DIR"
+mkdir -p "$ISO_OUTPUT_DIR"
 
 # Run container
 $CONTAINER_ENGINE run \
     --rm \
     --privileged \
     -v "$INPUT_DIR:/input:ro" \
-    -v "$OUTPUT_DIR:/output" \
+    -v "$OUTPUT_DIR:/output-base" \
     doomsday-iso-builder
 
 # Check if ISO was created
-ISO_PATH="${OUTPUT_DIR}/doomsday-os-live.iso"
+ISO_PATH="${ISO_OUTPUT_DIR}/doomsday-os-live.iso"
 
 if [ -f "$ISO_PATH" ]; then
     ISO_SIZE=$(du -h "$ISO_PATH" | cut -f1)
@@ -381,7 +387,7 @@ if [ -f "$ISO_PATH" ]; then
     print_info "Location: $ISO_PATH"
     print_info "Size: $ISO_SIZE"
 else
-    print_error "ISO creation failed. Check logs at: ${OUTPUT_DIR}/livemedia-creator.log"
+    print_error "ISO creation failed. Check logs at: ${ISO_OUTPUT_DIR}/livemedia-creator.log"
 fi
 
 # ============================================================================
