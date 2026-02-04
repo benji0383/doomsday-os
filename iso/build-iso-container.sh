@@ -176,6 +176,9 @@ mkdir -p "$BUILD_DIR"
 cat > "${BUILD_DIR}/Containerfile" << 'EOF'
 FROM fedora:42
 
+# Configure DNF for better reliability during install
+RUN echo -e "max_parallel_downloads=3\nretries=10\ntimeout=60\nfastestmirror=True" >> /etc/dnf/dnf.conf
+
 # Install required packages
 RUN dnf install -y \
     lorax \
@@ -206,6 +209,14 @@ set -e
 
 echo "Starting ISO build inside container..."
 
+# Configure DNF for better reliability
+cat >> /etc/dnf/dnf.conf << 'DNFCONF'
+max_parallel_downloads=3
+retries=10
+timeout=60
+fastestmirror=True
+DNFCONF
+
 # Copy files from mounted volume
 cp /input/doomsday /build/
 cp /input/doomsday-data.* /build/ 2>/dev/null || true
@@ -213,9 +224,10 @@ cp -r /input/boot-scripts /build/
 
 # Create kickstart
 cat > /build/doomsday.ks << 'KICKSTART'
-url --url="https://download.fedoraproject.org/pub/fedora/linux/releases/42/Everything/x86_64/os/"
-repo --name=fedora --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
-repo --name=updates --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f42&arch=x86_64
+# Use metalink for better mirror selection and automatic failover
+url --metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
+repo --name=fedora --metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
+repo --name=updates --metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f42&arch=x86_64
 
 lang en_US.UTF-8
 keyboard us
@@ -227,7 +239,7 @@ bootloader --timeout=1
 network --bootproto=dhcp --device=link --activate
 services --enabled=NetworkManager
 
-%packages --ignoremissing
+%packages --ignoremissing --instLangs=en
 @core
 @standard
 tmux
@@ -248,6 +260,8 @@ kernel-modules
 linux-firmware
 dracut-live
 livecd-tools
+fuse
+fuse-libs
 %end
 
 %post --nochroot
