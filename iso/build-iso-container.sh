@@ -34,7 +34,7 @@ OUTPUT_DIR="${SCRIPT_DIR}/output"
 
 # Container settings
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-podman}"
-FEDORA_RELEASE="42"
+FEDORA_RELEASE="41"
 
 # ============================================================================
 # Helper Functions
@@ -167,7 +167,7 @@ mkdir -p "$BUILD_DIR"
 
 # Create Containerfile
 cat > "${BUILD_DIR}/Containerfile" << 'EOF'
-FROM fedora:42
+FROM fedora:41
 
 # Install required packages
 RUN dnf install -y \
@@ -206,9 +206,9 @@ cp -r /input/boot-scripts /build/
 
 # Create kickstart
 cat > /build/doomsday.ks << 'KICKSTART'
-url --url="https://download.fedoraproject.org/pub/fedora/linux/releases/42/Everything/x86_64/os/"
-repo --name=fedora --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
-repo --name=updates --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f42&arch=x86_64
+url --url="https://download.fedoraproject.org/pub/fedora/linux/releases/41/Everything/x86_64/os/"
+repo --name=fedora --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=fedora-41&arch=x86_64
+repo --name=updates --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f41&arch=x86_64
 
 lang en_US.UTF-8
 keyboard us
@@ -321,7 +321,7 @@ livemedia-creator \
     --iso-only \
     --iso-name "doomsday-os-live.iso" \
     --project "Doomsday OS" \
-    --releasever "42" \
+    --releasever "41" \
     --volid "DOOMSDAY-OS" \
     --tmp /build/lmc-tmp \
     --logfile /build/livemedia-creator.log \

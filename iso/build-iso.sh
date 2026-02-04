@@ -465,6 +465,62 @@ print_info "Output directory: $OUTPUT_DIR"
 # Clean up any previous attempts
 rm -rf /var/tmp/lmc-*
 
+# ============================================================================
+# CRITICAL: Isolate from host repos
+# ============================================================================
+# livemedia-creator with --no-virt uses unshare but still reads /etc/yum.repos.d
+# from the host. If the host has different repos (e.g., F43 while building F41),
+# this causes package version conflicts. We temporarily disable non-standard repos.
+
+print_step "Isolating from host repository configuration..."
+
+REPOS_BACKUP_DIR="${WORK_DIR}/repos-backup"
+mkdir -p "$REPOS_BACKUP_DIR"
+
+# Move non-standard repos to backup (keep only fedora, fedora-updates, fedora-cisco-openh264)
+STANDARD_REPOS="fedora.repo fedora-updates.repo fedora-cisco-openh264.repo fedora-updates-archive.repo fedora-updates-testing.repo"
+
+for repo_file in /etc/yum.repos.d/*.repo; do
+    if [ -f "$repo_file" ]; then
+        repo_name=$(basename "$repo_file")
+        is_standard=false
+        for std in $STANDARD_REPOS; do
+            if [ "$repo_name" = "$std" ]; then
+                is_standard=true
+                break
+            fi
+        done
+        if [ "$is_standard" = false ]; then
+            print_info "Temporarily disabling: $repo_name"
+            mv "$repo_file" "$REPOS_BACKUP_DIR/"
+        fi
+    fi
+done
+
+# Cleanup function to restore repos
+cleanup_repos() {
+    print_step "Restoring host repository configuration..."
+    if [ -d "$REPOS_BACKUP_DIR" ]; then
+        for repo_file in "$REPOS_BACKUP_DIR"/*.repo; do
+            if [ -f "$repo_file" ]; then
+                mv "$repo_file" /etc/yum.repos.d/
+            fi
+        done
+        rm -rf "$REPOS_BACKUP_DIR"
+    fi
+    print_success "Host repos restored"
+}
+
+# Set trap to restore repos on exit (success or failure)
+trap cleanup_repos EXIT
+
+# Clear any cached dnf metadata that might reference disabled repos
+print_info "Clearing dnf cache to avoid stale metadata..."
+dnf clean all &>/dev/null || true
+rm -rf /tmp/dnf.cache 2>/dev/null || true
+
+print_success "Host repos isolated for clean build"
+
 # Check SELinux status
 if command -v getenforce &> /dev/null; then
     SELINUX_STATUS=$(getenforce)
