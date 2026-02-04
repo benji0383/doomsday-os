@@ -585,7 +585,7 @@ The following is already implemented and will be reused:
 
 - [x] **IMG-003**: Add `build-iso` CLI command ✅ (Session 14)
   ```bash
-  doomsday build-iso \
+  doomsday build-bootc \
       --binary ./dist/doomsday \
       --data ./dist/doomsday-data.tar.zst \
       --output ./dist/doomsday.iso
@@ -1037,7 +1037,7 @@ complex, error-prone, and didn't work with the new fat binary architecture.
 
 - [x] **ISO-004**: Add `build-iso` CLI command
   ```bash
-  doomsday build-iso \
+  doomsday build-bootc \
       --binary ./dist/doomsday \
       --data ./dist/doomsday-data.tar.zst \
       --output ./dist/doomsday.iso \
@@ -1051,7 +1051,7 @@ complex, error-prone, and didn't work with the new fat binary architecture.
   - 51 tests in `tests/test_iso_builder.py`
   - Tests for all service generators
   - Tests for first boot script content
-  - Tests for mkosi configuration
+  - Tests for bootc configuration
   - Tests for builder initialization
   - Tests for input validation
   - Tests for build steps
@@ -1078,7 +1078,7 @@ uv run doomsday build-binary
 uv run doomsday build-data
 
 # Step 3: Build the ISO
-uv run doomsday build-iso \
+uv run doomsday build-bootc \
     --binary ./dist/doomsday \
     --data ./dist/doomsday-data.tar.zst \
     --output ./dist/doomsday.iso
@@ -1312,7 +1312,7 @@ Or if manifest reading fails:
 
 Fixed all three issues:
 
-1. **Disabled timezone prompt** in `generate_mkosi_postinst()`:
+1. **Disabled timezone prompt** in `generate_bootc_postinst()`:
    - Masked `systemd-timedated.service` to prevent timezone prompts
    - Set default timezone to UTC via symlink
    - Already had `systemd-firstboot.service` masked
@@ -1353,7 +1353,7 @@ Fixed all three issues:
 ### Files Modified
 
 - `src/doomsday/image/iso_builder.py`:
-  - `generate_mkosi_postinst()`: Added timezone disabling
+  - `generate_bootc_postinst()`: Added timezone disabling
   - `generate_autologin_service()`: Fixed service configuration
   - `_step_write_autologin_service()`: Added getty masking
 
@@ -1372,7 +1372,7 @@ Fixed all three issues:
 
 ### Issue: Systemd Read-Only Filesystem During ISO Build
 
-**Problem:** The `build-iso` command was failing because mkosi's postinst script 
+**Problem:** The `build-iso` command was failing because bootc's postinst script 
 was trying to write to `/etc/systemd` which was read-only:
 
 ```
@@ -1414,7 +1414,7 @@ This was caused by the complex multi-service systemd approach that tried to:
   - Removed first-boot.service, doomsday.service, doomsday-tui.service
   - Replaced with single `doomsday-boot.service` that runs boot.sh
   - Copies boot scripts to image
-  - Much simpler mkosi postinst script
+  - Much simpler bootc postinst script
 
 - [x] **BOOT-005**: Update SPECS.md with new architecture
   - Documented tmux-based boot approach
@@ -1437,7 +1437,7 @@ This was caused by the complex multi-service systemd approach that tried to:
   - Removed `generate_getty_override()`
   - Added `generate_autologin_service()` (simple, just runs boot.sh)
   - Added `_step_copy_boot_scripts()` build step
-  - Simplified mkosi config
+  - Simplified bootc config
 
 - `SPECS.md`: Updated Section 9 (OS Image Generation)
   - New 9.1: Simple Boot Architecture (why tmux)

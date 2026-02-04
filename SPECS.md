@@ -813,7 +813,11 @@ uv run doomsday build-data --output ./dist/doomsday-data.tar.zst
 
 This ensures what you test locally is exactly what runs on the ISO.
 
-### 9.6 Building the ISO
+### 9.6 Building the Bootable Image
+
+Doomsday OS uses **bootc** (bootable containers) to create bootable images. This modern approach uses a Containerfile to define the OS and converts it to bootable media using bootc-image-builder.
+
+#### Build Process
 
 ```bash
 # Step 1: Build the fat binary
@@ -822,12 +826,57 @@ uv run doomsday build-binary
 # Step 2: Build the data pack  
 uv run doomsday build-data
 
-# Step 3: Build the ISO
-uv run doomsday build-iso \
+# Step 3: Build the bootable ISO
+uv run doomsday build-bootc \
     --binary ./dist/doomsday \
     --data ./dist/doomsday-data.tar.zst \
     --output ./dist/doomsday.iso
 ```
+
+#### Alternative Output Formats
+
+The `build-bootc` command supports multiple output formats:
+
+```bash
+# ISO (default) - for USB/CD boot
+doomsday build-bootc --type iso --output ./dist/doomsday.iso
+
+# QCOW2 - for QEMU/KVM VMs
+doomsday build-bootc --type qcow2 --output ./dist/doomsday.qcow2
+
+# VMDK - for VMware
+doomsday build-bootc --type vmdk --output ./dist/doomsday.vmdk
+
+# Raw disk image
+doomsday build-bootc --type raw --output ./dist/doomsday.raw
+```
+
+#### Containerfile
+
+The OS is defined in `Containerfile.doomsday`:
+
+```dockerfile
+FROM quay.io/centos-bootc/centos-bootc:stream9
+
+# Install only runtime dependencies (NOT Python/Ollama/Kiwix - these are in the fat binary!)
+RUN dnf install -y tmux curl tar zstd util-linux kbd
+
+# Copy fat binary and data pack
+COPY doomsday /opt/doomsday/
+COPY doomsday-data.tar.zst /opt/doomsday/
+COPY boot-script/ /opt/doomsday/
+
+# Configure systemd service for auto-boot
+RUN systemctl enable doomsday-boot.service
+```
+
+#### Why bootc?
+
+- **Container-based**: Easy to debug and understand
+- **Multiple formats**: One build, many outputs (ISO, QCOW2, VMDK, AMI)
+- **Modern tooling**: Actively maintained by Red Hat
+- **Better UEFI support**: Built-in Secure Boot support
+- **No mkosi complexity**: Simpler, more reliable builds
 
 ### 9.7 Testing with QEMU
 

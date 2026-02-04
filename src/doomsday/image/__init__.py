@@ -1,5 +1,5 @@
 """
-Simplified ISO builder for Doomsday OS v4.0.
+Bootc-based image builder for Doomsday OS v4.0.
 
 This module creates bootable ISO images using the fat binary architecture
 and tmux-based boot scripts. The ISO contains just four files:
@@ -8,33 +8,26 @@ and tmux-based boot scripts. The ISO contains just four files:
 - Boot script (boot.sh)
 - TUI runner (run-tui.sh)
 
-No complex systemd services - just simple bash scripts!
+Uses bootc-image-builder for reliable, modern bootable images.
 """
 
-from doomsday.image.iso_builder import (
-    ISOBuildOptions,
-    ISOBuildProgress,
-    ISOBuildResult,
-    ISOBuildStage,
-    ISOBuildStatus,
-    ISOBuildStep,
-    ISOBuilder,
-    generate_autologin_service,
-    generate_mkosi_conf,
-    generate_mkosi_postinst,
+from doomsday.image.bootc_builder import (
+    BootcBuildOptions,
+    BootcBuildProgress,
+    BootcBuildResult,
+    BootcBuildStage,
+    BootcBuildStatus,
+    BootcBuildStep,
+    BootcImageBuilder,
 )
 
 __all__ = [
-    # ISO Builder
-    "ISOBuildOptions",
-    "ISOBuildProgress",
-    "ISOBuildResult",
-    "ISOBuildStage",
-    "ISOBuildStatus",
-    "ISOBuildStep",
-    "ISOBuilder",
-    # Service generators
-    "generate_autologin_service",
-    "generate_mkosi_conf",
-    "generate_mkosi_postinst",
+    # Bootc Builder
+    "BootcBuildOptions",
+    "BootcBuildProgress",
+    "BootcBuildResult",
+    "BootcBuildStage",
+    "BootcBuildStatus",
+    "BootcBuildStep",
+    "BootcImageBuilder",
 ]
