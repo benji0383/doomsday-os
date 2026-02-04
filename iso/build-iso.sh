@@ -192,6 +192,7 @@ print_step "Preparing build environment..."
 # Create working directory (outside output dir since livemedia-creator requires result_dir to not exist)
 WORK_DIR="${SCRIPT_DIR}/.work"
 mkdir -p "$WORK_DIR"
+mkdir -p "$WORK_DIR/lmc-tmp"
 
 # Copy doomsday files to work directory
 print_info "Copying Doomsday files..."
