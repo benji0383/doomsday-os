@@ -1,22 +1,17 @@
 #!/bin/bash
 # ============================================================================
-# Doomsday OS - ISO Builder
+# Doomsday OS - Quick ISO Builder (Using Docker/Podman)
 # ============================================================================
 #
-# This script creates a bootable Fedora Live ISO with Doomsday OS pre-installed.
-# It uses livemedia-creator to build the ISO with custom kickstart configuration.
+# Alternative build script that uses a container to build the ISO.
+# This is useful if you don't want to install livemedia-creator on your host.
 #
 # Usage:
-#   ./build-iso.sh <path-to-doomsday-folder>
-#
-# The doomsday folder must contain:
-#   - doomsday              (the fat binary)
-#   - doomsday-data.tar.zst (the data archive)
+#   ./build-iso-container.sh <path-to-doomsday-folder>
 #
 # Requirements:
-#   - Fedora system (or compatible)
-#   - livemedia-creator (lorax package)
-#   - Root privileges (for livemedia-creator)
+#   - Docker or Podman
+#   - Rootless container support (recommended)
 #
 # ============================================================================
 
@@ -37,10 +32,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Output directory
 OUTPUT_DIR="${SCRIPT_DIR}/output"
 
-# Default values
-DOOMSDAY_FOLDER=""
-FEDORA_RELEASE="41"
-ARCH="x86_64"
+# Container settings
+CONTAINER_ENGINE="${CONTAINER_ENGINE:-podman}"
+FEDORA_RELEASE="42"
 
 # ============================================================================
 # Helper Functions
@@ -76,13 +70,12 @@ Arguments:
 
 Options:
   -o, --output DIR         Output directory (default: ./output)
-  -f, --fedora RELEASE     Fedora release to use (default: 41)
-  -a, --arch ARCH          Architecture (default: x86_64)
+  -e, --engine ENGINE      Container engine: podman or docker (default: podman)
   -h, --help               Show this help message
 
 Example:
   $0 ../dist
-  $0 /opt/doomsday --output /tmp/iso-build
+  $0 /opt/doomsday --engine docker
 
 EOF
 }
@@ -105,12 +98,8 @@ while [[ $# -gt 0 ]]; do
             OUTPUT_DIR="$2"
             shift 2
             ;;
-        -f|--fedora)
-            FEDORA_RELEASE="$2"
-            shift 2
-            ;;
-        -a|--arch)
-            ARCH="$2"
+        -e|--engine)
+            CONTAINER_ENGINE="$2"
             shift 2
             ;;
         -h|--help)
@@ -132,21 +121,26 @@ DOOMSDAY_FOLDER="$(cd "$DOOMSDAY_FOLDER" 2>/dev/null && pwd)" || print_error "Ca
 
 print_step "Validating environment..."
 
-# Check for root
-if [ "$EUID" -ne 0 ]; then
-    print_error "This script must be run as root (livemedia-creator requires root privileges)"
+# Check container engine
+if [ "$CONTAINER_ENGINE" = "podman" ]; then
+    if ! command -v podman &> /dev/null; then
+        print_warn "Podman not found, trying Docker..."
+        CONTAINER_ENGINE="docker"
+    fi
 fi
 
-# Check for required tools
-if ! command -v livemedia-creator &> /dev/null; then
-    print_error "livemedia-creator not found. Install with: dnf install lorax"
+if ! command -v "$CONTAINER_ENGINE" &> /dev/null; then
+    print_error "$CONTAINER_ENGINE not found. Please install podman or docker."
 fi
 
-if ! command -v ksflatten &> /dev/null; then
-    print_error "ksflatten not found. Install with: dnf install pykickstart"
-fi
+print_success "Using container engine: $CONTAINER_ENGINE"
 
-print_success "Required tools found"
+# Check if running as root (required for loop device access in livemedia-creator)
+if [ "$EUID" -ne 0 ] && [ "$CONTAINER_ENGINE" = "podman" ]; then
+    print_warn "livemedia-creator requires loop device access which needs root privileges"
+    print_info "Re-running with sudo..."
+    exec sudo "$0" "$DOOMSDAY_FOLDER" "${@}"
+fi
 
 # Check doomsday folder
 if [ ! -d "$DOOMSDAY_FOLDER" ]; then
@@ -169,94 +163,89 @@ else
     print_error "Data archive not found. Need either:\n  - $DOOMSDAY_FOLDER/doomsday-data.tar.zst\n  - $DOOMSDAY_FOLDER/doomsday-data.tar"
 fi
 
-# Calculate sizes for ISO
-BINARY_SIZE=$(du -sb "$DOOMSDAY_FOLDER/doomsday" | cut -f1)
-DATA_SIZE=$(du -sb "$DOOMSDAY_FOLDER/$DATA_FILE" | cut -f1)
-TOTAL_SIZE=$((BINARY_SIZE + DATA_SIZE))
-TOTAL_SIZE_MB=$((TOTAL_SIZE / 1024 / 1024))
-
-print_info "Binary size: $((BINARY_SIZE / 1024 / 1024)) MB"
-print_info "Data size: $((DATA_SIZE / 1024 / 1024)) MB"
-print_info "Total payload: ${TOTAL_SIZE_MB} MB"
-
-# Ensure minimum ISO size (Fedora base + payload)
-MIN_ISO_SIZE_MB=$((TOTAL_SIZE_MB + 2048))
-print_info "Minimum ISO size needed: ${MIN_ISO_SIZE_MB} MB"
-
 # ============================================================================
-# Prepare Build Environment
+# Create Containerfile/Dockerfile
 # ============================================================================
 
-print_step "Preparing build environment..."
+print_step "Creating build container..."
 
-# Create working directory (outside output dir since livemedia-creator requires result_dir to not exist)
-WORK_DIR="${SCRIPT_DIR}/.work"
-mkdir -p "$WORK_DIR"
-mkdir -p "$WORK_DIR/lmc-tmp"
+BUILD_DIR="${OUTPUT_DIR}/container-build"
+mkdir -p "$BUILD_DIR"
 
-# Copy doomsday files to work directory
-print_info "Copying Doomsday files..."
-cp "$DOOMSDAY_FOLDER/doomsday" "$WORK_DIR/"
-cp "$DOOMSDAY_FOLDER/$DATA_FILE" "$WORK_DIR/"
+# Create Containerfile
+cat > "${BUILD_DIR}/Containerfile" << 'EOF'
+FROM fedora:42
 
-# Copy boot scripts
-print_info "Copying boot scripts..."
-mkdir -p "$WORK_DIR/boot-scripts"
-cp -r "${SCRIPT_DIR}/../boot-script/"* "$WORK_DIR/boot-scripts/"
+# Configure DNF for better reliability during install
+RUN echo -e "max_parallel_downloads=3\nretries=10\ntimeout=60\nfastestmirror=True" >> /etc/dnf/dnf.conf
 
-print_success "Build environment ready"
+# Install required packages (including EFI boot support)
+RUN dnf install -y \
+    lorax \
+    pykickstart \
+    anaconda-tui \
+    kernel \
+    kernel-modules \
+    systemd \
+    shim-x64 \
+    grub2-efi-x64 \
+    grub2-efi-x64-cdboot \
+    efibootmgr \
+    && dnf clean all
 
-# ============================================================================
-# Create Kickstart File
-# ============================================================================
+# Create build directory
+RUN mkdir -p /build
 
-print_step "Generating kickstart file..."
+WORKDIR /build
 
-KS_FILE="${WORK_DIR}/doomsday.ks"
+# Copy build script
+COPY build-in-container.sh /build/
+RUN chmod +x /build/build-in-container.sh
 
-cat > "$KS_FILE" << 'KICKSTART_EOF'
-# Doomsday OS Live ISO Kickstart
-# Auto-generated by build-iso.sh
+# Default command
+CMD ["/build/build-in-container.sh"]
+EOF
 
-# Use Fedora Everything repo for minimal base
-url --url="https://download.fedoraproject.org/pub/fedora/linux/releases/41/Everything/x86_64/os/"
-repo --name=fedora --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=fedora-41&arch=x86_64
-repo --name=updates --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f41&arch=x86_64
+# Create the in-container build script
+cat > "${BUILD_DIR}/build-in-container.sh" << 'EOF'
+#!/bin/bash
+set -e
 
-# Language and keyboard
+echo "Starting ISO build inside container..."
+
+# Configure DNF for better reliability
+cat >> /etc/dnf/dnf.conf << 'DNFCONF'
+max_parallel_downloads=3
+retries=10
+timeout=60
+fastestmirror=True
+DNFCONF
+
+# Copy files from mounted volume
+cp /input/doomsday /build/
+cp /input/doomsday-data.* /build/ 2>/dev/null || true
+cp -r /input/boot-scripts /build/
+
+# Create kickstart
+cat > /build/doomsday.ks << 'KICKSTART'
+# Use metalink for better mirror selection and automatic failover
+url --metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
+repo --name=fedora --metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-42&arch=x86_64
+repo --name=updates --metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f42&arch=x86_64
+
 lang en_US.UTF-8
 keyboard us
 timezone UTC
-
-# Root password - set to 'doomsday' for live environment
 rootpw --plaintext doomsday
 
-# Partitioning for live image
 part / --fstype=ext4 --size=8192 --label=root
-
-# Bootloader
 bootloader --timeout=1
-
-# Network
 network --bootproto=dhcp --device=link --activate
+services --enabled=NetworkManager
 
-# Services
-services --enabled=NetworkManager,sshd
-
-# Firewall - allow SSH but restrict otherwise
-firewall --enabled --ssh
-
-# Packages - minimal base + Doomsday requirements
-%packages
+%packages --ignoremissing --instLangs=en
 @core
 @standard
-@hardware-support
-
-# Live image support
-dracut-live
-livecd-tools
-
-# Essential tools
 tmux
 bash
 vim-minimal
@@ -267,78 +256,42 @@ curl
 pv
 zstd
 tar
-
-# System utilities
 systemd
 NetworkManager
-openssh-server
-
-# Hardware support
-linux-firmware
+kbd
 kernel
 kernel-modules
-
-# Boot scripts dependencies
-kbd
-
-# X11 for potential GUI support
-xorg-x11-server-Xorg
-xorg-x11-drivers
-
+linux-firmware
+dracut-live
+livecd-tools
+fuse
+fuse-libs
+shim-x64
+grub2-efi-x64
+grub2-efi-x64-cdboot
+efibootmgr
 %end
 
-# Pre-installation script
-%pre
-# Nothing needed here for live image
-%end
-
-# Post-installation script
 %post --nochroot
-
-# Copy Doomsday files to the image
 mkdir -p /mnt/sysimage/opt/doomsday
-cp /run/install/repo/doomsday/* /mnt/sysimage/opt/doomsday/
-
-# Copy boot scripts
-mkdir -p /mnt/sysimage/opt/doomsday/boot-scripts
-cp /run/install/repo/boot-scripts/* /mnt/sysimage/opt/doomsday/boot-scripts/
+cp /run/install/repo/doomsday /mnt/sysimage/opt/doomsday/
+cp /run/install/repo/doomsday-data.* /mnt/sysimage/opt/doomsday/ 2>/dev/null || true
+cp -r /run/install/repo/boot-scripts /mnt/sysimage/opt/doomsday/
 chmod +x /mnt/sysimage/opt/doomsday/boot-scripts/*.sh
-
 %end
 
 %post
-
-# ============================================================================
-# Doomsday OS Post-Installation Configuration
-# ============================================================================
-
-# Set up auto-login for root on tty1
-cat > /etc/systemd/system/getty@tty1.service.d/override.conf << 'EOF'
-[Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
-EOF
-
+# Auto-login setup
 mkdir -p /etc/systemd/system/getty@tty1.service.d
-
-# Create the override file
-mkdir -p /etc/systemd/system/getty@tty1.service.d
-cat > /etc/systemd/system/getty@tty1.service.d/override.conf << 'EOF'
+cat > /etc/systemd/system/getty@tty1.service.d/override.conf <> 'AUTOLOGIN'
 [Service]
 ExecStart=
 ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
 Type=simple
-EOF
+AUTOLOGIN
 
-# Enable the service
-systemctl enable getty@tty1.service
-
-# ============================================================================
-# Auto-start Doomsday on boot
-# ============================================================================
-
-# Create systemd service for Doomsday boot
-cat > /etc/systemd/system/doomsday-boot.service << 'EOF'
+# Doomsday boot service
+cat > /etc/systemd/system/doomsday-boot.service <> 'SERVICE'
 [Unit]
 Description=Doomsday OS Boot Script
 After=getty@tty1.service
@@ -359,66 +312,14 @@ SendSIGHUP=yes
 
 [Install]
 WantedBy=multi-user.target
-EOF
+SERVICE
 
-# Enable the service
 systemctl enable doomsday-boot.service
+systemctl enable getty@tty1.service
 
-# ============================================================================
-# Environment Configuration
-# ============================================================================
-
-# Set up root environment
-cat >> /root/.bash_profile << 'EOF'
-
-# Doomsday OS Environment
-export DOOMSDAY_ROOT=/opt/doomsday
-export PATH=$PATH:/opt/doomsday
-EOF
-
-# Create a welcome message
-cat > /etc/profile.d/doomsday.sh << 'EOF'
-#!/bin/bash
-if [ -f /opt/doomsday/doomsday ]; then
-    echo ""
-    echo "========================================"
-    echo "  Doomsday OS - AI Agents for the End of the World"
-    echo "========================================"
-    echo ""
-    echo "  Binary: /opt/doomsday/doomsday"
-    echo "  Data:   /opt/doomsday/data"
-    echo ""
-    echo "  The system will auto-start in a few seconds..."
-    echo "========================================"
-    echo ""
-fi
-EOF
-
-chmod +x /etc/profile.d/doomsday.sh
-
-# ============================================================================
-# Cleanup
-# ============================================================================
-
-# Remove unnecessary packages to reduce size
-dnf remove -y \
-    firewalld \
-    || true
-
-# Clean up
-dnf clean all
-rm -rf /var/cache/dnf/*
-rm -rf /tmp/*
-
-# ============================================================================
-# Final Configuration
-# ============================================================================
-
-# Set hostname
 echo "doomsday-os" > /etc/hostname
 
-# Create issue file
-cat > /etc/issue << 'EOF'
+cat > /etc/issue <> 'ISSUE'
 
     ____                                    __           
    / __ \____  ____  ____ ___  _____  ____/ /___ ___  __
@@ -430,137 +331,92 @@ cat > /etc/issue << 'EOF'
            AI Agents for the End of the World
 
     Doomsday OS Live Environment
-    Auto-login enabled for root
     
-EOF
+ISSUE
 
+dnf clean all
+rm -rf /var/cache/dnf/*
 %end
-KICKSTART_EOF
+KICKSTART
 
-# Update the kickstart with actual Fedora release
-sed -i "s/41/${FEDORA_RELEASE}/g" "$KS_FILE"
-sed -i "s/x86_64/${ARCH}/g" "$KS_FILE"
+# Flatten kickstart
+ksflatten -c /build/doomsday.ks -o /build/doomsday-flat.ks
 
-print_success "Kickstart file created: $KS_FILE"
+# Clean the output directory (livemedia-creator requires it to NOT exist)
+rm -rf /output-base/iso-result
 
-# ============================================================================
-# Flatten Kickstart
-# ============================================================================
+# Create tmp directory for livemedia-creator
+mkdir -p /build/lmc-tmp
 
-print_step "Flattening kickstart..."
-
-FLAT_KS="${WORK_DIR}/doomsday-flat.ks"
-ksflatten -c "$KS_FILE" -o "$FLAT_KS"
-
-print_success "Flattened kickstart: $FLAT_KS"
-
-# ============================================================================
-# Build ISO with livemedia-creator
-# ============================================================================
-
-print_step "Building ISO with livemedia-creator..."
-print_info "This may take 30-60 minutes depending on your system and internet speed"
-print_info "Output directory: $OUTPUT_DIR"
-
-# Clean up any previous attempts
-rm -rf /var/tmp/lmc-*
-
-# ============================================================================
-# CRITICAL: Isolate from host repos
-# ============================================================================
-# livemedia-creator with --no-virt uses unshare but still reads /etc/yum.repos.d
-# from the host. If the host has different repos (e.g., F43 while building F41),
-# this causes package version conflicts. We temporarily disable non-standard repos.
-
-print_step "Isolating from host repository configuration..."
-
-REPOS_BACKUP_DIR="${WORK_DIR}/repos-backup"
-mkdir -p "$REPOS_BACKUP_DIR"
-
-# Move non-standard repos to backup (keep only fedora, fedora-updates, fedora-cisco-openh264)
-STANDARD_REPOS="fedora.repo fedora-updates.repo fedora-cisco-openh264.repo fedora-updates-archive.repo fedora-updates-testing.repo"
-
-for repo_file in /etc/yum.repos.d/*.repo; do
-    if [ -f "$repo_file" ]; then
-        repo_name=$(basename "$repo_file")
-        is_standard=false
-        for std in $STANDARD_REPOS; do
-            if [ "$repo_name" = "$std" ]; then
-                is_standard=true
-                break
-            fi
-        done
-        if [ "$is_standard" = false ]; then
-            print_info "Temporarily disabling: $repo_name"
-            mv "$repo_file" "$REPOS_BACKUP_DIR/"
-        fi
-    fi
-done
-
-# Cleanup function to restore repos
-cleanup_repos() {
-    print_step "Restoring host repository configuration..."
-    if [ -d "$REPOS_BACKUP_DIR" ]; then
-        for repo_file in "$REPOS_BACKUP_DIR"/*.repo; do
-            if [ -f "$repo_file" ]; then
-                mv "$repo_file" /etc/yum.repos.d/
-            fi
-        done
-        rm -rf "$REPOS_BACKUP_DIR"
-    fi
-    print_success "Host repos restored"
-}
-
-# Set trap to restore repos on exit (success or failure)
-trap cleanup_repos EXIT
-
-# Clear any cached dnf metadata that might reference disabled repos
-print_info "Clearing dnf cache to avoid stale metadata..."
-dnf clean all &>/dev/null || true
-rm -rf /tmp/dnf.cache 2>/dev/null || true
-
-print_success "Host repos isolated for clean build"
-
-# Check SELinux status
-if command -v getenforce &> /dev/null; then
-    SELINUX_STATUS=$(getenforce)
-    if [ "$SELINUX_STATUS" = "Enforcing" ]; then
-        print_error "SELinux is in Enforcing mode. livemedia-creator requires Permissive or Disabled mode.\n\nPlease run: sudo setenforce 0\n"
-    fi
-fi
-
-# Clean output directory (livemedia-creator requires result_dir to NOT exist)
-if [ -d "$OUTPUT_DIR" ]; then
-    print_info "Cleaning output directory..."
-    rm -rf "$OUTPUT_DIR"
-fi
-
-# Store build log in work directory during build, move later
-BUILD_LOG="${WORK_DIR}/build.log"
-
-# Run livemedia-creator
+# Build ISO
 livemedia-creator \
-    --ks "$FLAT_KS" \
+    --ks /build/doomsday-flat.ks \
     --no-virt \
     --make-iso \
     --iso-only \
     --iso-name "doomsday-os-live.iso" \
     --project "Doomsday OS" \
-    --releasever "${FEDORA_RELEASE}" \
+    --releasever "42" \
     --volid "DOOMSDAY-OS" \
-    --tmp "${WORK_DIR}/lmc-tmp" \
-    --logfile "${WORK_DIR}/livemedia-creator.log" \
-    --resultdir "$OUTPUT_DIR" \
-    2>&1 | tee "$BUILD_LOG"
+    --tmp /build/lmc-tmp \
+    --logfile /build/livemedia-creator.log \
+    --resultdir /output-base/iso-result
 
-# Move logs to output directory
-if [ -d "$OUTPUT_DIR" ]; then
-    cp "${WORK_DIR}/build.log" "${OUTPUT_DIR}/" 2>/dev/null || true
-    cp "${WORK_DIR}/livemedia-creator.log" "${OUTPUT_DIR}/" 2>/dev/null || true
-fi
+echo "Build complete!"
+EOF
+
+chmod +x "${BUILD_DIR}/build-in-container.sh"
+
+print_success "Container files created"
+
+# ============================================================================
+# Build Container Image
+# ============================================================================
+
+print_step "Building container image..."
+
+$CONTAINER_ENGINE build \
+    -t doomsday-iso-builder \
+    -f "${BUILD_DIR}/Containerfile" \
+    "$BUILD_DIR"
+
+print_success "Container image built"
+
+# ============================================================================
+# Run Build in Container
+# ============================================================================
+
+print_step "Running ISO build in container..."
+print_info "This may take 30-60 minutes depending on your system and internet speed"
+
+# Prepare input directory
+INPUT_DIR="${BUILD_DIR}/input"
+mkdir -p "$INPUT_DIR"
+cp "$DOOMSDAY_FOLDER/doomsday" "$INPUT_DIR/"
+cp "$DOOMSDAY_FOLDER/$DATA_FILE" "$INPUT_DIR/" 2>/dev/null || true
+cp -r "${SCRIPT_DIR}/../boot-script" "$INPUT_DIR/boot-scripts"
+
+# Prepare output directory - livemedia-creator requires the resultdir to NOT exist
+# So we use a subdirectory that we clean before each run
+ISO_OUTPUT_DIR="${OUTPUT_DIR}/iso-result"
+rm -rf "$ISO_OUTPUT_DIR"
+mkdir -p "$ISO_OUTPUT_DIR"
+
+# Run container
+# Note: livemedia-creator needs access to loop devices for disk image creation
+$CONTAINER_ENGINE run \
+    --rm \
+    --privileged \
+    --cap-add=SYS_ADMIN \
+    --cap-add=MKNOD \
+    --device=/dev/loop-control \
+    -v /dev:/dev \
+    -v "$INPUT_DIR:/input:ro" \
+    -v "$OUTPUT_DIR:/output-base" \
+    doomsday-iso-builder
 
 # Check if ISO was created
-ISO_PATH="${OUTPUT_DIR}/doomsday-os-live.iso"
+ISO_PATH="${ISO_OUTPUT_DIR}/doomsday-os-live.iso"
 
 if [ -f "$ISO_PATH" ]; then
     ISO_SIZE=$(du -h "$ISO_PATH" | cut -f1)
@@ -568,7 +424,7 @@ if [ -f "$ISO_PATH" ]; then
     print_info "Location: $ISO_PATH"
     print_info "Size: $ISO_SIZE"
 else
-    print_error "ISO creation failed. Check logs at: ${OUTPUT_DIR}/livemedia-creator.log"
+    print_error "ISO creation failed. Check logs at: ${ISO_OUTPUT_DIR}/livemedia-creator.log"
 fi
 
 # ============================================================================
@@ -577,11 +433,16 @@ fi
 
 print_step "Cleaning up..."
 
-# Remove work directory (keep logs)
-rm -rf "$WORK_DIR"
+# Remove build directory
+rm -rf "$BUILD_DIR"
 
-# Clean up livemedia-creator temp files
-rm -rf /var/tmp/lmc-*
+# Remove container image (optional)
+read -p "Remove container image? [y/N] " -n 1 -r
+echo
+if [[ $REPLY =~ ^[Yy]$ ]]; then
+    $CONTAINER_ENGINE rmi doomsday-iso-builder
+    print_success "Container image removed"
+fi
 
 print_success "Cleanup complete"
 
