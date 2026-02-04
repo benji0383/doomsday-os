@@ -239,6 +239,8 @@ kbd
 kernel
 kernel-modules
 linux-firmware
+dracut-live
+livecd-tools
 %end
 
 %post --nochroot
@@ -321,7 +323,6 @@ livemedia-creator \
     --project "Doomsday OS" \
     --releasever "41" \
     --volid "DOOMSDAY-OS" \
-    --title "Doomsday OS Live" \
     --tmp /build/lmc-tmp \
     --logfile /build/livemedia-creator.log \
     --resultdir /output
