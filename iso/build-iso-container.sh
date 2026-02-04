@@ -179,7 +179,7 @@ FROM fedora:42
 # Configure DNF for better reliability during install
 RUN echo -e "max_parallel_downloads=3\nretries=10\ntimeout=60\nfastestmirror=True" >> /etc/dnf/dnf.conf
 
-# Install required packages
+# Install required packages (including EFI boot support)
 RUN dnf install -y \
     lorax \
     pykickstart \
@@ -187,6 +187,10 @@ RUN dnf install -y \
     kernel \
     kernel-modules \
     systemd \
+    shim-x64 \
+    grub2-efi-x64 \
+    grub2-efi-x64-cdboot \
+    efibootmgr \
     && dnf clean all
 
 # Create build directory
@@ -262,6 +266,10 @@ dracut-live
 livecd-tools
 fuse
 fuse-libs
+shim-x64
+grub2-efi-x64
+grub2-efi-x64-cdboot
+efibootmgr
 %end
 
 %post --nochroot
