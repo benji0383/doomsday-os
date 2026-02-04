@@ -128,7 +128,7 @@ class DataPackBuilder:
 
     The data pack structure:
     ┌─────────────────────────────────────────┐
-    │  doomsday-data.tar.zst                  │
+    │  doomsday-data.tar or .tar.zst          │
     ├─────────────────────────────────────────┤
     │  manifest.json                          │
     │  models/                                │
@@ -139,6 +139,9 @@ class DataPackBuilder:
     │  └── (other ZIM files)                  │
     │  config.toml (optional)                 │
     └─────────────────────────────────────────┘
+
+    By default creates an uncompressed tar archive.
+    Use compressed=True to create a zstd-compressed archive.
     """
 
     def __init__(
@@ -183,7 +186,8 @@ class DataPackBuilder:
         models: list[tuple[str, Path, bool]],
         zim_files: list[tuple[str, str, Path]],
         config_file: Path | None = None,
-        output_name: str = "doomsday-data.tar.zst",
+        output_name: str = "doomsday-data.tar",
+        compressed: bool = False,
     ) -> Path:
         """
         Build the data pack.
@@ -193,6 +197,7 @@ class DataPackBuilder:
             zim_files: List of (zim_id, name, path) tuples for ZIM files
             config_file: Optional config.toml to include
             output_name: Output filename
+            compressed: If True, compress with zstd. If False, create uncompressed tar.
 
         Returns:
             Path to the created data pack archive
@@ -295,9 +300,9 @@ class DataPackBuilder:
             manifest_path = staging / "manifest.json"
             self._manifest.save(manifest_path)
 
-            # Create compressed archive
-            self._report_progress("Creating compressed archive", 0.8)
-            archive_path = await self._create_archive(staging, output_name)
+            # Create archive
+            self._report_progress("Creating archive", 0.8)
+            archive_path = await self._create_archive(staging, output_name, compressed=compressed)
 
             # Compute archive checksum and update manifest in archive
             archive_checksum = compute_blake3(archive_path)
@@ -307,15 +312,35 @@ class DataPackBuilder:
 
             return archive_path
 
-    async def _create_archive(self, staging: Path, output_name: str) -> Path:
+    async def _create_archive(
+        self, staging: Path, output_name: str, compressed: bool = False
+    ) -> Path:
         """
-        Create the compressed tar archive.
+        Create the tar archive.
 
-        Uses zstd compression for better compression ratios and speed.
+        Args:
+            staging: Path to staging directory containing files to archive
+            output_name: Output filename (should end with .tar or .tar.zst)
+            compressed: If True, compress with zstd. If False, create uncompressed tar.
+
+        Returns:
+            Path to the created archive
         """
-        # First create uncompressed tar
-        tar_path = self.output_dir / output_name.replace(".zst", "")
-        final_path = self.output_dir / output_name
+        # Determine final path based on compression flag
+        if compressed:
+            # Ensure output name ends with .tar.zst
+            if not output_name.endswith(".tar.zst"):
+                output_name = output_name.replace(".tar", "") + ".tar.zst"
+            tar_path = self.output_dir / output_name.replace(".zst", "")
+            final_path = self.output_dir / output_name
+        else:
+            # Ensure output name ends with .tar
+            if output_name.endswith(".tar.zst"):
+                output_name = output_name.replace(".tar.zst", ".tar")
+            elif not output_name.endswith(".tar"):
+                output_name = output_name + ".tar"
+            tar_path = self.output_dir / output_name
+            final_path = tar_path
 
         # Create tar archive
         logger.info(f"Creating tar archive: {tar_path}")
@@ -323,22 +348,24 @@ class DataPackBuilder:
             for item in staging.iterdir():
                 tar.add(item, arcname=item.name)
 
-        # Compress with zstd
-        logger.info(f"Compressing with zstd: {final_path}")
-        try:
-            # Use system zstd if available (faster and better compression)
-            result = subprocess.run(
-                ["zstd", "-19", "-T0", "-f", str(tar_path), "-o", str(final_path)],
-                capture_output=True,
-                check=True,
-            )
-            # Remove uncompressed tar
-            tar_path.unlink()
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            # Fallback: just rename to .zst (no compression)
-            logger.warning("zstd not found, archive will not be compressed")
-            tar_path.rename(final_path.with_suffix("").with_suffix(".tar"))
-            final_path = final_path.with_suffix("").with_suffix(".tar")
+        if compressed:
+            # Compress with zstd
+            logger.info(f"Compressing with zstd: {final_path}")
+            try:
+                # Use system zstd if available (faster and better compression)
+                result = subprocess.run(
+                    ["zstd", "-19", "-T0", "-f", str(tar_path), "-o", str(final_path)],
+                    capture_output=True,
+                    check=True,
+                )
+                # Remove uncompressed tar
+                tar_path.unlink()
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                # Fallback: keep uncompressed tar
+                logger.warning("zstd not found, archive will not be compressed")
+                final_path = tar_path
+        else:
+            logger.info(f"Created uncompressed tar archive: {final_path}")
 
         return final_path
 
@@ -347,7 +374,8 @@ class DataPackBuilder:
         models: list[tuple[str, Path | None, bool, str]],
         zim_files: list[tuple[str, str, Path]],
         config_file: Path | None = None,
-        output_name: str = "doomsday-data.tar.zst",
+        output_name: str = "doomsday-data.tar",
+        compressed: bool = False,
     ) -> Path:
         """
         Build data pack with support for different model sources.
@@ -487,9 +515,9 @@ class DataPackBuilder:
             manifest_path = staging / "manifest.json"
             self._manifest.save(manifest_path)
 
-            # Create compressed archive
-            self._report_progress("Creating compressed archive", 0.8)
-            archive_path = await self._create_archive(staging, output_name)
+            # Create archive
+            self._report_progress("Creating archive", 0.8)
+            archive_path = await self._create_archive(staging, output_name, compressed=compressed)
 
             # Compute archive checksum and update manifest in archive
             archive_checksum = compute_blake3(archive_path)
@@ -505,7 +533,8 @@ class DataPackBuilder:
         models_config: list,
         zim_config: list,
         config_file: Path | None = None,
-        output_name: str = "doomsday-data.tar.zst",
+        output_name: str = "doomsday-data.tar",
+        compressed: bool = False,
     ) -> Path:
         """
         Build data pack from configuration objects.
@@ -577,6 +606,7 @@ class DataPackBuilder:
             zim_files=zim_files,
             config_file=config_file,
             output_name=output_name,
+            compressed=compressed,
         )
 
     def _find_ollama_model(self, model_id: str) -> tuple[Path, dict] | None:

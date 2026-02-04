@@ -1021,7 +1021,7 @@ def build_data(
         help="Path to configuration file.",
     ),
     output: str = typer.Option(
-        "./dist/doomsday-data.tar.zst",
+        "./dist/doomsday-data.tar",
         "--output",
         "-o",
         help="Output data pack file path.",
@@ -1032,21 +1032,30 @@ def build_data(
         "-d",
         help="Directory containing downloaded ZIM files and models.",
     ),
+    compressed: bool = typer.Option(
+        False,
+        "--compressed",
+        "-c",
+        help="Compress the archive with zstd (default is uncompressed tar).",
+    ),
 ) -> None:
     """
     Build a data pack archive.
 
-    Creates a compressed archive containing models and ZIM files
-    that can be used with the Doomsday fat binary.
+    Creates an archive containing models and ZIM files that can be used
+    with the Doomsday fat binary. By default creates an uncompressed tar
+    archive. Use --compressed to create a zstd-compressed archive.
 
     Example:
-        doomsday build-data doomsday.toml --output ./dist/data.tar.zst
+        doomsday build-data doomsday.toml --output ./dist/data.tar
+        doomsday build-data doomsday.toml --output ./dist/data.tar.zst --compressed
     """
     asyncio.run(
         _build_data_async(
             config_path=config,
             output_path=output,
             downloads_dir=downloads_dir,
+            compressed=compressed,
         )
     )
 
@@ -1383,6 +1392,7 @@ async def _build_data_async(
     config_path: str,
     output_path: str,
     downloads_dir: str,
+    compressed: bool = False,
 ) -> None:
     """Async implementation of the build-data command."""
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
@@ -1416,7 +1426,8 @@ async def _build_data_async(
             f"[bold]Building Data Pack[/bold]\n\n"
             f"Configuration: [cyan]{config_path}[/cyan]\n"
             f"Output: [cyan]{output_path}[/cyan]\n"
-            f"Downloads: [cyan]{downloads_dir}[/cyan]\n\n"
+            f"Downloads: [cyan]{downloads_dir}[/cyan]\n"
+            f"Compression: [cyan]{'zstd' if compressed else 'none'}[/cyan]\n\n"
             f"[bold]Content:[/bold]\n"
             f"  Models: {len(cfg.models)} ({', '.join(m.id for m in cfg.models)})\n"
             f"  ZIM files: {len(cfg.zim_files)} ({', '.join(z.id for z in cfg.zim_files)})",
@@ -1455,6 +1466,7 @@ async def _build_data_async(
                 models_config=cfg.models,
                 zim_config=cfg.zim_files,
                 output_name=output_file.name,
+                compressed=compressed,
             )
 
             manifest = builder.get_manifest()
@@ -1870,6 +1882,12 @@ def build_binary(
         "-V",
         help="Version string for the bundle.",
     ),
+    compressed: bool = typer.Option(
+        False,
+        "--compressed",
+        "-c",
+        help="Compress the embedded archive with zstd (default is uncompressed tar).",
+    ),
 ) -> None:
     """
     Build the Doomsday fat binary.
@@ -1880,6 +1898,9 @@ def build_binary(
     - Web UI static files
     - Doomsday Python application code
     - Built-in agent configurations
+
+    By default, the embedded archive is an uncompressed tar. Use --compressed
+    to create a zstd-compressed archive.
 
     COMPONENT AUTO-DETECTION:
     By default, components are auto-detected from:
@@ -1897,6 +1918,7 @@ def build_binary(
         doomsday build-binary --no-strict              # Allow empty build
         doomsday build-binary --tui-binary ./custom-tui  # Override auto-detected TUI
         doomsday build-binary --skip-tui --skip-webui  # Skip specific components
+        doomsday build-binary --compressed             # Create compressed archive
     """
     # strict mode is the default, --no-strict disables it
     strict = not no_strict
@@ -1917,6 +1939,7 @@ def build_binary(
             strict=strict,
             auto_detect=not no_auto_detect,
             version=version,
+            compressed=compressed,
         )
     )
 
@@ -2043,6 +2066,7 @@ async def _build_binary_async(
     strict: bool,
     auto_detect: bool,
     version: str,
+    compressed: bool = False,
 ) -> None:
     """Async implementation of the build-binary command."""
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
@@ -2212,6 +2236,7 @@ async def _build_binary_async(
                 skip_webui=skip_webui,
                 strict=strict,
                 include_gpu_libs=not skip_gpu_libs,
+                compressed=compressed,
             )
 
             size_mb = result_path.stat().st_size / (1024 * 1024)

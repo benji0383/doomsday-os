@@ -7,7 +7,7 @@
 //! ├────────────────────────────────────┤
 //! │  __DOOMSDAY_ARCHIVE__ marker       │
 //! ├────────────────────────────────────┤
-//! │  Embedded archive (zstd + tar)     │
+//! │  Embedded archive (tar or tar.zst) │
 //! ├────────────────────────────────────┤
 //! │  Trailer:                          │
 //! │    - Archive offset (8 bytes, LE)  │
@@ -15,6 +15,10 @@
 //! │    - Magic: DOOMSDAY_END (12 bytes)│
 //! └────────────────────────────────────┘
 //! ```
+//!
+//! The embedded archive can be either:
+//! - An uncompressed tar archive
+//! - A zstd-compressed tar archive (auto-detected by magic bytes)
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

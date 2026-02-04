@@ -100,7 +100,7 @@ class BundleBuilder:
     ┌─────────────────────────────────────────┐
     │  Rust launcher stub (~1MB)              │
     ├─────────────────────────────────────────┤
-    │  Embedded archive (zstd compressed)     │
+    │  Embedded archive (tar or tar.zst)      │
     │  ├── python/                            │
     │  ├── bin/                               │
     │  ├── app/doomsday/                      │
@@ -112,6 +112,10 @@ class BundleBuilder:
     │  ├── archive_size (8 bytes, u64 LE)    │
     │  └── marker (16 bytes)                 │
     └─────────────────────────────────────────┘
+
+    The embedded archive can be either:
+    - An uncompressed tar archive (default)
+    - A zstd-compressed tar archive (with --compressed flag)
     """
 
     def __init__(
@@ -171,6 +175,7 @@ class BundleBuilder:
         skip_tui: bool = False,
         strict: bool = False,
         include_gpu_libs: bool = True,
+        compressed: bool = False,
     ) -> Path:
         """
         Build the fat binary.
@@ -190,6 +195,8 @@ class BundleBuilder:
                     cannot be bundled (e.g., file not found)
             include_gpu_libs: If True, include CUDA/Vulkan GPU libraries (~4GB).
                               If False, only include CPU optimization libraries (~7MB).
+            compressed: If True, compress the embedded archive with zstd.
+                        If False, embed an uncompressed tar archive (default).
 
         Returns:
             Path to the created fat binary
@@ -289,7 +296,7 @@ class BundleBuilder:
 
             # Create archive
             self._report_progress("Creating archive", 0.8)
-            archive_path = await self._create_archive()
+            archive_path = await self._create_archive(compressed=compressed)
 
             # Assemble final binary
             self._report_progress("Assembling fat binary", 0.9)
@@ -766,9 +773,20 @@ class BundleBuilder:
                 agent_ids=agent_ids,
             )
 
-    async def _create_archive(self) -> Path:
-        """Create compressed tar archive of staging directory."""
-        archive_path = self.output_dir / f"doomsday-{self.version}.tar.zst"
+    async def _create_archive(self, compressed: bool = False) -> Path:
+        """
+        Create tar archive of staging directory.
+
+        Args:
+            compressed: If True, compress with zstd. If False, create uncompressed tar.
+
+        Returns:
+            Path to the created archive
+        """
+        if compressed:
+            archive_path = self.output_dir / f"doomsday-{self.version}.tar.zst"
+        else:
+            archive_path = self.output_dir / f"doomsday-{self.version}.tar"
 
         logger.info(f"Creating archive: {archive_path}")
 
@@ -798,23 +816,32 @@ class BundleBuilder:
         tar_size = tar_path.stat().st_size
         logger.info(f"Created uncompressed tar: {tar_size / 1024 / 1024:.1f} MB")
 
-        # Compress with zstd
-        logger.info("Compressing with zstd -3 (fast mode)...")
-        proc = await asyncio.create_subprocess_exec(
-            "zstd",
-            "-3",  # Fast compression for testing (use -19 for release)
-            "--rm",  # Remove input file
-            "-f",  # Force overwrite
-            str(tar_path),
-            "-o",
-            str(archive_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        if compressed:
+            # Compress with zstd
+            logger.info("Compressing with zstd -3 (fast mode)...")
+            proc = await asyncio.create_subprocess_exec(
+                "zstd",
+                "-3",  # Fast compression for testing (use -19 for release)
+                "--rm",  # Remove input file
+                "-f",  # Force overwrite
+                str(tar_path),
+                "-o",
+                str(archive_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
 
-        _, stderr = await proc.communicate()
-        if proc.returncode != 0:
-            raise RuntimeError(f"Failed to compress archive: {stderr.decode()}")
+            _, stderr = await proc.communicate()
+            if proc.returncode != 0:
+                raise RuntimeError(f"Failed to compress archive: {stderr.decode()}")
+
+            logger.info(
+                f"Compressed archive size: {archive_path.stat().st_size / 1024 / 1024:.1f} MB"
+            )
+        else:
+            # Use the uncompressed tar as the archive
+            archive_path = tar_path
+            logger.info(f"Using uncompressed archive: {archive_path}")
 
         # Calculate total sizes
         self._manifest.compressed_size_bytes = archive_path.stat().st_size

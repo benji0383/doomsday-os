@@ -114,7 +114,10 @@ fn is_extraction_valid(cache_dir: &Path, fat_binary: &Path) -> bool {
     true
 }
 
-/// Extract a zstd-compressed tar archive from the fat binary.
+/// Extract a tar archive from the fat binary.
+///
+/// The archive can be either compressed (zstd) or uncompressed.
+/// We auto-detect based on the zstd magic bytes at the start.
 fn extract_archive(fat_binary: &Path, info: &ArchiveInfo, output: &Path) -> LauncherResult<()> {
     let mut file = File::open(fat_binary)?;
 
@@ -125,16 +128,31 @@ fn extract_archive(fat_binary: &Path, info: &ArchiveInfo, output: &Path) -> Laun
     let mut archive_data = vec![0u8; info.size as usize];
     file.read_exact(&mut archive_data)?;
 
-    // Decompress with zstd
-    let decompressed = zstd::decode_all(&archive_data[..])?;
+    // Check if the archive is zstd compressed by looking for zstd magic bytes
+    // Zstd magic: 0x28 0xB5 0x2F 0xFD
+    let is_compressed = archive_data.len() >= 4
+        && archive_data[0] == 0x28
+        && archive_data[1] == 0xB5
+        && archive_data[2] == 0x2F
+        && archive_data[3] == 0xFD;
 
-    // Extract tar archive
-    let cursor = std::io::Cursor::new(decompressed);
-    let mut archive = tar::Archive::new(cursor);
-
-    archive.unpack(output).map_err(|e| {
-        LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
-    })?;
+    // Extract tar archive (decompress if needed)
+    if is_compressed {
+        // Decompress with zstd
+        let decompressed = zstd::decode_all(&archive_data[..])?;
+        let cursor = std::io::Cursor::new(decompressed);
+        let mut archive = tar::Archive::new(cursor);
+        archive.unpack(output).map_err(|e| {
+            LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
+        })?;
+    } else {
+        // Uncompressed tar - extract directly
+        let cursor = std::io::Cursor::new(archive_data);
+        let mut archive = tar::Archive::new(cursor);
+        archive.unpack(output).map_err(|e| {
+            LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
+        })?;
+    }
 
     Ok(())
 }
@@ -162,8 +180,8 @@ mod tests {
     use std::io::Write;
     use tempfile::TempDir;
 
-    /// Create a minimal valid zstd-compressed tar archive.
-    fn create_test_archive() -> Vec<u8> {
+    /// Create a minimal valid tar archive (optionally compressed).
+    fn create_test_archive(compressed: bool) -> Vec<u8> {
         // Create a tar archive in memory
         let mut tar_data = Vec::new();
         {
@@ -212,12 +230,16 @@ mod tests {
             builder.finish().unwrap();
         }
 
-        // Compress with zstd
-        zstd::encode_all(&tar_data[..], 3).unwrap()
+        if compressed {
+            // Compress with zstd
+            zstd::encode_all(&tar_data[..], 3).unwrap()
+        } else {
+            tar_data
+        }
     }
 
     /// Create a fake fat binary with test archive.
-    fn create_fake_fat_binary_with_archive() -> tempfile::NamedTempFile {
+    fn create_fake_fat_binary_with_archive(compressed: bool) -> tempfile::NamedTempFile {
         let mut file = tempfile::NamedTempFile::new().unwrap();
 
         // Write some "launcher" bytes
@@ -229,8 +251,8 @@ mod tests {
         // Record the offset where archive starts
         let offset = file.stream_position().unwrap();
 
-        // Write the compressed archive
-        let archive_data = create_test_archive();
+        // Write the archive (compressed or uncompressed)
+        let archive_data = create_test_archive(compressed);
         file.write_all(&archive_data).unwrap();
 
         // Write the trailer
@@ -305,8 +327,27 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_archive() {
-        let fat_binary = create_fake_fat_binary_with_archive();
+    fn test_extract_archive_compressed() {
+        let fat_binary = create_fake_fat_binary_with_archive(true);
+        let output_dir = TempDir::new().unwrap();
+
+        let info = detect_archive(fat_binary.path()).unwrap().unwrap();
+        extract_archive(fat_binary.path(), &info, output_dir.path()).unwrap();
+
+        // Check that the expected directories exist
+        assert!(output_dir.path().join("python").exists());
+        assert!(output_dir.path().join("bin").exists());
+        assert!(output_dir.path().join("app").exists());
+        assert!(output_dir.path().join("app/test.py").exists());
+
+        // Check file contents
+        let content = fs::read_to_string(output_dir.path().join("app/test.py")).unwrap();
+        assert_eq!(content, "print('hello from doomsday')");
+    }
+
+    #[test]
+    fn test_extract_archive_uncompressed() {
+        let fat_binary = create_fake_fat_binary_with_archive(false);
         let output_dir = TempDir::new().unwrap();
 
         let info = detect_archive(fat_binary.path()).unwrap().unwrap();
