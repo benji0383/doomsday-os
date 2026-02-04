@@ -251,6 +251,10 @@ firewall --enabled --ssh
 @standard
 @hardware-support
 
+# Live image support
+dracut-live
+livecd-tools
+
 # Essential tools
 tmux
 bash
