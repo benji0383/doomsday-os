@@ -1,0 +1,547 @@
+<p align="center">
+  <img src="resources/doomsdayos-logo.png" alt="Doomsday OS Logo" width="200"/>
+</p>
+
+<h1 align="center">Doomsday OS</h1>
+
+<p align="center">
+  <strong>AI Agents for the End of the World.</strong>
+</p>
+
+<p align="center">
+  <a href="#-what-is-doomsday-os">What is it?</a> •
+  <a href="#-why-doomsday-os">Why?</a> •
+  <a href="#-features">Features</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-tutorial">Tutorial</a> •
+  <a href="#-contributing">Contributing</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.0-blue.svg" alt="Version"/>
+  <img src="https://img.shields.io/badge/license-GPL--3.0-green.svg" alt="License"/>
+  <img src="https://img.shields.io/badge/python-3.12+-yellow.svg" alt="Python"/>
+  <img src="https://img.shields.io/badge/platform-Linux-lightgrey.svg" alt="Platform"/>
+</p>
+
+---
+
+## 🌍 What is Doomsday OS?
+
+**Doomsday OS** is a build system for creating **custom, portable, air-gapped AI assistants** powered by local LLMs and offline knowledge bases.
+
+It produces two artifacts:
+
+| Artifact | Description | Size |
+|----------|-------------|------|
+| `doomsday` | Self-contained fat binary with all runtime components | ~200 MB |
+| `doomsday-data.tar` | Data pack with AI models + knowledge bases | 2-100 GB |
+
+Copy these two files to **any Linux system**—no installation, no dependencies, no internet required.
+
+Just run `./doomsday serve` and you have a fully functional AI assistant with access to Wikipedia, medical references, survival guides, and more.
+
+```
+┌──────────────────────────────────────────────────────────┐
+│                       DOOMSDAY OS                        │
+├──────────────────────────────────────────────────────────┤
+│                                                          │
+│   ┌──────────────────────────────────────────────────┐   │
+│   │              FAT BINARY (doomsday)               │   │
+│   │                                                  │   │
+│   │  ┌────────────┐  ┌────────────┐  ┌────────────┐  │   │
+│   │  │   Python   │  │   Ollama   │  │   Kiwix    │  │   │
+│   │  │   Runtime  │  │   Server   │  │   Server   │  │   │
+│   │  └─────┬──────┘  └─────┬──────┘  └──────┬─────┘  │   │
+│   │        │               │                │        │   │
+│   │        └───────────────┼────────────────┘        │   │
+│   │                        ▼                         │   │
+│   │          ┌────────────────────────────┐          │   │
+│   │          │    AI Agent Runtime API    │          │   │
+│   │          └────────────────────────────┘          │   │
+│   └──────────────────────────────────────────────────┘   │
+│                            │                             │
+│                            ▼                             │
+│   ┌──────────────────────────────────────────────────┐   │
+│   │               DATA PACK (on disk)                │   │
+│   │          models/*.gguf  │  zim/*.zim             │   │
+│   └──────────────────────────────────────────────────┘   │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🤔 Why Doomsday OS?
+
+### The Problem
+
+In an increasingly connected world, we've become dependent on cloud services for information. But what happens when:
+
+- 🌊 **Natural disasters** knock out infrastructure
+- 🏔️ **Remote locations** have no connectivity  
+- 🔒 **Privacy concerns** require offline operation
+- ⚡ **Critical situations** demand instant, reliable access
+
+Traditional offline solutions are cumbersome—installing databases, configuring services, managing dependencies. They break, they drift, they're hard to reproduce.
+
+### The Solution
+
+Doomsday OS takes a different approach: **everything in two files**.
+
+- **No installation** — Just copy and run
+- **No dependencies** — Python, Ollama, Kiwix all bundled
+- **No configuration** — Works out of the box
+- **No internet** — 100% air-gapped operation
+- **AI-powered** — Not just static pages, but an intelligent assistant that can reason, search, and synthesize
+
+### Use Cases
+
+| Scenario | How Doomsday Helps |
+|----------|-------------------|
+| **Emergency Preparedness** | Medical knowledge, survival guides, how-to instructions offline |
+| **Remote Field Work** | Researchers, aid workers, explorers with no connectivity |
+| **Education** | Schools in areas with limited internet access |
+| **Privacy** | Complete data sovereignty, nothing leaves your device |
+| **Archival** | Preserve human knowledge in a portable, accessible format |
+
+---
+
+## ✨ Features
+
+### 🤖 AI-Powered Agents
+- Local LLM inference via Ollama (no cloud, no API keys)
+- Specialized agents: Medical, General Knowledge, Survival
+- Tool-augmented reasoning with citations
+
+### 📚 Offline Knowledge Bases
+- Wikipedia (full or medical subset)
+- WikiHow step-by-step guides
+- StackExchange Q&A (Outdoors, DIY, Gardening)
+- Powered by Kiwix ZIM format
+
+### 🎯 Simple Architecture
+- Single self-extracting binary
+- Separate data pack for easy updates
+- No systemd, no containers, no complexity
+
+### 🖥️ Multiple Interfaces
+- **TUI** — Beautiful terminal interface
+- **Web UI** — Modern browser-based chat
+- **API** — RESTful API for integration
+
+### 🔧 Customizable
+- Choose your LLM (Qwen, Llama, Gemma, Phi, etc.)
+- Select knowledge bases for your use case
+- Create custom agents with specialized prompts
+
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- **Linux** (x86_64)
+- **Python 3.12+** with [uv](https://docs.astral.sh/uv/)
+- **8 GB RAM** recommended (4 GB minimum)
+- **Rust toolchain** (for building TUI/Launcher)
+- **Node.js 18+** (for building Web UI)
+
+### Installation
+
+```bash
+# Clone the repository
+git clone https://github.com/doomsday-os/doomsday-os.git
+cd doomsday-os
+
+# Install Python dependencies
+uv sync
+```
+
+---
+
+## 📖 Tutorial: Building Your First Doomsday Distro
+
+This step-by-step guide will walk you through creating a complete, portable Doomsday OS distribution.
+
+### Step 1: Create a Build Directory
+
+Create a dedicated directory for your build artifacts:
+
+```bash
+mkdir build
+cd build/
+```
+
+### Step 2: Explore the CLI
+
+Run the main command to see available options:
+
+```bash
+uv run doomsday
+```
+
+```
+ Usage: doomsday [OPTIONS] COMMAND [ARGS]...
+
+ Build custom, bootable, air-gapped operating systems powered by AI Agents.
+
+╭─ Options ──────────────────────────────────────────────────────────────────╮
+│ --version             -v        Show version and exit.                     │
+│ --help                          Show this message and exit.                │
+╰────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ─────────────────────────────────────────────────────────────────╮
+│ init                 Initialize a new Doomsday OS configuration.           │
+│ download             Download ZIM files and LLM models.                    │
+│ download-components  Download binary components for the fat binary build.  │
+│ serve                Start the agent runtime server (development mode).    │
+│ tui                  Launch the TUI chat interface.                        │
+│ build-data           Build a data pack archive.                            │
+│ build-all            Build both fat binary and data pack.                  │
+│ build-binary         Build the Doomsday fat binary.                        │
+│ run                  Run Doomsday with all services (Ollama, Kiwix, API).  │
+│ catalog              Browse available ZIM files and LLM models.            │
+╰────────────────────────────────────────────────────────────────────────────╯
+```
+
+### Step 3: Browse the Catalog
+
+Before configuring your build, explore what's available. Check the available knowledge bases:
+
+```bash
+uv run doomsday catalog zim
+```
+
+```
+                                 Available ZIM Files
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID                         ┃ Name                           ┃   Size ┃ Recommended For       ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│ wikipedia_en_medicine_maxi │ Wikipedia Medicine (Maxi)      │ 2.0 GB │ medical, survival     │
+│ wikipedia_en_medicine_mini │ Wikipedia Medicine (Mini)      │ 164 MB │ medical, low-storage  │
+│ wikipedia_en_all_nopic     │ Wikipedia English (No Pictures)│  48 GB │ general, survival     │
+│ wikihow_en_all_maxi        │ WikiHow (Full)                 │  10 GB │ survival, general     │
+│ stackexchange_outdoors     │ StackExchange Outdoors         │ 143 MB │ survival              │
+│ stackexchange_diy          │ StackExchange DIY              │ 1.9 GB │ survival, general     │
+│ stackexchange_gardening    │ StackExchange Gardening        │ 922 MB │ survival, agriculture │
+└────────────────────────────┴────────────────────────────────┴────────┴───────────────────────┘
+
+  Total size: 64 GB
+```
+
+Check the available LLM models:
+
+```bash
+uv run doomsday catalog models
+```
+
+```
+                                   Available LLM Models
+┏━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID               ┃ Name                    ┃   Size ┃ Min RAM ┃ Tools ┃ Description         ┃
+┡━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ qwen3:0.6b       │ Qwen 3 0.6B             │ 512 MB │ 🟢 1 GB │  ✅   │ Minimal version     │
+│ qwen3:1.7b       │ Qwen 3 1.7B             │ 1.4 GB │ 🟢 2 GB │  ✅   │ Ultra-lightweight   │
+│ gemma2:2b        │ Gemma 2 2B              │ 1.6 GB │ 🟢 2 GB │  ✅   │ Google's model      │
+│ qwen3:4b         │ Qwen 3 4B (Instruct)    │ 2.5 GB │ 🟢 4 GB │  ✅   │ Flagship small      │
+│ nemotron-mini:4b │ NVIDIA Nemotron Mini 4B │ 2.7 GB │ 🟢 4 GB │  ✅   │ NVIDIA specialized  │
+│ phi4-mini        │ Phi-4 Mini (3.8B)       │ 2.4 GB │ 🟢 4 GB │  ✅   │ Microsoft reasoning │
+│ llama3.2:3b      │ Llama 3.2 3B            │ 2.0 GB │ 🟢 4 GB │  ✅   │ Meta's edge model   │
+│ ministral-3:3b   │ Ministral 3B            │ 1.9 GB │ 🟢 4 GB │  ✅   │ Mistral edge-first  │
+└──────────────────┴─────────────────────────┴────────┴─────────┴───────┴─────────────────────┘
+```
+
+### Step 4: Initialize Configuration
+
+Run the interactive wizard to create your configuration:
+
+```bash
+uv run doomsday init
+```
+
+The wizard guides you through:
+
+1. **Hardware Specifications** — Tell it about your target system's RAM and storage
+2. **Model Selection** — Choose which LLM(s) to include based on your hardware
+3. **Knowledge Bases** — Select which ZIM files to include
+
+```
+╭─────────────────────── 🌑 Doomsday OS ───────────────────────╮
+│ Welcome to Doomsday OS Configuration Wizard                  │
+│                                                              │
+│ This wizard will help you create a configuration file for    │
+│ building your custom, offline, AI-powered operating system.  │
+╰──────────────────────────────────────────────────────────────╯
+
+How much RAM does your target system have?
+  RAM (GB): 8
+
+How much storage space can you allocate?
+  Storage (GB): 32
+
+✓ Hardware: 8 GB RAM, 32 GB storage
+
+Select models (1): 2
+✓ Selected: Qwen 3 1.7B (1.4 GB)
+
+Select knowledge bases: 1,2
+✓ Selected: StackExchange Outdoors, Wikipedia Medicine (Mini)
+
+Save configuration to doomsday.toml? [y/n]: y
+✓ Configuration saved!
+```
+
+This creates a `doomsday.toml` file with your configuration.
+
+### Step 5: Download Assets
+
+Download the LLM models and ZIM files specified in your configuration:
+
+```bash
+uv run doomsday download
+```
+
+```
+╭────────────────────────── LLM Models ──────────────────────────╮
+│ Downloading 1 LLM model(s)                                     │
+│   • Qwen 3 1.7B (qwen3:1.7b)                                   │
+╰────────────────────────────────────────────────────────────────╯
+
+╭────────────────────── Doomsday Download ───────────────────────╮
+│ Downloading 2 file(s)                                          │
+│ Output directory: ~/.cache/doomsday/data                       │
+╰────────────────────────────────────────────────────────────────╯
+
+StackExchange Outdoors    ━━━━━━━━━━━━━━━━━━━━━━ 100% • 150.3 MB
+Wikipedia Medicine (Mini) ━━━━━━━━━━━━━━━━━━━━━━ 100% • 171.8 MB
+
+                Download Summary
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━┓
+┃ File                      ┃     Size ┃    Status    ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━┩
+│ StackExchange Outdoors    │ 143.4 MB │ ✅ Completed │
+│ Wikipedia Medicine (Mini) │ 163.8 MB │ ✅ Completed │
+└───────────────────────────┴──────────┴──────────────┘
+```
+
+### Step 6: Download Binary Components
+
+Download the runtime components (Python, Ollama, Kiwix) needed for the fat binary:
+
+```bash
+uv run doomsday download-components
+```
+
+```
+╭─────────────────── Component Download ───────────────────────╮
+│ Downloading Binary Components                                │
+│                                                              │
+│ Platform: linux-x86_64                                       │
+│ Cache: ~/.cache/doomsday/downloads                           │
+╰──────────────────────────────────────────────────────────────╯
+
+                   Download Plan
+┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
+┃ Component         ┃ Version ┃    Size ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
+│ Python Standalone │ 3.13.11 │   65 MB │ ✓ Ready │
+│ Ollama            │ 0.15.1  │ 1700 MB │ ✓ Ready │
+│ Kiwix Tools       │ 3.8.1   │   21 MB │ ✓ Ready │
+└───────────────────┴─────────┴─────────┴─────────┘
+```
+
+### Step 7: Build the Data Pack
+
+Package your models and knowledge bases into a portable data archive:
+
+```bash
+uv run doomsday build-data
+```
+
+```
+╭────────────────────── Doomsday Data Pack ──────────────────────╮
+│ Building Data Pack                                             │
+│                                                                │
+│ Configuration: doomsday.toml                                   │
+│ Output: ./dist/doomsday-data.tar                               │
+│                                                                │
+│ Content:                                                       │
+│   Models: 1 (qwen3:1.7b)                                       │
+│   ZIM files: 2 (stackexchange_outdoors, wikipedia_medicine)    │
+╰────────────────────────────────────────────────────────────────╯
+
+╭────────────────────── Build Complete ──────────────────────────╮
+│ ✓ Data pack created successfully!                              │
+│                                                                │
+│ Output: dist/doomsday-data.tar                                 │
+│ Size: 1586.9 MB                                                │
+╰────────────────────────────────────────────────────────────────╯
+```
+
+### Step 8: Build the Fat Binary
+
+Create the self-contained executable with all runtime components:
+
+```bash
+uv run doomsday build-binary
+```
+
+```
+╭──────────────────── Doomsday Build Binary ─────────────────────╮
+│ Building Fat Binary                                            │
+│                                                                │
+│ Output: ./dist/doomsday                                        │
+│ Version: 0.1.0                                                 │
+╰────────────────────────────────────────────────────────────────╯
+
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Component           ┃ Status  ┃ Path/Source                   ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Python Dir          │ ✓ found │ ~/.cache/doomsday/.../python  │
+│ Ollama Binary       │ ✓ found │ ~/.cache/doomsday/.../ollama  │
+│ Kiwix Serve Binary  │ ✓ found │ ~/.cache/doomsday/.../kiwix   │
+│ Tui Binary          │ ✓ found │ tui/target/release/...        │
+│ Webui Dir           │ ✓ found │ webui/build                   │
+│ Launcher Binary     │ ✓ found │ launcher/target/release/...   │
+└─────────────────────┴─────────┴───────────────────────────────┘
+
+╭────────────────────── Build Complete ──────────────────────────╮
+│ ✓ Fat binary created successfully!                             │
+│                                                                │
+│ Output: dist/doomsday                                          │
+│ Size: 4912.6 MB                                                │
+╰────────────────────────────────────────────────────────────────╯
+```
+
+### Step 9: Run Your Distribution
+
+Your build is complete! In the `dist/` folder you now have:
+
+```bash
+ls dist/
+```
+```
+doomsday            # The fat binary (all runtime components)
+doomsday-data.tar   # The data pack (models + knowledge bases)
+```
+
+**Copy these two files to any Linux system** and run:
+
+```bash
+# Start all services (API server, Ollama, Kiwix)
+./doomsday serve
+```
+
+```
+╭──────────────────────── doomsday run ──────────────────────────╮
+│ 🌑 Starting Doomsday                                           │
+│                                                                │
+│ Data directory: ~/.cache/doomsday/0.1.0/data                   │
+│ API port: 8000                                                 │
+│ Mode: headless                                                 │
+│                                                                │
+│ Press Ctrl+C to stop                                           │
+╰────────────────────────────────────────────────────────────────╯
+
+16:54:19 [supervisor] Starting Doomsday supervisor
+16:54:19 [     kiwix] The Kiwix server is running at http://127.0.0.1:8080
+16:54:19 [    ollama] Listening on 127.0.0.1:11434 (version 0.15.1)
+16:54:20 [       api] Runtime initialized with model: qwen3:1.7b
+16:54:20 [supervisor] API server running at http://127.0.0.1:8000
+16:54:20 [supervisor] Doomsday supervisor started successfully
+```
+
+### Step 10: Access the Interfaces
+
+With the server running, you can interact with Doomsday via:
+
+**Terminal UI:**
+```bash
+./doomsday tui
+```
+
+**Web Interface:**
+
+Open your browser to: **http://localhost:8000**
+
+**API:**
+```bash
+curl http://localhost:8000/api/health
+```
+
+---
+
+## 🏗️ Project Structure
+
+```
+doomsday-os/
+├── src/doomsday/          # Python source code
+│   ├── agents/            # Agent definitions and runtime
+│   ├── tools/             # Tool implementations (Kiwix, calculator)
+│   ├── build/             # Build system
+│   └── cli/               # CLI commands
+├── launcher/              # Rust launcher for fat binary
+├── tui/                   # Rust TUI application
+├── webui/                 # SvelteKit web interface
+├── data/                  # Catalog definitions
+└── tests/                 # Test suite
+```
+
+---
+
+## 🤝 Contributing
+
+We welcome contributions! Here's how you can help:
+
+1. **Report bugs** — Open an issue with reproduction steps
+2. **Suggest features** — Share your ideas for improvement
+3. **Submit PRs** — Fix bugs or implement new features
+4. **Improve docs** — Help make the documentation clearer
+5. **Add knowledge** — Suggest new ZIM files or models to support
+
+### Development Setup
+
+```bash
+# Clone and install dependencies
+git clone https://github.com/doomsday-os/doomsday-os.git
+cd doomsday-os
+uv sync
+
+# Run tests
+uv run pytest
+
+# Run in development mode
+uv run doomsday serve
+```
+
+---
+
+## 📄 License
+
+Doomsday OS is licensed under the **GNU General Public License v3.0** (GPL-3.0).
+
+This means you are free to:
+- ✅ Use the software for any purpose
+- ✅ Study and modify the source code
+- ✅ Distribute copies
+- ✅ Distribute your modifications
+
+Under the condition that:
+- 📋 Derivative works must also be licensed under GPL-3.0
+- 📋 You must include the original copyright and license notices
+
+See [LICENSE](LICENSE) for the full text.
+
+---
+
+## 🙏 Acknowledgments
+
+Doomsday OS builds on the shoulders of giants:
+
+- [Ollama](https://ollama.com/) — Local LLM inference
+- [Kiwix](https://www.kiwix.org/) — Offline Wikipedia and more
+- [python-build-standalone](https://github.com/astral-sh/python-build-standalone) — Portable Python
+- [ratatui](https://ratatui.rs/) — Terminal UI framework
+- [SvelteKit](https://kit.svelte.dev/) — Web UI framework
+- The incredible teams behind Qwen, Llama, Gemma, Phi, and other open models
+
