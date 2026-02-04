@@ -1564,8 +1564,22 @@ async def _build_iso_async(
     keep_build_dir: bool,
     volume_label: str,
 ) -> None:
-    """Async implementation of build-iso command."""
+    """Async implementation of build-iso command (DEPRECATED - use build-bootc)."""
     from rich.table import Table
+
+    # Show deprecation warning
+    console.print(
+        Panel(
+            "[bold yellow]⚠ DEPRECATION WARNING[/bold yellow]\n\n"
+            "The [cyan]build-iso[/cyan] command is deprecated and will be removed in a future version.\n\n"
+            "Please use [green]build-bootc[/green] instead:\n"
+            "  [green]doomsday build-bootc --binary ./dist/doomsday --data ./dist/doomsday-data.tar.zst[/green]\n\n"
+            "[dim]See docs/MIGRATION_TO_BOOTC.md for details.[/dim]",
+            title="[bold yellow]Deprecated Command[/bold yellow]",
+            border_style="yellow",
+        )
+    )
+    console.print()
 
     from doomsday.image.iso_builder import (
         ISOBuilder,
@@ -1705,6 +1719,260 @@ async def _build_iso_async(
                 f"Error: {result.error}\n\n"
                 f"[dim]If this is a dependency error, make sure mkosi is installed:[/dim]\n"
                 f"  sudo dnf install mkosi",
+                title="[bold red]Build Failed[/bold red]",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(1)
+
+
+@app.command("build-bootc")
+def build_bootc(
+    fat_binary: str = typer.Option(
+        "./dist/doomsday",
+        "--binary",
+        "-b",
+        help="Path to the fat binary.",
+    ),
+    data_pack: str = typer.Option(
+        "./dist/doomsday-data.tar.zst",
+        "--data",
+        "-d",
+        help="Path to the data pack (tar.zst).",
+    ),
+    output: str = typer.Option(
+        "./dist/doomsday.iso",
+        "--output",
+        "-o",
+        help="Output ISO file path.",
+    ),
+    output_type: str = typer.Option(
+        "iso",
+        "--type",
+        "-t",
+        help="Output type: iso, qcow2, raw, vmdk, ami.",
+    ),
+    containerfile: str = typer.Option(
+        "Containerfile.doomsday",
+        "--containerfile",
+        "-f",
+        help="Path to the Containerfile.",
+    ),
+    config_file: str = typer.Option(
+        None,
+        "--config",
+        "-c",
+        help="Path to bootc-image-builder config file (TOML).",
+    ),
+    container_tag: str = typer.Option(
+        "doomsday-os:latest",
+        "--tag",
+        help="Container image tag.",
+    ),
+    keep_container: bool = typer.Option(
+        False,
+        "--keep-container",
+        help="Keep the container image after build.",
+    ),
+) -> None:
+    """
+    Build a bootable Doomsday OS image using bootc (modern approach).
+
+    This is the RECOMMENDED way to build Doomsday OS images. It uses:
+    1. Containerfile to define the OS image
+    2. bootc-image-builder to convert to bootable ISO
+
+    This replaces the old mkosi-based build-iso command.
+
+    Creates a bootable ISO from the fat binary and data pack.
+    The image boots into a minimal Linux system that:
+
+    1. Extracts the data pack on first boot
+    2. Runs doomsday serve in the background
+    3. Launches the TUI on the console
+
+    Requires the fat binary and data pack to be built first:
+        doomsday build-binary
+        doomsday build-data
+
+    Example:
+        doomsday build-bootc --binary ./dist/doomsday --data ./dist/doomsday-data.tar.zst
+        doomsday build-bootc --type qcow2 --output ./dist/doomsday.qcow2
+    """
+    asyncio.run(
+        _build_bootc_async(
+            fat_binary_path=fat_binary,
+            data_pack_path=data_pack,
+            output_path=output,
+            output_type=output_type,
+            containerfile=containerfile,
+            config_file=config_file,
+            container_tag=container_tag,
+            keep_container=keep_container,
+        )
+    )
+
+
+async def _build_bootc_async(
+    fat_binary_path: str,
+    data_pack_path: str,
+    output_path: str,
+    output_type: str,
+    containerfile: str,
+    config_file: str | None,
+    container_tag: str,
+    keep_container: bool,
+) -> None:
+    """Async implementation of build-bootc command."""
+    from rich.table import Table
+
+    from doomsday.image.bootc_builder import (
+        BootcImageBuilder,
+        BootcBuildOptions,
+        BootcBuildProgress,
+        BootcBuildStatus,
+    )
+
+    fat_binary = Path(fat_binary_path)
+    data_pack = Path(data_pack_path)
+    output = Path(output_path)
+    containerfile_path = Path(containerfile)
+    config_path = Path(config_file) if config_file else None
+
+    # Display build plan
+    def format_size(path: Path) -> str:
+        if not path.exists():
+            return "[red]NOT FOUND[/red]"
+        size = path.stat().st_size
+        if size >= 1024 * 1024 * 1024:
+            return f"{size / (1024 * 1024 * 1024):.1f} GB"
+        elif size >= 1024 * 1024:
+            return f"{size / (1024 * 1024):.1f} MB"
+        else:
+            return f"{size / 1024:.1f} KB"
+
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Building Doomsday OS with Bootc[/bold]\n\n"
+            f"Fat binary: [cyan]{fat_binary}[/cyan] ({format_size(fat_binary)})\n"
+            f"Data pack:  [cyan]{data_pack}[/cyan] ({format_size(data_pack)})\n"
+            f"Output:     [cyan]{output}[/cyan]\n"
+            f"Type:       [cyan]{output_type}[/cyan]\n"
+            f"Container:  [cyan]{container_tag}[/cyan]\n\n"
+            f"[dim]This uses bootc-image-builder to create a modern,\n"
+            f"container-based bootable image.[/dim]",
+            title="[bold cyan]Doomsday Bootc Build[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    console.print()
+
+    # Create build options
+    options = BootcBuildOptions(
+        fat_binary=fat_binary,
+        data_pack=data_pack,
+        output_path=output,
+        output_type=output_type,
+        containerfile=containerfile_path,
+        config_file=config_path,
+        container_tag=container_tag,
+        keep_container=keep_container,
+    )
+
+    # Create builder
+    builder = BootcImageBuilder(options)
+
+    # Progress display
+    def render_progress(progress: BootcBuildProgress) -> Table:
+        """Render the build progress as a table."""
+        table = Table(show_header=True, header_style="bold")
+        table.add_column("Step", style="dim")
+        table.add_column("Description")
+        table.add_column("Status")
+        table.add_column("Time")
+
+        for step in progress.steps:
+            status_style = {
+                BootcBuildStatus.PENDING: "dim",
+                BootcBuildStatus.RUNNING: "yellow",
+                BootcBuildStatus.COMPLETED: "green",
+                BootcBuildStatus.FAILED: "red",
+                BootcBuildStatus.SKIPPED: "dim",
+            }.get(step.status, "")
+
+            status_icon = {
+                BootcBuildStatus.PENDING: "○",
+                BootcBuildStatus.RUNNING: "◐",
+                BootcBuildStatus.COMPLETED: "✓",
+                BootcBuildStatus.FAILED: "✗",
+                BootcBuildStatus.SKIPPED: "—",
+            }.get(step.status, "?")
+
+            time_str = ""
+            if step.duration_seconds is not None:
+                time_str = f"{step.duration_seconds:.1f}s"
+
+            table.add_row(
+                step.name,
+                step.description,
+                f"[{status_style}]{status_icon} {step.status.value}[/]",
+                time_str,
+            )
+
+        return table
+
+    progress_state: BootcBuildProgress | None = None
+
+    def on_progress(progress: BootcBuildProgress) -> None:
+        nonlocal progress_state
+        progress_state = progress
+
+    builder.set_progress_callback(on_progress)
+
+    # Execute build
+    console.print("[bold]Starting bootc image build...[/bold]\n")
+
+    result = await builder.build()
+
+    # Display final progress
+    if progress_state:
+        console.print(render_progress(progress_state))
+        console.print()
+
+    # Display result
+    if result.success:
+        size_mb = result.image_size_bytes / (1024 * 1024) if result.image_size_bytes else 0
+        size_gb = result.image_size_bytes / (1024 * 1024 * 1024) if result.image_size_bytes else 0
+
+        size_str = f"{size_gb:.1f} GB" if size_gb >= 1 else f"{size_mb:.1f} MB"
+
+        console.print(
+            Panel(
+                f"[bold green]✓ Bootc image build completed successfully![/bold green]\n\n"
+                f"Output: [cyan]{result.output_path}[/cyan]\n"
+                f"Size: [cyan]{size_str}[/cyan]\n"
+                f"Duration: [cyan]{result.duration_seconds:.1f}s[/cyan]\n"
+                f"Container: [cyan]{result.container_image}[/cyan]\n\n"
+                f"[bold]To test with QEMU (UEFI):[/bold]\n"
+                f"  qemu-system-x86_64 -m 8G -enable-kvm \\\n"
+                f"    -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/OVMF_CODE.fd \\\n"
+                f"    -cdrom {result.output_path}\n\n"
+                f"[bold]To write to USB:[/bold]\n"
+                f"  sudo dd if={result.output_path} of=/dev/sdX bs=4M status=progress",
+                title="[bold green]Bootc Build Complete[/bold green]",
+                border_style="green",
+            )
+        )
+    else:
+        console.print(
+            Panel(
+                f"[bold red]✗ Bootc build failed[/bold red]\n\n"
+                f"Error: {result.error}\n\n"
+                f"[dim]Make sure you have:[/dim]\n"
+                f"  - podman installed and running\n"
+                f"  - bootc-image-builder image available\n"
+                f"  - Sufficient disk space in output directory",
                 title="[bold red]Build Failed[/bold red]",
                 border_style="red",
             )

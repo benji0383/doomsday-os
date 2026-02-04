@@ -1,0 +1,75 @@
+# Bootc Image Builder Configuration for Doomsday OS
+#
+# This file configures the bootc-image-builder to create bootable
+# disk images and ISOs from the Doomsday OS container.
+#
+# Usage:
+#   sudo podman run --rm -it --privileged \
+#     -v ./output:/output \
+#     -v ./bootc-config.toml:/config.toml:ro \
+#     -v /var/lib/containers/storage:/var/lib/containers/storage \
+#     quay.io/centos-bootc/bootc-image-builder:latest \
+#     --type iso \
+#     --config /config.toml \
+#     localhost/doomsday-os:latest
+
+[customizations]
+
+# =============================================================================
+# User Configuration
+# =============================================================================
+# Note: For a single-user offline system, we create a root user with
+# passwordless access. In production, you might want to set a password.
+
+[[customizations.user]]
+name = "root"
+# No password - direct access for offline system
+# For production, uncomment and set:
+# password = "doomsday"
+# key = "ssh-rsa AAA... your-key"
+groups = ["wheel"]
+
+# =============================================================================
+# Filesystem Configuration
+# =============================================================================
+# Set minimum sizes for partitions
+
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "20 GiB"
+
+[[customizations.filesystem]]
+mountpoint = "/boot"
+minsize = "1 GiB"
+
+# =============================================================================
+# Kernel Arguments
+# =============================================================================
+# Add any custom kernel parameters here
+
+[customizations.kernel]
+append = "quiet console=tty0"
+
+# =============================================================================
+# Installer ISO Configuration (for --type anaconda-iso)
+# =============================================================================
+# If you want to create an installer ISO instead of a live ISO
+
+# [customizations.installer.kickstart]
+# contents = """
+# text --non-interactive
+# zerombr
+# clearpart --all --initlabel --disklabel=gpt
+# autopart --noswap --type=lvm
+# network --bootproto=dhcp --device=link --activate --onboot=on
+# """
+
+# =============================================================================
+# ISO Media Configuration
+# =============================================================================
+# Customize the ISO label and metadata
+
+[customizations.iso]
+volume_id = "DOOMSDAY-OS"
+application_id = "Doomsday OS 4.0.0"
+publisher = "Doomsday Project"
