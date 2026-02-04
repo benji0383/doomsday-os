@@ -121,6 +121,11 @@ def download(
         "--model-only",
         help="Only download the LLM model, not ZIM files.",
     ),
+    download_optional_debug: bool = typer.Option(
+        False,
+        "--download-optional-debug",
+        help="Also download optional debug binaries (e.g., Ollama binary for local development).",
+    ),
 ) -> None:
     """
     Download ZIM files and LLM models.
@@ -134,6 +139,7 @@ def download(
             force=force,
             zim_only=zim_only,
             model_only=model_only,
+            download_optional_debug=download_optional_debug,
         )
     )
 
@@ -316,6 +322,7 @@ async def _download_async(
     force: bool,
     zim_only: bool,
     model_only: bool,
+    download_optional_debug: bool = False,
 ) -> None:
     """Async implementation of the download command."""
     from doomsday.config import load_config
@@ -361,8 +368,9 @@ async def _download_async(
     if not zim_only and cfg.models:
         await _download_models(cfg.models, force)
 
-        # Also download Ollama binary for bundling
-        await _download_ollama_binary(output_path, force)
+        # Also download Ollama binary for local development (optional)
+        if download_optional_debug:
+            await _download_ollama_binary(output_path, force)
 
     if not downloads:
         if model_only:
