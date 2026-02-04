@@ -78,6 +78,16 @@ fn run_full_fat_binary(args: &Args, data_path: &PathBuf) -> LauncherResult<()> {
     // Use `python -m doomsday` which runs __main__.py in the doomsday package
     let python_bin = extraction_dir.join("python/bin/python3");
 
+    // Check if Python binary exists
+    if !python_bin.exists() {
+        return Err(LauncherError::ComponentNotFound {
+            component: format!(
+                "Python runtime (expected at {}). This fat binary was built without Python bundled.",
+                python_bin.display()
+            ),
+        });
+    }
+
     let mut cmd = Command::new(&python_bin);
     cmd.arg("-m").arg("doomsday");
     cmd.arg("run");
@@ -160,6 +170,16 @@ pub fn run_serve(args: &Args) -> LauncherResult<()> {
         env.apply();
 
         let python_bin = extraction_dir.join("python/bin/python3");
+
+        // Check if Python binary exists
+        if !python_bin.exists() {
+            return Err(LauncherError::ComponentNotFound {
+                component: format!(
+                    "Python runtime (expected at {}). This fat binary was built without Python bundled.",
+                    python_bin.display()
+                ),
+            });
+        }
 
         // Use `python -m doomsday` which runs __main__.py in the doomsday package
         let mut cmd = Command::new(&python_bin);
