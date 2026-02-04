@@ -177,4 +177,3 @@ class TestCommandIntegration:
         assert "Build the Doomsday fat binary" in result.stdout
         assert "Build both fat binary and data pack" in result.stdout
         assert "Build a data pack archive" in result.stdout
-        assert "Build a bootable Doomsday OS image" in result.stdout

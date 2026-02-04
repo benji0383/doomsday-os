@@ -1,19 +1,18 @@
 # Doomsday OS
 
-> Build custom, bootable, air-gapped operating systems powered by AI Agents.
+> Build custom, air-gapped AI knowledge systems powered by AI Agents.
 
 ## Overview
 
-Doomsday OS is a build system that generates custom, bootable, air-gapped operating systems with integrated AI capabilities. Unlike traditional RAG systems that rely on pre-computed embeddings, Doomsday OS uses an agentic architecture where LLMs autonomously use tools to retrieve and synthesize information.
+Doomsday OS is a build system that generates a self-contained AI knowledge system. Unlike traditional RAG systems that rely on pre-computed embeddings, Doomsday OS uses an agentic architecture where LLMs autonomously use tools to retrieve and synthesize information from offline knowledge bases.
 
 ## Features
 
 - **Agent-First Architecture**: AI Agents with tools are the primary interface
 - **Offline-First**: Zero network dependency at runtime; all assets bundled
 - **Tool-Based Retrieval**: LLMs use Kiwix tools instead of pre-computed embeddings
-- **Portable**: Boots from USB on any x86_64 hardware
+- **Fat Binary**: Single executable containing all runtime components
 - **Multi-Agent**: Specialized agents for different domains (medical, survival, general)
-- **Modern Build System**: Uses bootc (bootable containers) for reliable image builds
 
 ## Installation
 
@@ -24,11 +23,6 @@ cd doomsday-os
 
 # Install with uv
 uv sync --all-extras
-
-# Install podman (required for building images)
-# Fedora/RHEL: sudo dnf install podman
-# Ubuntu/Debian: sudo apt install podman
-# macOS: brew install podman && podman machine init && podman machine start
 ```
 
 ## Quick Start
@@ -49,44 +43,16 @@ doomsday build-binary
 # Build the data pack (contains models and ZIM files)
 doomsday build-data
 
-# Build the bootable ISO (uses bootc - modern and reliable!)
-doomsday build-bootc
-```
-
-## Building a Bootable ISO
-
-Doomsday OS uses **bootc** (bootable containers) to create reliable, modern bootable images:
-
-```bash
-# Build all components
-doomsday build-binary    # Creates ./dist/doomsday (fat binary)
-doomsday build-data      # Creates ./dist/doomsday-data.tar.zst (data pack)
-
-# Build bootable ISO
-doomsday build-bootc --binary ./dist/doomsday --data ./dist/doomsday-data.tar.zst
-
-# The ISO will be at ./dist/doomsday.iso
-```
-
-### Alternative Output Formats
-
-The `build-bootc` command supports multiple output formats:
-
-```bash
-# ISO (default) - for USB/CD boot
-doomsday build-bootc --type iso --output ./dist/doomsday.iso
-
-# QCOW2 - for QEMU/KVM VMs
-doomsday build-bootc --type qcow2 --output ./dist/doomsday.qcow2
-
-# VMDK - for VMware
-doomsday build-bootc --type vmdk --output ./dist/doomsday.vmdk
-
-# Raw disk image
-doomsday build-bootc --type raw --output ./dist/doomsday.raw
+# Run the system
+./doomsday --data ./doomsday-data
 ```
 
 ## Architecture
+
+Doomsday OS produces **two artifacts**:
+
+1. **Fat Binary** (`doomsday`): A self-contained executable with all runtime code (~150-200 MB)
+2. **Data Pack** (`doomsday-data.tar.zst`): Compressed archive with models and ZIM files (2-100 GB)
 
 ```
 USER ──► AGENT ──► TOOLS ──► KNOWLEDGE

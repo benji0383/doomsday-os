@@ -16,8 +16,7 @@
 6. [Tool System](#6-tool-system)
 7. [User Interface](#7-user-interface)
 8. [Builder Utility](#8-builder-utility)
-9. [OS Image Generation](#9-os-image-generation)
-10. [Hardware Requirements](#10-hardware-requirements)
+9. [Hardware Requirements](#9-hardware-requirements)
 
 ---
 
@@ -30,11 +29,10 @@
 | `doomsday` | Fat binary with ALL runtime code | ~150-200 MB |
 | `doomsday-data.tar.zst` | Compressed data pack (models + ZIM files) | 2-100 GB |
 
-### Core Principle: "If it runs on your machine, it runs on the OS"
+### Core Principle: "If it runs on your machine, it runs anywhere"
 
 The fat binary is **identical** whether you run it on:
 - Your development machine (Linux x86_64)
-- The generated bootable Doomsday OS image
 - Any Linux system with the data pack
 
 ### What's in the Fat Binary
@@ -696,214 +694,9 @@ compression_level = 19         # zstd level (1-22)
 
 ---
 
-## 9. OS Image Generation
+## 9. Hardware Requirements
 
-### 9.1 Simple Boot Architecture
-
-The OS image uses a **tmux-based boot** instead of complex systemd services.
-This is simpler, more debuggable, and works reliably.
-
-**Why tmux instead of systemd?**
-- No read-only filesystem issues during build
-- Easy to debug (just look at the split panes)
-- Works the same in development and production
-- One script to rule them all
-
-### 9.2 Image Contents
-
-The bootable OS image contains just four files:
-
-```
-/opt/doomsday/
-├── doomsday                    # THE FAT BINARY (~100-200 MB)
-├── doomsday-data.tar.zst       # DATA PACK (compressed, 2-100 GB)
-├── boot.sh                     # Main boot script (tmux launcher)
-└── run-tui.sh                  # TUI warmup script
-
-/opt/doomsday/data/             # EXTRACTED DATA (after first boot)
-├── models/                     # Ollama model blobs
-├── zim/                        # ZIM knowledge files
-├── manifest.json               # Data pack manifest
-└── config.toml                 # Optional configuration overrides
-```
-
-### 9.3 Boot Scripts
-
-**boot.sh** - Main entry point:
-```bash
-./boot.sh /opt/doomsday
-```
-
-The boot script:
-1. **Prompts for keyboard layout** (first thing on boot) - Allows selection of 27 common layouts
-2. Validates the doomsday binary and data exist
-3. Extracts the data archive if not already extracted
-4. Launches tmux with a horizontal split:
-   - **Top pane (80%)**: TUI interface (after warmup)
-   - **Bottom pane (20%)**: Backend server (`doomsday serve`)
-
-**Keyboard Layout Selection:**
-On first boot (when not in tmux/SSH), the user is prompted to select a keyboard layout from a list of 27 common options including US, UK, German, French, Spanish, and many others. The selection is applied immediately using `loadkeys` and persisted to `/etc/vconsole.conf` for future boots.
-
-**run-tui.sh** - TUI warmup script:
-1. Waits for API server to be ready (port 8000)
-2. Waits for Ollama to be ready (port 11434)
-3. Warms up the model (loads it into memory)
-4. Launches the TUI
-
-### 9.4 Boot Sequence
-
-```
-BIOS/UEFI
-    │
-    ▼
-GRUB
-    │
-    ▼
-Linux Kernel + initramfs
-    │
-    ▼
-systemd (minimal, just one service)
-    │
-    ▼
-doomsday-boot.service (auto-login on tty1)
-    │
-    ▼
-┌─────────────────────────────────────────────────────────────┐
-│  boot.sh /opt/doomsday                                      │
-│                                                             │
-│  1. Prompt for keyboard layout (first thing)                │
-│  2. Show Doomsday banner                                    │
-│  3. Validate binary and data pack exist                     │
-│  4. Extract data if needed (with progress bar)              │
-│  5. Launch tmux session                                     │
-└─────────────────────────────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────────────────────────────┐
-│  TMUX SESSION                                               │
-│ ┌─────────────────────────────────────────────────────────┐ │
-│ │  TOP PANE (80%) - run-tui.sh                            │ │
-│ │                                                         │ │
-│ │  1. Wait for API server (port 8000)                     │ │
-│ │  2. Wait for Ollama (port 11434)                        │ │
-│ │  3. Warm up model                                       │ │
-│ │  4. Launch: doomsday tui                                │ │
-│ ├─────────────────────────────────────────────────────────┤ │
-│ │  BOTTOM PANE (20%) - Server                             │ │
-│ │                                                         │ │
-│ │  doomsday serve --data /opt/doomsday/data               │ │
-│ │  (starts kiwix, ollama, API internally)                 │ │
-│ └─────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### 9.5 Development Usage
-
-The same boot scripts work during development:
-
-```bash
-# Build the fat binary and data pack
-uv run doomsday build-binary --output ./dist/doomsday
-uv run doomsday build-data --output ./dist/doomsday-data.tar.zst
-
-# Run with boot script (same as ISO!)
-./boot-script/boot.sh ./dist
-```
-
-This ensures what you test locally is exactly what runs on the ISO.
-
-### 9.6 Building the Bootable Image
-
-Doomsday OS uses **bootc** (bootable containers) to create bootable images. This modern approach uses a Containerfile to define the OS and converts it to bootable media using bootc-image-builder.
-
-#### Build Process
-
-```bash
-# Step 1: Build the fat binary
-uv run doomsday build-binary
-
-# Step 2: Build the data pack  
-uv run doomsday build-data
-
-# Step 3: Build the bootable ISO
-uv run doomsday build-bootc \
-    --binary ./dist/doomsday \
-    --data ./dist/doomsday-data.tar.zst \
-    --output ./dist/doomsday.iso
-```
-
-#### Alternative Output Formats
-
-The `build-bootc` command supports multiple output formats:
-
-```bash
-# ISO (default) - for USB/CD boot
-doomsday build-bootc --type iso --output ./dist/doomsday.iso
-
-# QCOW2 - for QEMU/KVM VMs
-doomsday build-bootc --type qcow2 --output ./dist/doomsday.qcow2
-
-# VMDK - for VMware
-doomsday build-bootc --type vmdk --output ./dist/doomsday.vmdk
-
-# Raw disk image
-doomsday build-bootc --type raw --output ./dist/doomsday.raw
-```
-
-#### Containerfile
-
-The OS is defined in `Containerfile.doomsday`:
-
-```dockerfile
-FROM quay.io/centos-bootc/centos-bootc:stream9
-
-# Install only runtime dependencies (NOT Python/Ollama/Kiwix - these are in the fat binary!)
-RUN dnf install -y tmux curl tar zstd util-linux kbd
-
-# Copy fat binary and data pack
-COPY doomsday /opt/doomsday/
-COPY doomsday-data.tar.zst /opt/doomsday/
-COPY boot-script/ /opt/doomsday/
-
-# Configure systemd service for auto-boot
-RUN systemctl enable doomsday-boot.service
-```
-
-#### Why bootc?
-
-- **Container-based**: Easy to debug and understand
-- **Multiple formats**: One build, many outputs (ISO, QCOW2, VMDK, AMI)
-- **Modern tooling**: Actively maintained by Red Hat
-- **Better UEFI support**: Built-in Secure Boot support
-- **No mkosi complexity**: Simpler, more reliable builds
-
-### 9.7 Testing with QEMU
-
-```bash
-# Test the ISO in QEMU
-qemu-system-x86_64 \
-    -m 8G \
-    -enable-kvm \
-    -drive file=./dist/doomsday.iso,format=raw
-
-# Or write to USB
-sudo dd if=./dist/doomsday.iso of=/dev/sdX bs=4M status=progress
-```
-
-### 9.8 tmux Controls
-
-When running:
-- `Ctrl+B` then `D` - Detach from session (leave running)
-- `Ctrl+B` then `↑`/`↓` - Switch between panes
-- `Ctrl+C` in bottom pane - Stop the server
-- `tmux attach -t doomsday` - Reattach to session
-
----
-
-## 10. Hardware Requirements
-
-### 10.1 Minimum (Kiwix-only mode)
+### 9.1 Minimum (Kiwix-only mode)
 
 | Resource | Requirement |
 |----------|-------------|
@@ -911,7 +704,7 @@ When running:
 | RAM | 4 GB |
 | Storage | 8 GB + data pack size |
 
-### 10.2 Recommended (AI mode)
+### 9.2 Recommended (AI mode)
 
 | Resource | Requirement |
 |----------|-------------|
@@ -919,7 +712,7 @@ When running:
 | RAM | 8-16 GB |
 | Storage | 32 GB + data pack size |
 
-### 10.3 Model RAM Requirements
+### 9.3 Model RAM Requirements
 
 | Model | Min RAM | Recommended |
 |-------|---------|-------------|
@@ -965,15 +758,7 @@ When running:
 2. **Testable** — Run `./doomsday --data ./data` anywhere
 3. **Debuggable** — One process tree, one log stream
 4. **Reproducible** — Same binary everywhere
-5. **Simple OS integration** — tmux-based boot, no systemd complexity
-
-### Benefits of tmux-Based Boot
-
-1. **Same in dev and prod** — `boot.sh ./dist` works everywhere
-2. **Visual debugging** — See server logs in bottom pane
-3. **No read-only filesystem issues** — No systemd service installation
-4. **Easy to understand** — Just bash scripts
-5. **Interactive** — Switch panes, check status, restart easily
+5. **Simple deployment** — No complex installation or configuration
 
 ### Trade-offs
 
