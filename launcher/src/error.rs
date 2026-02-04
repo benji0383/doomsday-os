@@ -61,4 +61,12 @@ pub enum LauncherError {
     /// Archive is corrupted or invalid.
     #[error("Archive is corrupted: {0}")]
     CorruptedArchive(String),
+
+    /// Data archive extraction failed.
+    #[error("Failed to extract data archive: {0}")]
+    DataArchiveExtractionFailed(String),
+
+    /// Data archive is not a valid archive file.
+    #[error("Data archive is not a valid archive: {0}")]
+    InvalidDataArchive(String),
 }

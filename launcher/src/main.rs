@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 mod archive;
 mod config;
+mod data_archive;
 mod error;
 mod extract;
 mod runtime;
@@ -63,7 +64,7 @@ pub struct Args {
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Start the API server in headless mode (for systemd services).
-    /// 
+    ///
     /// This runs all backend services (Ollama, Kiwix, FastAPI) without launching any UI.
     /// Use `doomsday tui` to connect to a running server.
     Serve,
@@ -73,7 +74,7 @@ pub enum Command {
         /// API server URL to connect to.
         #[arg(long, default_value = "http://localhost:8000")]
         api: String,
-        
+
         /// Kiwix server URL.
         #[arg(long, default_value = "http://localhost:8080")]
         kiwix: String,
@@ -154,25 +155,24 @@ mod tests {
     fn test_args_parse_serve_command() {
         let args = Args::try_parse_from(["doomsday", "serve"]).unwrap();
         match args.command {
-            Some(Command::Serve) => {},
+            Some(Command::Serve) => {}
             _ => panic!("Expected Serve command"),
         }
     }
-    
+
     #[test]
     fn test_args_parse_serve_with_global_port() {
         let args = Args::try_parse_from(["doomsday", "--port", "9000", "serve"]).unwrap();
         assert_eq!(args.port, 9000);
         match args.command {
-            Some(Command::Serve) => {},
+            Some(Command::Serve) => {}
             _ => panic!("Expected Serve command"),
         }
     }
 
     #[test]
     fn test_args_parse_extract_command() {
-        let args =
-            Args::try_parse_from(["doomsday", "extract", "--output", "/tmp/out"]).unwrap();
+        let args = Args::try_parse_from(["doomsday", "extract", "--output", "/tmp/out"]).unwrap();
         match args.command {
             Some(Command::Extract { output }) => {
                 assert_eq!(output, PathBuf::from("/tmp/out"))
@@ -213,8 +213,7 @@ mod tests {
     #[test]
     fn test_args_parse_log_level() {
         let args =
-            Args::try_parse_from(["doomsday", "--log-level", "debug", "--data", "./data"])
-                .unwrap();
+            Args::try_parse_from(["doomsday", "--log-level", "debug", "--data", "./data"]).unwrap();
         assert_eq!(args.log_level, "debug");
     }
 }
