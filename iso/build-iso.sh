@@ -463,6 +463,21 @@ print_info "Output directory: $OUTPUT_DIR"
 # Clean up any previous attempts
 rm -rf /var/tmp/lmc-*
 
+# Check SELinux status
+if command -v getenforce &> /dev/null; then
+    SELINUX_STATUS=$(getenforce)
+    if [ "$SELINUX_STATUS" = "Enforcing" ]; then
+        print_error "SELinux is in Enforcing mode. livemedia-creator requires Permissive or Disabled mode.\n\nPlease run: sudo setenforce 0\n"
+    fi
+fi
+
+# Clean output directory (livemedia-creator requires it to not exist)
+if [ -d "$OUTPUT_DIR" ]; then
+    print_info "Cleaning output directory..."
+    rm -rf "$OUTPUT_DIR"
+fi
+mkdir -p "$OUTPUT_DIR"
+
 # Run livemedia-creator
 livemedia-creator \
     --ks "$FLAT_KS" \
