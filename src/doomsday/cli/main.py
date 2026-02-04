@@ -1584,6 +1584,21 @@ def build_bootc(
     )
 
 
+def _find_project_root() -> Path | None:
+    """Find the doomsday-os project root by looking for pyproject.toml and Containerfile.doomsday."""
+    search_path = Path.cwd()
+    for _ in range(10):  # Limit search depth
+        if (search_path / "pyproject.toml").exists() and (
+            search_path / "Containerfile.doomsday"
+        ).exists():
+            return search_path
+        parent = search_path.parent
+        if parent == search_path:
+            break
+        search_path = parent
+    return None
+
+
 async def _build_bootc_async(
     fat_binary_path: str,
     data_pack_path: str,
@@ -1604,11 +1619,27 @@ async def _build_bootc_async(
         BootcBuildStatus,
     )
 
+    # Find project root for auto-discovery
+    project_root = _find_project_root()
+
     fat_binary = Path(fat_binary_path)
     data_pack = Path(data_pack_path)
     output = Path(output_path)
     containerfile_path = Path(containerfile)
     config_path = Path(config_file) if config_file else None
+
+    # If paths are relative and project root was found, resolve them relative to project root
+    if project_root:
+        if not fat_binary.is_absolute():
+            fat_binary = project_root / fat_binary
+        if not data_pack.is_absolute():
+            data_pack = project_root / data_pack
+        if not output.is_absolute():
+            output = project_root / output
+        if not containerfile_path.is_absolute():
+            containerfile_path = project_root / containerfile_path
+        if config_path and not config_path.is_absolute():
+            config_path = project_root / config_path
 
     # Display build plan
     def format_size(path: Path) -> str:
