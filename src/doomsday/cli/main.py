@@ -1681,7 +1681,45 @@ async def _build_binary_async(
     console.print(component_table)
     console.print()
 
-    # Warn if no major components provided
+    # Define mandatory components (all are required)
+    mandatory_components = [
+        "python_dir",
+        "ollama_binary",
+        "kiwix_serve_binary",
+        "kiwix_manage_binary",
+        "tui_binary",
+        "webui_dir",
+    ]
+
+    # Check for missing mandatory components
+    missing_components = []
+    for name in mandatory_components:
+        if name == "tui_binary" and skip_tui:
+            continue
+        if name == "webui_dir" and skip_webui:
+            continue
+        path = components[name]
+        if not path or not path.exists():
+            missing_components.append(name.replace("_", " ").title())
+
+    if missing_components:
+        console.print(
+            Panel(
+                "[bold red]✗ Build failed - Missing mandatory components[/bold red]\n\n"
+                f"The following mandatory components are missing:\n"
+                + "\n".join(f"  • [red]{c}[/red]" for c in missing_components)
+                + "\n\n[bold]To fix this:[/bold]\n"
+                "  1. Run [cyan]doomsday download-components[/cyan] to download components\n"
+                "  2. Build TUI: [cyan]cd tui && cargo build --release[/cyan]\n"
+                "  3. Build WebUI: [cyan]cd webui && npm install && npm run build[/cyan]\n"
+                "  4. Build Launcher: [cyan]cd launcher && cargo build --release[/cyan]",
+                title="[bold red]Build Failed[/bold red]",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(1)
+
+    # Warn if no major components provided (legacy check, should not trigger now)
     has_python = components["python_dir"] and components["python_dir"].exists()
     has_binaries = any(
         components[k] and components[k].exists()
