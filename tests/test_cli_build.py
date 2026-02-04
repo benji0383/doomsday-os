@@ -98,7 +98,7 @@ class TestBuildAllCommand:
         assert result.exit_code == 0
         assert "doomsday.toml" in result.stdout
         assert "./dist" in result.stdout
-        assert "./downloads" in result.stdout
+        assert ".cache/doomsday/data" in result.stdout
 
     def test_build_all_requires_config(self):
         """Test that build-all fails when config doesn't exist."""

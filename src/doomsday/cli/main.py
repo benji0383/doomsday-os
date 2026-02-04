@@ -100,10 +100,10 @@ def download(
         help="Path to configuration file.",
     ),
     output_dir: str = typer.Option(
-        "./downloads",
+        str(Path.home() / ".cache" / "doomsday" / "data"),
         "--output",
         "-o",
-        help="Directory to save downloaded files.",
+        help="Directory to save downloaded files. Defaults to ~/.cache/doomsday/data",
     ),
     force: bool = typer.Option(
         False,
@@ -843,10 +843,10 @@ def build_data(
         help="Output data pack file path.",
     ),
     downloads_dir: str = typer.Option(
-        "./downloads",
+        str(Path.home() / ".cache" / "doomsday" / "data"),
         "--downloads",
         "-d",
-        help="Directory containing downloaded ZIM files and models.",
+        help="Directory containing downloaded ZIM files and models. Defaults to ~/.cache/doomsday/data",
     ),
     compressed: bool = typer.Option(
         False,
@@ -889,10 +889,10 @@ def build_all(
         help="Output directory for both artifacts.",
     ),
     downloads_dir: str = typer.Option(
-        "./downloads",
+        str(Path.home() / ".cache" / "doomsday" / "data"),
         "--downloads",
         "-d",
-        help="Directory containing downloaded ZIM files, models, and component binaries.",
+        help="Directory containing downloaded ZIM files, models, and component binaries. Defaults to ~/.cache/doomsday/data",
     ),
     python_dir: str = typer.Option(
         None,

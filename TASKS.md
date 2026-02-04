@@ -995,7 +995,7 @@ Error: No models found. Configured models: qwen3:1.7b, gemma2:2b.
 Missing: qwen3:1.7b, gemma2:2b. Please run 'doomsday download' first.
 
 To fix this, run:
-  doomsday download doomsday.toml --output ./downloads
+  doomsday download doomsday.toml
 
 This will download the configured models to the appropriate location.
 ```

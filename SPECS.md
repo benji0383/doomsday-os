@@ -400,7 +400,7 @@ The data pack supports two model formats:
 
 1. **Ollama Models** (Recommended): Downloaded via `doomsday download` and stored in the standard Ollama format at `~/.ollama/models/`. These are automatically discovered when building the data pack.
 
-2. **Standalone GGUF Files**: Raw GGUF model files placed in the downloads directory (`./downloads/models/`). The build process searches for `.gguf` files matching the configured model IDs.
+2. **Standalone GGUF Files**: Raw GGUF model files placed in the downloads directory (`~/.cache/doomsday/data/models/`). The build process searches for `.gguf` files matching the configured model IDs.
 
 **Build Process:**
 1. Run `doomsday download` to download configured Ollama models
