@@ -114,7 +114,6 @@ class TestConfigSaveLoad:
             hardware=HardwareConfig(
                 ram_gb=8,
                 storage_gb=32,
-                has_gpu=False,
             ),
             models=[
                 ModelConfig(
@@ -166,7 +165,6 @@ name = "Old Format Build"
 [hardware]
 ram_gb = 8
 storage_gb = 32
-has_gpu = false
 
 [model]
 id = "qwen3:4b"
@@ -309,7 +307,6 @@ class TestHardwareConfig:
         hw = HardwareConfig()
         assert hw.ram_gb == 8
         assert hw.storage_gb == 32
-        assert hw.has_gpu is False
 
     def test_hardware_minimum_ram(self):
         """Test that RAM has minimum of 4GB."""

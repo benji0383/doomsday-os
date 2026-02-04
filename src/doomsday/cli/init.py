@@ -53,7 +53,7 @@ def get_ram_tier(ram_gb: int) -> str:
 def get_model_compatibility_status(model: ModelEntry, ram_gb: int) -> tuple[str, str]:
     """
     Get compatibility status for a model given available RAM.
-    
+
     Returns:
         Tuple of (status_emoji, style) for display
     """
@@ -118,33 +118,24 @@ def prompt_hardware() -> HardwareConfig:
     )
     storage_gb = max(8, storage_gb)  # Enforce minimum
 
-    # GPU (optional)
-    console.print()
-    has_gpu = Confirm.ask(
-        "  Does the target have an NVIDIA GPU for acceleration?",
-        default=False,
-        console=console,
-    )
-
     console.print()
     tier = get_ram_tier(ram_gb)
     console.print(
         f"[green]✓[/green] Hardware: [bold]{ram_gb} GB RAM[/bold] ({tier}), "
-        f"[bold]{storage_gb} GB storage[/bold], GPU: {'Yes' if has_gpu else 'No'}"
+        f"[bold]{storage_gb} GB storage[/bold]"
     )
     console.print()
 
     return HardwareConfig(
         ram_gb=ram_gb,
         storage_gb=storage_gb,
-        has_gpu=has_gpu,
     )
 
 
 def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfig]:
     """
     Prompt user to select LLM models (supports multiple).
-    
+
     Shows compatibility status for each model without forcing a recommendation.
     """
     console.print(
@@ -160,9 +151,7 @@ def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfi
 
     all_models = catalog.model
     if not all_models:
-        console.print(
-            "[red]No models found in catalog.[/red]\n"
-        )
+        console.print("[red]No models found in catalog.[/red]\n")
         raise typer.Exit(1)
 
     # Sort by min_ram (smallest first)
@@ -200,13 +189,13 @@ def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfi
     console.print()
 
     # Legend
-    console.print("[green]✓[/green] Will run comfortably  [yellow]~[/yellow] Will run (tight)  [red]✗[/red] Won't fit in RAM")
+    console.print(
+        "[green]✓[/green] Will run comfortably  [yellow]~[/yellow] Will run (tight)  [red]✗[/red] Won't fit in RAM"
+    )
     console.print()
 
     # Prompt selection (supports multiple)
-    console.print(
-        "[cyan]Enter the numbers of models to include, separated by commas.[/cyan]"
-    )
+    console.print("[cyan]Enter the numbers of models to include, separated by commas.[/cyan]")
     console.print(f"[dim]Example: 1,3 for multiple models, or just 1 for a single model[/dim]")
     console.print()
 
@@ -228,7 +217,7 @@ def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfi
             indices = [int(x.strip()) for x in selection.split(",")]
             if all(1 <= i <= len(all_models) for i in indices):
                 selected_models = [all_models[i - 1] for i in indices]
-                
+
                 # Warn about incompatible models
                 incompatible = [m for m in selected_models if m.min_ram_gb > hardware.ram_gb]
                 if incompatible:
@@ -259,7 +248,9 @@ def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfi
     )
     for model in selected_models:
         status, style = get_model_compatibility_status(model, hardware.ram_gb)
-        console.print(f"    [{style}]{status}[/{style}] {model.name} ({format_size(model.size_gb)})")
+        console.print(
+            f"    [{style}]{status}[/{style}] {model.name} ({format_size(model.size_gb)})"
+        )
     console.print()
 
     # Convert to ModelConfig list
@@ -273,7 +264,9 @@ def prompt_models(catalog: Catalog, hardware: HardwareConfig) -> list[ModelConfi
         for model in selected_models
     ]
     console.print()
-    console.print(f"[green]✓[/green] Selected: [bold]{selected.name}[/bold] ({format_size(selected.size_gb)})")
+    console.print(
+        f"[green]✓[/green] Selected: [bold]{selected.name}[/bold] ({format_size(selected.size_gb)})"
+    )
     console.print()
 
     return ModelConfig(
@@ -291,7 +284,7 @@ def prompt_zim_files(
     """Prompt user to select ZIM knowledge bases."""
     # Calculate total model size
     total_model_size = sum(m.size_gb for m in models)
-    
+
     console.print(
         Panel(
             "[bold]Step 3: Knowledge Base Selection[/bold]\n\n"
@@ -357,11 +350,15 @@ def prompt_zim_files(
     console.print()
 
     while True:
-        selection = Prompt.ask(
-            "  Select",
-            default="1",
-            console=console,
-        ).strip().lower()
+        selection = (
+            Prompt.ask(
+                "  Select",
+                default="1",
+                console=console,
+            )
+            .strip()
+            .lower()
+        )
 
         if selection == "none":
             selected_zims = []
@@ -390,14 +387,18 @@ def prompt_zim_files(
                         continue
                     break
                 else:
-                    console.print(f"[red]Please enter numbers between 1 and {len(fitting_zims)}[/red]")
+                    console.print(
+                        f"[red]Please enter numbers between 1 and {len(fitting_zims)}[/red]"
+                    )
             except ValueError:
                 console.print("[red]Invalid input. Enter numbers separated by commas.[/red]")
 
     console.print()
     if selected_zims:
         total = sum(z.size_gb for z in selected_zims)
-        console.print(f"[green]✓[/green] Selected [bold]{len(selected_zims)}[/bold] knowledge bases ({format_size(total)} total):")
+        console.print(
+            f"[green]✓[/green] Selected [bold]{len(selected_zims)}[/bold] knowledge bases ({format_size(total)} total):"
+        )
         for zim in selected_zims:
             console.print(f"    • {zim.name} ({format_size(zim.size_gb)})")
     else:
@@ -445,19 +446,23 @@ def display_summary(config: DoomsdayConfig) -> None:
     summary.add_column(style="white")
 
     summary.add_row("Build Name:", config.name)
-    summary.add_row("Hardware:", f"{config.hardware.ram_gb} GB RAM, {config.hardware.storage_gb} GB storage")
-    
+    summary.add_row(
+        "Hardware:", f"{config.hardware.ram_gb} GB RAM, {config.hardware.storage_gb} GB storage"
+    )
+
     # Models
     if config.models:
         model_names = ", ".join(m.name for m in config.models)
         total_model_size = config.get_total_models_size_gb()
-        summary.add_row("Models:", f"{len(config.models)} model(s) ({format_size(total_model_size)})")
+        summary.add_row(
+            "Models:", f"{len(config.models)} model(s) ({format_size(total_model_size)})"
+        )
         for m in config.models:
             active = " [active]" if m.id == config.active_model_id else ""
             summary.add_row("", f"  • {m.name}{active}")
     else:
         summary.add_row("Models:", "None selected")
-    
+
     if config.zim_files:
         zim_names = ", ".join(z.name for z in config.zim_files)
         total_size = sum(z.size_gb for z in config.zim_files)
@@ -472,10 +477,10 @@ def display_summary(config: DoomsdayConfig) -> None:
 def run_init_wizard(output_path: Path) -> DoomsdayConfig | None:
     """
     Run the interactive init wizard.
-    
+
     Args:
         output_path: Path to save the configuration file
-        
+
     Returns:
         The created configuration, or None if cancelled
     """

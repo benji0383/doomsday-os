@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 class HardwareConfig(BaseModel):
     """Target hardware specifications."""
-    
+
     ram_gb: int = Field(
         default=8,
         ge=4,
@@ -20,15 +20,11 @@ class HardwareConfig(BaseModel):
         ge=8,
         description="Target storage size in GB (minimum 8GB)",
     )
-    has_gpu: bool = Field(
-        default=False,
-        description="Whether target has NVIDIA GPU for acceleration",
-    )
 
 
 class ModelConfig(BaseModel):
     """LLM model configuration."""
-    
+
     id: str = Field(
         default="qwen3:1.7b",
         description="Ollama model identifier",
@@ -49,7 +45,7 @@ class ModelConfig(BaseModel):
 
 class ZimConfig(BaseModel):
     """ZIM file configuration."""
-    
+
     id: str = Field(
         description="Unique identifier for the ZIM file",
     )
@@ -79,12 +75,12 @@ class ZimConfig(BaseModel):
 class DoomsdayConfig(BaseModel):
     """
     Root configuration for a Doomsday OS build.
-    
+
     This is the schema for doomsday.toml files.
-    
+
     Supports multiple models per image for runtime selection.
     """
-    
+
     version: str = Field(
         default="1.0.0",
         description="Configuration schema version",
@@ -116,7 +112,7 @@ class DoomsdayConfig(BaseModel):
         default_factory=list,
         description="ZIM files to include",
     )
-    
+
     # Build options
     include_webui: bool = Field(
         default=True,
