@@ -323,6 +323,9 @@ ksflatten -c /build/doomsday.ks -o /build/doomsday-flat.ks
 # Clean the output directory (livemedia-creator requires it to NOT exist)
 rm -rf /output-base/iso-result
 
+# Create tmp directory for livemedia-creator
+mkdir -p /build/lmc-tmp
+
 # Build ISO
 livemedia-creator \
     --ks /build/doomsday-flat.ks \
