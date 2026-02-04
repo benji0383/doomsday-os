@@ -2,7 +2,7 @@
 # ============================================================================
 # Doomsday OS Boot Script
 # ============================================================================
-# 
+#
 # This script bootstraps the Doomsday system from a folder containing:
 #   - doomsday          (the fat binary)
 #   - doomsday-data.tar.zst  (the data archive)
@@ -11,8 +11,9 @@
 #   ./boot.sh /path/to/doomsday/folder
 #
 # The script will:
-#   1. Extract the data archive if not already extracted
-#   2. Start tmux with a horizontal split:
+#   1. Prompt for keyboard layout
+#   2. Extract the data archive if not already extracted
+#   3. Start tmux with a horizontal split:
 #      - Top pane (80%): TUI interface (after warmup)
 #      - Bottom pane (20%): Backend server (doomsday serve)
 #
@@ -75,6 +76,150 @@ print_warn() {
 draw_line() {
     echo -e "${DIM}$(printf '%.0s─' {1..60})${NC}"
 }
+
+# ============================================================================
+# Keyboard Layout Selection
+# ============================================================================
+
+select_keyboard_layout() {
+    echo -e "${CYAN}"
+    cat << 'EOF'
+
+    ____                                    __
+   / __ \____  ____  ____ ___  _____  ____/ /___ ___  __
+  / / / / __ \/ __ \/ __ `__ \/ ___/ / __  / __ `/ / / /
+ / /_/ / /_/ / /_/ / / / / / (__  ) / /_/ / /_/ / /_/ /
+/_____/\____/\____/_/ /_/ /_/____/  \__,_/\__,_/\__, /
+                                               /____/
+          AI Agents for the End of the World
+
+EOF
+    echo -e "${NC}"
+
+    echo -e "${BOLD}Welcome to Doomsday OS!${NC}"
+    echo ""
+    echo "Please select your keyboard layout:"
+    echo ""
+
+    # Common keyboard layouts
+    local layouts=(
+        "us:US English (QWERTY)"
+        "uk:UK English (QWERTY)"
+        "de:German (QWERTZ)"
+        "fr:French (AZERTY)"
+        "es:Spanish"
+        "it:Italian"
+        "pt:Portuguese"
+        "nl:Dutch"
+        "pl:Polish"
+        "se:Swedish"
+        "no:Norwegian"
+        "dk:Danish"
+        "fi:Finnish"
+        "ch:Swiss German"
+        "be:Belgian"
+        "at:Austrian"
+        "br:Brazilian (ABNT2)"
+        "latam:Latin American"
+        "cz:Czech"
+        "hu:Hungarian"
+        "ro:Romanian"
+        "tr:Turkish"
+        "ru:Russian"
+        "ua:Ukrainian"
+        "jp:Japanese"
+        "kr:Korean"
+        "cn:Chinese"
+        "other:Other (will prompt for layout code)"
+    )
+
+    # Display options
+    local i=1
+    for layout in "${layouts[@]}"; do
+        local code="${layout%%:*}"
+        local name="${layout#*:}"
+        printf "  %2d) %-10s %s\n" "$i" "[$code]" "$name"
+        ((i++))
+    done
+
+    echo ""
+    echo -n "Enter number (1-${#layouts[@]}) or layout code [us]: "
+    read -r selection
+
+    local selected_layout="us"
+
+    # Handle numeric selection
+    if [[ "$selection" =~ ^[0-9]+$ ]]; then
+        if (( selection >= 1 && selection <= ${#layouts[@]} )); then
+            local idx=$((selection - 1))
+            selected_layout="${layouts[$idx]%%:*}"
+        fi
+    elif [[ -n "$selection" ]]; then
+        # Handle direct code entry
+        selected_layout="$selection"
+    fi
+
+    # Handle "other" option
+    if [[ "$selected_layout" == "other" ]]; then
+        echo ""
+        echo "Enter keyboard layout code (e.g., us, uk, de, fr):"
+        read -r selected_layout
+        [[ -z "$selected_layout" ]] && selected_layout="us"
+    fi
+
+    # Apply the keyboard layout
+    echo ""
+    print_step "Setting keyboard layout to: $selected_layout"
+
+    if command -v loadkeys &> /dev/null; then
+        if loadkeys "$selected_layout" 2>/dev/null; then
+            print_success "Keyboard layout set to: $selected_layout"
+        else
+            print_warn "Failed to set keyboard layout, using default (us)"
+            loadkeys us 2>/dev/null || true
+            selected_layout="us"
+        fi
+    else
+        print_warn "loadkeys not available, keyboard layout may not be set"
+    fi
+
+    # Save for persistence
+    if [[ -d /etc/vconsole.conf.d ]]; then
+        echo "KEYMAP=$selected_layout" > /etc/vconsole.conf.d/doomsday.conf
+    elif [[ -f /etc/vconsole.conf ]]; then
+        # Update existing file
+        if grep -q "^KEYMAP=" /etc/vconsole.conf; then
+            sed -i "s/^KEYMAP=.*/KEYMAP=$selected_layout/" /etc/vconsole.conf
+        else
+            echo "KEYMAP=$selected_layout" >> /etc/vconsole.conf
+        fi
+    fi
+
+    # Also set for X11 if available
+    if [[ -d /etc/X11/xorg.conf.d ]]; then
+        cat > /etc/X11/xorg.conf.d/00-keyboard.conf << EOF
+Section "InputClass"
+    Identifier "system-keyboard"
+    MatchIsKeyboard "on"
+    Option "XkbLayout" "$selected_layout"
+EndSection
+EOF
+    fi
+
+    echo ""
+    echo -e "${DIM}Press Enter to continue...${NC}"
+    read -r
+    clear
+}
+
+# ============================================================================
+# Keyboard Layout Selection (First Thing)
+# ============================================================================
+
+# Only prompt for keyboard if we're on a real TTY (not in tmux or over SSH)
+if [[ -t 0 ]] && [[ -z "${TMUX:-}" ]] && [[ -z "${SSH_CONNECTION:-}" ]]; then
+    select_keyboard_layout
+fi
 
 # ============================================================================
 # Argument Parsing

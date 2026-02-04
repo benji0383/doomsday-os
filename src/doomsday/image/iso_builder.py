@@ -170,7 +170,8 @@ def generate_autologin_service() -> str:
     return """\
 [Unit]
 Description=Doomsday Auto-Start
-After=multi-user.target
+After=systemd-user-sessions.service getty.target
+Before=getty@tty1.service
 
 [Service]
 Type=simple
@@ -183,8 +184,13 @@ TTYVHangup=yes
 Restart=always
 RestartSec=1
 
+# Run as root
+User=root
+Group=root
+
 Environment="TERM=xterm-256color"
 Environment="HOME=/root"
+Environment="LANG=en_US.UTF-8"
 
 [Install]
 WantedBy=multi-user.target
@@ -204,6 +210,12 @@ set -e
 
 # Disable unnecessary services (uses symlinks, which work)
 systemctl mask systemd-firstboot.service 2>/dev/null || true
+
+# Disable timedatectl initialization to prevent timezone prompt
+systemctl mask systemd-timedated.service 2>/dev/null || true
+
+# Set default timezone to UTC (prevents interactive prompts)
+ln -sf /usr/share/zoneinfo/UTC /etc/localtime 2>/dev/null || true
 
 echo "Doomsday OS post-install complete"
 """
@@ -516,6 +528,12 @@ HOME_URL="https://github.com/doomsday-os"
         (multi_user_wants / "doomsday-boot.service").symlink_to(
             "/etc/systemd/system/doomsday-boot.service"
         )
+
+        # Disable getty@tty1 to prevent login prompt
+        getty_mask_dir = systemd_dir / "getty.target.wants"
+        getty_mask_dir.mkdir(exist_ok=True)
+        # Create a symlink to /dev/null to mask getty@tty1
+        (getty_mask_dir / "getty@tty1.service").symlink_to("/dev/null")
 
     async def _step_run_mkosi(self) -> None:
         """Run mkosi to build the image."""

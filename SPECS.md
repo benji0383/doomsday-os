@@ -735,11 +735,15 @@ The bootable OS image contains just four files:
 ```
 
 The boot script:
-1. Validates the doomsday binary and data exist
-2. Extracts the data archive if not already extracted
-3. Launches tmux with a horizontal split:
+1. **Prompts for keyboard layout** (first thing on boot) - Allows selection of 27 common layouts
+2. Validates the doomsday binary and data exist
+3. Extracts the data archive if not already extracted
+4. Launches tmux with a horizontal split:
    - **Top pane (80%)**: TUI interface (after warmup)
    - **Bottom pane (20%)**: Backend server (`doomsday serve`)
+
+**Keyboard Layout Selection:**
+On first boot (when not in tmux/SSH), the user is prompted to select a keyboard layout from a list of 27 common options including US, UK, German, French, Spanish, and many others. The selection is applied immediately using `loadkeys` and persisted to `/etc/vconsole.conf` for future boots.
 
 **run-tui.sh** - TUI warmup script:
 1. Waits for API server to be ready (port 8000)
@@ -768,10 +772,11 @@ doomsday-boot.service (auto-login on tty1)
 ┌─────────────────────────────────────────────────────────────┐
 │  boot.sh /opt/doomsday                                      │
 │                                                             │
-│  1. Show Doomsday banner                                    │
-│  2. Validate binary and data pack exist                     │
-│  3. Extract data if needed (with progress bar)              │
-│  4. Launch tmux session                                     │
+│  1. Prompt for keyboard layout (first thing)                │
+│  2. Show Doomsday banner                                    │
+│  3. Validate binary and data pack exist                     │
+│  4. Extract data if needed (with progress bar)              │
+│  5. Launch tmux session                                     │
 └─────────────────────────────────────────────────────────────┘
     │
     ▼

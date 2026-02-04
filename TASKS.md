@@ -1299,6 +1299,75 @@ Or if manifest reading fails:
 
 ---
 
+## Session 18: Boot Experience Improvements (February 4, 2026)
+
+### Issue: Boot Experience Problems
+
+**Problem:** Three issues were identified with the current boot experience:
+1. **Timezone prompt during boot** - systemd was asking for timezone configuration interactively
+2. **No auto-login** - The system was presenting a login prompt instead of auto-launching the boot scripts
+3. **No keyboard layout selection** - Users had no way to configure their keyboard layout
+
+### Solution: Boot Experience Fixes
+
+Fixed all three issues:
+
+1. **Disabled timezone prompt** in `generate_mkosi_postinst()`:
+   - Masked `systemd-timedated.service` to prevent timezone prompts
+   - Set default timezone to UTC via symlink
+   - Already had `systemd-firstboot.service` masked
+
+2. **Fixed auto-login** in `generate_autologin_service()` and `_step_write_autologin_service()`:
+   - Updated service dependencies to run after `systemd-user-sessions.service` and `getty.target`
+   - Added `Before=getty@tty1.service` to ensure our service starts first
+   - Set `User=root` and `Group=root` explicitly
+   - Added `LANG=en_US.UTF-8` environment variable
+   - Disabled `getty@tty1.service` by masking it with symlink to `/dev/null`
+
+3. **Added keyboard layout selection** to `boot.sh`:
+   - New `select_keyboard_layout()` function that runs as the first thing
+   - Presents a menu of 27 common keyboard layouts (US, UK, German, French, etc.)
+   - Supports both numeric selection and direct code entry
+   - Applies layout immediately using `loadkeys`
+   - Persists to `/etc/vconsole.conf` for future boots
+   - Also creates X11 configuration for GUI compatibility
+   - Only prompts when on a real TTY (not in tmux or SSH)
+
+### ✅ Completed Tasks
+
+- [x] **BOOT-FIX-001**: Disable timezone prompt during boot
+  - Masked `systemd-timedated.service` in postinst script
+  - Set UTC as default timezone
+
+- [x] **BOOT-FIX-002**: Fix auto-login and auto-launch
+  - Updated service dependencies and timing
+  - Disabled getty@tty1 to prevent login prompt
+  - Service now runs as root with proper environment
+
+- [x] **BOOT-FIX-003**: Add keyboard layout selection
+  - Added `select_keyboard_layout()` function to boot.sh
+  - 27 common layouts available
+  - Persists configuration for future boots
+  - Only prompts on real TTY (not in tmux/SSH)
+
+### Files Modified
+
+- `src/doomsday/image/iso_builder.py`:
+  - `generate_mkosi_postinst()`: Added timezone disabling
+  - `generate_autologin_service()`: Fixed service configuration
+  - `_step_write_autologin_service()`: Added getty masking
+
+- `boot-script/boot.sh`:
+  - Added `select_keyboard_layout()` function
+  - Added keyboard selection call at start of script
+  - Updated banner and documentation
+
+- `SPECS.md`:
+  - Updated Section 9.3 to document keyboard layout selection
+  - Updated Section 9.4 boot sequence diagram
+
+---
+
 ## Session 17: Simplified tmux-Based Boot (February 3, 2026)
 
 ### Issue: Systemd Read-Only Filesystem During ISO Build
