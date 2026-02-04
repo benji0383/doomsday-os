@@ -433,21 +433,12 @@ The following is already implemented and will be reused:
   - Configurable output path
   - Validates downloads directory
 
-- [x] **DATA-004**: Add CLI command `doomsday build-all` ✅ (Session 7)
-  ```python
-  @app.command("build-all")
-  def build_all(
-      config: Path = Path("doomsday.toml"),
-      output_dir: Path = Path("./dist"),
-      skip_binary: bool = False,
-      skip_data: bool = False,
-  ):
-      """Build both fat binary and data pack."""
-  ```
-  - Builds both artifacts in sequence
-  - Supports --skip-binary and --skip-data flags
-  - Summary table showing all artifacts
-  - Tests included in tests/test_cli_build.py
+- [x] **DATA-004**: ~~Add CLI command `doomsday build-all`~~ ❌ REMOVED (Session 7)
+  - ~~Builds both artifacts in sequence~~
+  - ~~Supports --skip-binary and --skip-data flags~~
+  - ~~Summary table showing all artifacts~~
+  - ~~Tests included in tests/test_cli_build.py~~
+  - **Note**: Command removed. Use `build-binary` and `build-data` separately.
 
 ---
 
