@@ -1663,12 +1663,33 @@ async def _build_bootc_async(
     console.print()
 
     # Create build options
+    # Use project root as build context so Containerfile can find boot-script/ etc.
+    build_context = project_root if project_root else Path(".")
+
+    # Compute relative paths from build context to the binary/data files
+    # The Containerfile COPY commands need paths relative to the build context
+    # First resolve relative paths from CWD, then make them relative to build context
+    if fat_binary.is_absolute():
+        fat_binary_rel = fat_binary.relative_to(build_context)
+    else:
+        fat_binary_abs = Path.cwd() / fat_binary
+        fat_binary_rel = fat_binary_abs.relative_to(build_context)
+
+    if data_pack.is_absolute():
+        data_pack_rel = data_pack.relative_to(build_context)
+    else:
+        data_pack_abs = Path.cwd() / data_pack
+        data_pack_rel = data_pack_abs.relative_to(build_context)
+
     options = BootcBuildOptions(
         fat_binary=fat_binary,
         data_pack=data_pack,
         output_path=output,
         output_type=output_type,
         containerfile=containerfile_path,
+        build_context=build_context,
+        fat_binary_path_for_build=str(fat_binary_rel),
+        data_pack_path_for_build=str(data_pack_rel),
         config_file=config_path,
         container_tag=container_tag,
         keep_container=keep_container,

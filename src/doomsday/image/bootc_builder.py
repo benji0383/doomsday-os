@@ -106,6 +106,13 @@ class BootcBuildOptions(BaseModel):
 
     # Container build options
     containerfile: Path = Path("Containerfile.doomsday")
+    build_context: Path = Path(".")  # Directory to use as build context for podman build
+    fat_binary_path_for_build: str | None = (
+        None  # Path to use for COPY in Containerfile (relative to build_context)
+    )
+    data_pack_path_for_build: str | None = (
+        None  # Path to use for COPY in Containerfile (relative to build_context)
+    )
 
 
 class BootcImageBuilder:
@@ -274,6 +281,11 @@ class BootcImageBuilder:
 
     async def _step_build_container(self) -> None:
         """Build the container image with podman."""
+        # Use the paths specified for the build (relative to build context)
+        # Fall back to the original paths if not specified
+        fat_binary_path = self.options.fat_binary_path_for_build or str(self.options.fat_binary)
+        data_pack_path = self.options.data_pack_path_for_build or str(self.options.data_pack)
+
         # Build the container image
         cmd = [
             "podman",
@@ -283,10 +295,10 @@ class BootcImageBuilder:
             "-f",
             str(self.options.containerfile),
             "--build-arg",
-            f"FAT_BINARY_PATH={self.options.fat_binary}",
+            f"FAT_BINARY_PATH={fat_binary_path}",
             "--build-arg",
-            f"DATA_PACK_PATH={self.options.data_pack}",
-            ".",
+            f"DATA_PACK_PATH={data_pack_path}",
+            str(self.options.build_context),
         ]
 
         result = subprocess.run(
