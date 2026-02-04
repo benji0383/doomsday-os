@@ -82,6 +82,10 @@ draw_line() {
 # ============================================================================
 
 select_keyboard_layout() {
+    # Disable exit on error for this function to handle failures gracefully
+    local old_set_e=$-
+    set +e
+
     echo -e "${CYAN}"
     cat << 'EOF'
 
@@ -183,21 +187,21 @@ EOF
         print_warn "loadkeys not available, keyboard layout may not be set"
     fi
 
-    # Save for persistence
+    # Save for persistence (ignore errors)
     if [[ -d /etc/vconsole.conf.d ]]; then
-        echo "KEYMAP=$selected_layout" > /etc/vconsole.conf.d/doomsday.conf
+        echo "KEYMAP=$selected_layout" > /etc/vconsole.conf.d/doomsday.conf 2>/dev/null || true
     elif [[ -f /etc/vconsole.conf ]]; then
         # Update existing file
-        if grep -q "^KEYMAP=" /etc/vconsole.conf; then
-            sed -i "s/^KEYMAP=.*/KEYMAP=$selected_layout/" /etc/vconsole.conf
+        if grep -q "^KEYMAP=" /etc/vconsole.conf 2>/dev/null; then
+            sed -i "s/^KEYMAP=.*/KEYMAP=$selected_layout/" /etc/vconsole.conf 2>/dev/null || true
         else
-            echo "KEYMAP=$selected_layout" >> /etc/vconsole.conf
+            echo "KEYMAP=$selected_layout" >> /etc/vconsole.conf 2>/dev/null || true
         fi
     fi
 
-    # Also set for X11 if available
+    # Also set for X11 if available (ignore errors)
     if [[ -d /etc/X11/xorg.conf.d ]]; then
-        cat > /etc/X11/xorg.conf.d/00-keyboard.conf << EOF
+        cat > /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null << EOF || true
 Section "InputClass"
     Identifier "system-keyboard"
     MatchIsKeyboard "on"
@@ -210,6 +214,11 @@ EOF
     echo -e "${DIM}Press Enter to continue...${NC}"
     read -r
     clear
+
+    # Restore exit on error if it was set
+    if [[ "$old_set_e" == *e* ]]; then
+        set -e
+    fi
 }
 
 # ============================================================================
@@ -253,8 +262,16 @@ print_step "Validating installation..."
 draw_line
 
 BINARY="$DOOMSDAY_FOLDER/doomsday"
-DATA_ARCHIVE="$DOOMSDAY_FOLDER/doomsday-data.tar.zst"
 DATA_DIR="$DOOMSDAY_FOLDER/data"
+
+# Find data archive (prefer .zst, fallback to .tar)
+if [ -f "$DOOMSDAY_FOLDER/doomsday-data.tar.zst" ]; then
+    DATA_ARCHIVE="$DOOMSDAY_FOLDER/doomsday-data.tar.zst"
+elif [ -f "$DOOMSDAY_FOLDER/doomsday-data.tar" ]; then
+    DATA_ARCHIVE="$DOOMSDAY_FOLDER/doomsday-data.tar"
+else
+    DATA_ARCHIVE="$DOOMSDAY_FOLDER/doomsday-data.tar.zst"  # Default for error message
+fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Check folder exists
@@ -279,7 +296,8 @@ if [ -d "$DATA_DIR" ] && [ -f "$DATA_DIR/manifest.json" ]; then
     NEEDS_EXTRACTION=false
 elif [ -f "$DATA_ARCHIVE" ]; then
     ARCHIVE_SIZE=$(du -h "$DATA_ARCHIVE" | cut -f1)
-    print_success "Archive: doomsday-data.tar.zst ($ARCHIVE_SIZE)"
+    ARCHIVE_NAME=$(basename "$DATA_ARCHIVE")
+    print_success "Archive: $ARCHIVE_NAME ($ARCHIVE_SIZE)"
     NEEDS_EXTRACTION=true
 else
     print_error "No data found. Need either:\n  - $DATA_DIR (extracted data)\n  - $DATA_ARCHIVE (data archive)"
@@ -310,12 +328,22 @@ if [ "$NEEDS_EXTRACTION" = true ]; then
     
     # Extract with progress
     if command -v pv &> /dev/null; then
-        pv "$DATA_ARCHIVE" | tar --zstd -xf -
+        if [[ "$DATA_ARCHIVE" == *.zst ]]; then
+            pv "$DATA_ARCHIVE" | tar --zstd -xf -
+        else
+            pv "$DATA_ARCHIVE" | tar -xf -
+        fi
     else
         print_info "Extracting (this may take a while)..."
-        tar --zstd -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
-            echo -ne "\r\033[K${DIM}  $line${NC}"
-        done
+        if [[ "$DATA_ARCHIVE" == *.zst ]]; then
+            tar --zstd -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
+                echo -ne "\r\033[K${DIM}  $line${NC}"
+            done
+        else
+            tar -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
+                echo -ne "\r\033[K${DIM}  $line${NC}"
+            done
+        fi
         echo ""
     fi
     
