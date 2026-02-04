@@ -331,6 +331,30 @@ class BootcImageBuilder:
             "/var/lib/containers/storage:/var/lib/containers/storage",
         ]
 
+        # Mount rootless containers storage if it exists (for rootless podman)
+        import os
+
+        user_storage = Path.home() / ".local/share/containers/storage"
+        if user_storage.exists():
+            cmd.extend(
+                [
+                    "-v",
+                    f"{user_storage}:/var/lib/containers/storage:ro",
+                ]
+            )
+
+        # Also check for XDG_RUNTIME_DIR containers storage
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime_dir:
+            runtime_storage = Path(runtime_dir) / "containers"
+            if runtime_storage.exists():
+                cmd.extend(
+                    [
+                        "-v",
+                        f"{runtime_storage}:/run/containers:ro",
+                    ]
+                )
+
         # Add config file if provided
         if self.options.config_file and self.options.config_file.exists():
             cmd.extend(
@@ -349,11 +373,12 @@ class BootcImageBuilder:
                 self.options.output_type,
                 "--output",
                 "/output",
+                "--local",  # Use local container storage, don't try to pull from registry
             ]
         )
 
-        # Add the container image reference
-        cmd.append(self.options.container_tag)
+        # Add the container image reference with localhost prefix for local images
+        cmd.append(f"localhost/{self.options.container_tag}")
 
         result = subprocess.run(
             cmd,

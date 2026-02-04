@@ -9,6 +9,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape as rich_escape
 from rich.panel import Panel
 
 from doomsday.cli.catalog import app as catalog_app
@@ -1783,7 +1784,7 @@ async def _build_bootc_async(
         console.print(
             Panel(
                 f"[bold red]✗ Bootc build failed[/bold red]\n\n"
-                f"Error: {result.error}\n\n"
+                f"Error: {rich_escape(str(result.error))}\n\n"
                 f"[dim]Make sure you have:[/dim]\n"
                 f"  - podman installed and running\n"
                 f"  - bootc-image-builder image available\n"
