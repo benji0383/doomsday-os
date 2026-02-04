@@ -473,7 +473,6 @@ livemedia-creator \
     --project "Doomsday OS" \
     --releasever "${FEDORA_RELEASE}" \
     --volid "DOOMSDAY-OS" \
-    --title "Doomsday OS Live" \
     --tmp "${WORK_DIR}/lmc-tmp" \
     --logfile "${OUTPUT_DIR}/livemedia-creator.log" \
     --resultdir "$OUTPUT_DIR" \
