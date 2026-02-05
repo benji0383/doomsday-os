@@ -19,7 +19,19 @@
 #
 # ============================================================================
 
+# Enable error exit, but we'll handle errors gracefully
 set -e
+
+# Set up logging
+LOG_DIR="/var/log/doomsday"
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+BOOT_LOG="$LOG_DIR/boot.log"
+exec 1> >(tee -a "$BOOT_LOG" 2>/dev/null)
+exec 2> >(tee -a "$BOOT_LOG" 2>/dev/null >&2)
+
+echo "========================================" >> "$BOOT_LOG"
+echo "Doomsday Boot Script Started: $(date)" >> "$BOOT_LOG"
+echo "========================================" >> "$BOOT_LOG"
 
 # Colors
 RED='\033[0;31m'
@@ -148,7 +160,7 @@ EOF
 
     echo ""
     echo -n "Enter number (1-${#layouts[@]}) or layout code [us]: "
-    read -r selection
+    read -r selection || selection=""
 
     # Check for shell cheat code
     if [[ "$selection" == "shell" ]]; then
@@ -175,7 +187,7 @@ EOF
     if [[ "$selected_layout" == "other" ]]; then
         echo ""
         echo "Enter keyboard layout code (e.g., us, uk, de, fr):"
-        read -r selected_layout
+        read -r selected_layout || selected_layout=""
         [[ -z "$selected_layout" ]] && selected_layout="us"
     fi
 
@@ -220,7 +232,7 @@ EOF
 
     echo ""
     echo -e "${DIM}Press Enter to continue...${NC}"
-    read -r
+    read -r || true
     clear
 
     # Restore exit on error if it was set
@@ -372,6 +384,26 @@ if [ "$NEEDS_EXTRACTION" = true ]; then
 fi
 
 # ============================================================================
+# Error Handler
+# ============================================================================
+
+cleanup_on_error() {
+    local exit_code=$?
+    echo ""
+    echo "========================================"
+    echo "BOOT SCRIPT FAILED with exit code: $exit_code"
+    echo "Time: $(date)"
+    echo "Log saved to: $BOOT_LOG"
+    echo "========================================"
+    echo ""
+    echo "Press Enter to exit..."
+    read -r || true
+    exit $exit_code
+}
+
+trap cleanup_on_error ERR
+
+# ============================================================================
 # Launch tmux session
 # ============================================================================
 
@@ -379,6 +411,9 @@ print_step "Starting Doomsday..."
 draw_line
 
 SESSION_NAME="doomsday"
+
+# Log the tmux launch command
+echo "Launching tmux session..." >> "$BOOT_LOG"
 
 # Kill existing session if any
 tmux kill-session -t "$SESSION_NAME" 2>/dev/null || true

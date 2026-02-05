@@ -17,7 +17,36 @@
 #
 # ============================================================================
 
-set -e
+# Set up logging
+LOG_DIR="/var/log/doomsday"
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+TUI_LOG="$LOG_DIR/run-tui.log"
+exec 1> >(tee -a "$TUI_LOG" 2>/dev/null)
+exec 2> >(tee -a "$TUI_LOG" 2>/dev/null >&2)
+
+echo "========================================" >> "$TUI_LOG"
+echo "TUI Runner Started: $(date)" >> "$TUI_LOG"
+echo "========================================" >> "$TUI_LOG"
+
+# Error handler - don't exit on read errors
+cleanup_on_error() {
+    local exit_code=$?
+    echo ""
+    echo "========================================" >> "$TUI_LOG"
+    echo "TUI RUNNER FAILED with exit code: $exit_code" >> "$TUI_LOG"
+    echo "Time: $(date)" >> "$TUI_LOG"
+    echo "Log saved to: $TUI_LOG" >> "$TUI_LOG"
+    echo "========================================" >> "$TUI_LOG"
+    echo ""
+    echo "Press Enter to exit..."
+    read -r || true
+    exit $exit_code
+}
+
+trap cleanup_on_error ERR
+
+# Don't exit on error - we want to handle failures gracefully
+set +e
 
 # Colors
 RED='\033[0;31m'
@@ -143,7 +172,7 @@ else
     echo ""
     echo -e "${YELLOW}The server might still be starting. Check the bottom pane for errors.${NC}"
     echo -e "${DIM}Press Enter to try launching TUI anyway, or Ctrl+C to abort...${NC}"
-    read -r
+    read -r || true
 fi
 
 # Step 2: Wait for Ollama
@@ -156,7 +185,7 @@ else
     echo ""
     echo -e "${YELLOW}Ollama might still be loading. Check the bottom pane for errors.${NC}"
     echo -e "${DIM}Press Enter to try launching TUI anyway, or Ctrl+C to abort...${NC}"
-    read -r
+    read -r || true
 fi
 
 # Step 3: Warm up the model (optional but makes first query faster)
