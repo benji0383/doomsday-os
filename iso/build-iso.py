@@ -290,9 +290,9 @@ def main():
     )
     parser.add_argument(
         "--type",
-        choices=["gui", "tui"],
-        default="gui",
-        help="Type of image to build: gui (with X11/desktop) or tui (TTY only) (default: gui)",
+        choices=["tui"],
+        default="tui",
+        help="Type of image to build: tui (TTY only) (default: tui)",
     )
     parser.add_argument(
         "--output",
