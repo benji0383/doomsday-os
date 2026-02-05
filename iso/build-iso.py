@@ -206,9 +206,16 @@ def create_live_iso(image_tag: str, output_dir: Path):
     print("\n=== Step 2: Converting to Live ISO ===")
 
     # Find the raw disk file
-    raw_files = list(output_dir.glob("raw/*.raw"))
+    # bootc-image-builder outputs to output/image/ not output/raw/
+    raw_files = list(output_dir.glob("image/*.raw"))
     if not raw_files:
-        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/raw/")
+        # Fallback: check for raw/ directory as well
+        raw_files = list(output_dir.glob("raw/*.raw"))
+    if not raw_files:
+        # Last resort: search recursively
+        raw_files = list(output_dir.rglob("*.raw"))
+    if not raw_files:
+        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/")
 
     raw_disk = raw_files[0]
     print(f"Found RAW disk: {raw_disk}")
@@ -371,9 +378,16 @@ def create_live_iso_with_root(image_tag: str, output_dir: Path):
     print("\n=== Step 2: Converting to Live ISO ===")
 
     # Find the raw disk file
-    raw_files = list(output_dir.glob("raw/*.raw"))
+    # bootc-image-builder outputs to output/image/ not output/raw/
+    raw_files = list(output_dir.glob("image/*.raw"))
     if not raw_files:
-        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/raw/")
+        # Fallback: check for raw/ directory as well
+        raw_files = list(output_dir.glob("raw/*.raw"))
+    if not raw_files:
+        # Last resort: search recursively
+        raw_files = list(output_dir.rglob("*.raw"))
+    if not raw_files:
+        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/")
 
     raw_disk = raw_files[0]
     print(f"Found RAW disk: {raw_disk}")
