@@ -1627,10 +1627,8 @@ async def _build_binary_async(
                 f"The following mandatory components are missing:\n"
                 + "\n".join(f"  • [red]{c}[/red]" for c in missing_components)
                 + "\n\n[bold]To fix this:[/bold]\n"
-                "  1. Run [cyan]doomsday download-components[/cyan] to download components\n"
-                "  2. Build TUI: [cyan]cd tui && cargo build --release[/cyan]\n"
-                "  3. Build WebUI: [cyan]cd webui && npm install && npm run build[/cyan]\n"
-                "  4. Build Launcher: [cyan]cd launcher && cargo build --release[/cyan]",
+                "  1. Run [cyan]uv run doomsday download-components[/cyan] to download components\n"
+                "  2. Build native components: [cyan]make[/cyan] (builds TUI, WebUI, and Launcher in one step)",
                 title="[bold red]Build Failed[/bold red]",
                 border_style="red",
             )
@@ -1653,9 +1651,8 @@ async def _build_binary_async(
                     "No components were provided or auto-detected. In strict mode (default),\n"
                     "at least one component must be bundled.\n\n"
                     "[bold]To fix this:[/bold]\n"
-                    "  1. Run [cyan]doomsday download-components[/cyan] to download components\n"
-                    "  2. Build TUI: [cyan]cd tui && cargo build --release[/cyan]\n"
-                    "  3. Build WebUI: [cyan]cd webui && npm install && npm run build[/cyan]\n\n"
+                    "  1. Run [cyan]uv run doomsday download-components[/cyan] to download components\n"
+                    "  2. Build native components: [cyan]make[/cyan] (builds TUI, WebUI, and Launcher in one step)\n\n"
                     "Or use [cyan]--no-strict[/cyan] to build without components (dev only).",
                     title="[bold red]Build Failed[/bold red]",
                     border_style="red",

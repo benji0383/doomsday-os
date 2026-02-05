@@ -527,7 +527,7 @@ def run_init_wizard(output_path: Path) -> DoomsdayConfig | None:
                 Panel(
                     f"[bold green]✓ Configuration saved![/bold green]\n\n"
                     f"Next steps:\n"
-                    f"  [cyan]doomsday download {output_path}[/cyan]  — Download files",
+                    f"  [cyan]uv run doomsday download[/cyan]  — Download files",
                     border_style="green",
                 )
             )
