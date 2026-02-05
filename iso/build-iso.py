@@ -167,6 +167,18 @@ def build_iso_with_sudo(image_tag: str, output_dir: Path, build_dir: Path):
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir = output_dir.resolve()
 
+    # Get podman storage location
+    storage_result = subprocess.run(
+        ["podman", "info", "--format", "{{.Store.GraphRoot}}"],
+        capture_output=True,
+        text=True,
+    )
+    storage_path = (
+        storage_result.stdout.strip()
+        if storage_result.returncode == 0
+        else "/var/lib/containers/storage"
+    )
+
     cmd = [
         "sudo",
         "podman",
@@ -175,6 +187,8 @@ def build_iso_with_sudo(image_tag: str, output_dir: Path, build_dir: Path):
         "--privileged",
         "--volume",
         f"{output_dir}:/output",
+        "--volume",
+        f"{storage_path}:/var/lib/containers/storage",
         "quay.io/centos-bootc/bootc-image-builder:latest",
         "--type",
         "iso",
@@ -231,6 +245,18 @@ def build_iso(image_tag: str, output_dir: Path):
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir = output_dir.resolve()
 
+    # Get podman storage location
+    storage_result = subprocess.run(
+        ["podman", "info", "--format", "{{.Store.GraphRoot}}"],
+        capture_output=True,
+        text=True,
+    )
+    storage_path = (
+        storage_result.stdout.strip()
+        if storage_result.returncode == 0
+        else "/var/lib/containers/storage"
+    )
+
     cmd = [
         "podman",
         "run",
@@ -238,6 +264,8 @@ def build_iso(image_tag: str, output_dir: Path):
         "--privileged",
         "--volume",
         f"{output_dir}:/output",
+        "--volume",
+        f"{storage_path}:/var/lib/containers/storage",
         "quay.io/centos-bootc/bootc-image-builder:latest",
         "--type",
         "iso",
