@@ -150,6 +150,14 @@ EOF
     echo -n "Enter number (1-${#layouts[@]}) or layout code [us]: "
     read -r selection
 
+    # Check for shell cheat code
+    if [[ "$selection" == "shell" ]]; then
+        echo ""
+        print_info "Cheat code activated! Opening bash shell..."
+        echo ""
+        exec /bin/bash
+    fi
+
     local selected_layout="us"
 
     # Handle numeric selection
