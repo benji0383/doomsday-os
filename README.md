@@ -13,6 +13,7 @@
   <a href="#-why-doomsday-os">Why?</a> •
   <a href="#-features">Features</a> •
   <a href="#-quick-start">Quick Start</a> •
+  <a href="#-build-a-live-usb">Live USB</a> •
   <a href="#-tutorial">Tutorial</a> •
   <a href="#-contributing">Contributing</a>
 </p>
@@ -30,44 +31,64 @@
 
 **Doomsday OS** is a build system for creating **custom, portable, air-gapped AI assistants** powered by local LLMs and offline knowledge bases.
 
-It produces two artifacts:
+It produces **three deployment options**:
 
-| Artifact | Description | Size |
-|----------|-------------|------|
-| `doomsday` | Self-contained fat binary with all runtime components | ~200 MB |
-| `doomsday-data.tar` | Data pack with AI models + knowledge bases | 2-100 GB |
+| Artifact | Description | Use Case |
+|----------|-------------|----------|
+| `doomsday` + `doomsday-data.tar` | Two portable files you can copy anywhere | Run on any existing Linux system |
+| **Live USB Image** | Bootable raw disk image | Boot any computer directly into Doomsday OS |
 
-Copy these two files to **any Linux system**—no installation, no dependencies, no internet required.
+### Option 1: Two Files, Any Linux System
 
-Just run `./doomsday serve` and you have a fully functional AI assistant with access to Wikipedia, medical references, survival guides, and more.
+Copy the fat binary and data pack to **any Linux system**—no installation, no dependencies, no internet required. Just run `./doomsday serve` and you have a fully functional AI assistant.
+
+### Option 2: Bootable Live USB
+
+Build a **complete bootable operating system** that runs entirely from a USB stick. Plug it into any x86_64 computer, boot from USB, and you're immediately running Doomsday OS with full AI capabilities. No hard drive installation required—the entire system runs from the USB stick.
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                       DOOMSDAY OS                        │
-├──────────────────────────────────────────────────────────┤
-│                                                          │
-│   ┌──────────────────────────────────────────────────┐   │
-│   │              FAT BINARY (doomsday)               │   │
-│   │                                                  │   │
-│   │  ┌────────────┐  ┌────────────┐  ┌────────────┐  │   │
-│   │  │   Python   │  │   Ollama   │  │   Kiwix    │  │   │
-│   │  │   Runtime  │  │   Server   │  │   Server   │  │   │
-│   │  └─────┬──────┘  └─────┬──────┘  └──────┬─────┘  │   │
-│   │        │               │                │        │   │
-│   │        └───────────────┼────────────────┘        │   │
-│   │                        ▼                         │   │
-│   │          ┌────────────────────────────┐          │   │
-│   │          │    AI Agent Runtime API    │          │   │
-│   │          └────────────────────────────┘          │   │
-│   └──────────────────────────────────────────────────┘   │
-│                            │                             │
-│                            ▼                             │
-│   ┌──────────────────────────────────────────────────┐   │
-│   │               DATA PACK (on disk)                │   │
-│   │          models/*.gguf  │  zim/*.zim             │   │
-│   └──────────────────────────────────────────────────┘   │
-│                                                          │
-└──────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│                            DOOMSDAY OS                                   │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   DEPLOY AS TWO FILES             OR        DEPLOY AS LIVE USB           │
+│   ══════════════════                        ═════════════════            │
+│                                                                          │
+│   ┌────────────────────┐              ┌──────────────────────────┐       │
+│   │  doomsday (binary) │              │     Live USB Image       │       │
+│   │  doomsday-data.tar │              │  (Complete bootable OS)  │       │
+│   └─────────┬──────────┘              └────────────┬─────────────┘       │
+│             │                                      │                     │
+│             ▼                                      ▼                     │
+│   ┌────────────────────┐              ┌──────────────────────────┐       │
+│   │  Any Linux System  │              │    Any x86_64 Computer   │       │
+│   │  (copy & run)      │              │    (boot from USB)       │       │
+│   └────────────────────┘              └──────────────────────────┘       │
+│                                                                          │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   ┌──────────────────────────────────────────────────────────────────┐   │
+│   │              FAT BINARY ARCHITECTURE (doomsday)                  │   │
+│   │                                                                  │   │
+│   │  ┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐  │   │
+│   │  │   Python   │  │   Ollama   │  │   Kiwix    │  │  TUI/WebUI │  │   │
+│   │  │   Runtime  │  │   Server   │  │   Server   │  │ Interfaces │  │   │
+│   │  └─────┬──────┘  └─────┬──────┘  └──────┬─────┘  └─────┬──────┘  │   │
+│   │        │               │                │              │         │   │
+│   │        └───────────────┴────────────────┴──────────────┘         │   │
+│   │                                 │                                │   │
+│   │                                 ▼                                │   │
+│   │               ┌────────────────────────────┐                     │   │
+│   │               │    AI Agent Runtime API    │                     │   │
+│   │               └────────────────────────────┘                     │   │
+│   └──────────────────────────────────────────────────────────────────┘   │
+│                                                                          │
+│   ┌──────────────────────────────────────────────────────────────────┐   │
+│   │               DATA PACK (doomsday-data.tar)                      │   │
+│   │          models/*.gguf  │  zim/*.zim  │  config/                 │   │
+│   └──────────────────────────────────────────────────────────────────┘   │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -87,12 +108,13 @@ Traditional offline solutions are cumbersome—installing databases, configuring
 
 ### The Solution
 
-Doomsday OS takes a different approach: **everything in two files**.
+Doomsday OS takes a different approach: **everything portable, from two files to a complete bootable OS**.
 
-- **No installation** — Just copy and run
+- **No installation** — Copy files or boot from USB
 - **No dependencies** — Python, Ollama, Kiwix all bundled
 - **No configuration** — Works out of the box
 - **No internet** — 100% air-gapped operation
+- **Any hardware** — Boot from USB on any x86_64 machine
 - **AI-powered** — Not just static pages, but an intelligent assistant that can reason, search, and synthesize
 
 ### Use Cases
@@ -104,6 +126,98 @@ Doomsday OS takes a different approach: **everything in two files**.
 | **Education** | Schools in areas with limited internet access |
 | **Privacy** | Complete data sovereignty, nothing leaves your device |
 | **Archival** | Preserve human knowledge in a portable, accessible format |
+| **Disaster Recovery** | Boot any available computer with your knowledge base on USB |
+
+---
+
+## 💾 Build a Live USB
+
+Transform your Doomsday distribution into a **bootable live USB** that runs on any x86_64 computer—no installation required.
+
+### Prerequisites
+
+- **Podman** (container runtime)
+- A completed Doomsday build (see [Tutorial](#-tutorial-building-your-first-doomsday-distro))
+- **16+ GB USB drive** (size depends on your data pack)
+
+### Build the Raw Disk Image
+
+After building your `doomsday` binary and `doomsday-data.tar`, run:
+
+```bash
+# Navigate to the iso directory
+cd iso/
+
+# Build the raw disk image
+python build-iso.py --dist /path/to/your/dist/folder
+```
+
+The script will:
+
+1. **Set up a build environment** — Copies your doomsday binary and data pack
+2. **Build a Fedora-based container image** — Creates a bootc container with all components
+3. **Generate a raw disk image** — Uses `bootc-image-builder` to create a bootable `.raw` file
+
+```
+╭────────────────────── Building RAW Disk Image ─────────────────────────╮
+│ Setting up build directory: iso/build                                  │
+│ Generating Containerfile...                                            │
+│ Building container image: localhost/doomsday-os:latest                 │
+│                                                                        │
+│ === Building RAW disk image ===                                        │
+│ Running bootc-image-builder...                                         │
+│                                                                        │
+│ ✓ RAW disk image created successfully!                                 │
+│   Location: iso/output/image/disk.raw                                  │
+╰────────────────────────────────────────────────────────────────────────╯
+```
+
+### Options
+
+```bash
+python build-iso.py --help
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--dist` | (required) | Path to folder containing `doomsday` binary and data pack |
+| `--output`, `-o` | `./output` | Output directory for the raw image |
+| `--tag`, `-t` | `localhost/doomsday-os:latest` | Container image tag |
+| `--type` | `tui` | Image type: `tui` (terminal interface only) |
+
+### Write to USB
+
+Once the image is built, write it to a USB drive:
+
+```bash
+# Find your USB device (BE CAREFUL - this will erase the drive!)
+lsblk
+
+# Write the image (replace sdX with your USB device)
+sudo dd if=iso/output/image/disk.raw of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+⚠️ **Warning**: Double-check the device name! `dd` will overwrite everything on the target device.
+
+### Boot from USB
+
+1. Insert the USB drive into any x86_64 computer
+2. Enter the BIOS/UEFI boot menu (usually F12, F2, Del, or Esc during startup)
+3. Select the USB drive as the boot device
+4. The system boots directly into Doomsday OS with:
+   - **Auto-login** to the `doomsday` user
+   - **Automatic startup** of the TUI interface
+   - **Full AI capabilities** running from the USB
+
+### What's Included in the Live Image
+
+The live USB image is based on **Fedora 43 bootc** and includes:
+
+- The Doomsday fat binary (`/usr/local/bin/doomsday`)
+- Your data pack with models and knowledge bases (`/opt/doomsday/`)
+- Auto-login configuration for immediate use
+- TUI interface that starts automatically on boot
+- No GUI—runs entirely in the terminal for maximum compatibility
 
 ---
 
@@ -123,6 +237,7 @@ Doomsday OS takes a different approach: **everything in two files**.
 ### 🎯 Simple Architecture
 - Single self-extracting binary
 - Separate data pack for easy updates
+- **Bootable live USB option** for any hardware
 - No systemd, no containers, no complexity
 
 ### 🖥️ Multiple Interfaces
@@ -496,11 +611,15 @@ doomsday-os/
 ├── src/doomsday/          # Python source code
 │   ├── agents/            # Agent definitions and runtime
 │   ├── tools/             # Tool implementations (Kiwix, calculator)
-│   ├── build/             # Build system
+│   ├── bundle/            # Build system for fat binary and data pack
 │   └── cli/               # CLI commands
 ├── launcher/              # Rust launcher for fat binary
 ├── tui/                   # Rust TUI application
 ├── webui/                 # SvelteKit web interface
+├── iso/                   # Live USB image builder
+│   ├── build-iso.py       # Main build script
+│   └── Containerfile.*    # Container templates
+├── boot-script/           # Boot scripts for live image
 ├── data/                  # Catalog definitions
 └── tests/                 # Test suite
 ```
