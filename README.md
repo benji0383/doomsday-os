@@ -130,6 +130,19 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 
 ---
 
+## 📸 Screenshots
+
+| TUI | Web UI |
+|-----|--------|
+| ![TUI Screenshot 1](resources/screenshots/tui-1.png) | ![Web UI Screenshot 1](resources/screenshots/web-1.png) |
+| *TUI: Main chat interface with agent selection* | *Web UI: Modern browser-basedchat interface* |
+| ![TUI Screenshot 2](resources/screenshots/tui-2.png) | ![Web UI Screenshot 2](resources/screenshots/web-2.png) |
+| *TUI: Tool usage with citations* | *Web UI: Tool usage with citations* |
+| ![TUI Screenshot 3](resources/screenshots/tui-3.png) | ![Web UI Screenshot 3](resources/screenshots/web-3.png) |
+| *TUI: Generated reply* | *Web UI: Generated reply* |
+
+---
+
 ## ✨ Features
 
 ### 🤖 AI-Powered Agents
