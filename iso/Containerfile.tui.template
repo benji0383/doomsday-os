@@ -34,8 +34,9 @@ RUN dnf install -y \
 # COPY DOOMSDAY BINARY AND DATA
 #
 # Copy the doomsday fat binary and data pack
-COPY doomsday /usr/local/bin/doomsday
-RUN chmod +x /usr/local/bin/doomsday
+RUN mkdir -p /opt/doomsday
+COPY doomsday /opt/doomsday/doomsday
+RUN chmod +x /opt/doomsday/doomsday
 
 # Copy data pack (tar or tar.zst)
 COPY doomsday-data.* /opt/doomsday/
@@ -46,8 +47,9 @@ COPY doomsday-data.* /opt/doomsday/
 COPY boot-script /opt/boot-script/
 RUN chmod +x /opt/boot-script/*.sh
 
-# Create symlink for easy access
-RUN ln -sf /opt/boot-script/boot.sh /usr/local/bin/doomsday-boot
+# Create symlinks for easy access
+RUN ln -sf /opt/boot-script/boot.sh /usr/local/bin/doomsday-boot && \
+    ln -sf /opt/doomsday/doomsday /usr/local/bin/doomsday
 
 # AUTOLOGIN SETUP (TTY ONLY)
 #
