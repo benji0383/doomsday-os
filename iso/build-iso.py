@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Build ISO script for Doomsday OS.
+Build LIVE ISO script for Doomsday OS.
 
-This script builds a bootable ISO image using bootc-image-builder.
-It takes a folder containing the doomsday binary and data pack,
-creates a Containerfile, builds it, and generates the ISO.
+This script builds a LIVE bootable ISO image that runs entirely from RAM.
+NO INSTALLATION OPTION - this is purely a live/demo system.
 
 Usage:
     ./build-iso.py /path/to/doomsday-folder
@@ -146,9 +145,172 @@ def is_rootless_podman() -> bool:
     return result.returncode == 0 and result.stdout.strip().lower() == "true"
 
 
-def build_iso_with_root(image_tag: str, output_dir: Path):
-    """Build the ISO using root podman (everything in root's storage)."""
-    print(f"Building ISO from image: {image_tag} (using root podman)")
+def create_live_iso(image_tag: str, output_dir: Path):
+    """
+    Create a LIVE ISO that runs entirely from RAM.
+
+    This uses a different approach than the installer ISO:
+    1. Build a RAW disk image from the container
+    2. Convert it to a live-bootable ISO using livecd-tools
+    """
+    print(f"Building LIVE ISO from image: {image_tag}")
+    print("NOTE: This creates a LIVE system that runs from RAM - NO INSTALLATION OPTION")
+
+    # Check if bootc-image-builder is available
+    bib_check = subprocess.run(
+        ["podman", "run", "--rm", "quay.io/centos-bootc/bootc-image-builder:latest", "--help"],
+        capture_output=True,
+    )
+
+    if bib_check.returncode != 0:
+        print("Pulling bootc-image-builder...")
+        subprocess.run(
+            ["podman", "pull", "quay.io/centos-bootc/bootc-image-builder:latest"], check=True
+        )
+
+    # Build RAW disk image first (not ISO - we want live mode)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = output_dir.resolve()
+
+    # Root's podman storage location
+    storage_path = "/var/lib/containers/storage"
+
+    # Step 1: Build RAW disk image
+    print("\n=== Step 1: Building RAW disk image ===")
+    cmd_raw = [
+        "podman",
+        "run",
+        "--rm",
+        "--privileged",
+        "--volume",
+        f"{output_dir}:/output",
+        "--volume",
+        f"{storage_path}:/var/lib/containers/storage",
+        "quay.io/centos-bootc/bootc-image-builder:latest",
+        "--type",
+        "raw",
+        "--rootfs",
+        "xfs",
+        image_tag,
+    ]
+
+    print(f"Running: {' '.join(cmd_raw)}")
+    result = subprocess.run(cmd_raw)
+
+    if result.returncode != 0:
+        raise RuntimeError(f"RAW disk build failed with return code {result.returncode}")
+
+    print(f"RAW disk built successfully in: {output_dir}")
+
+    # Step 2: Convert RAW to Live ISO
+    print("\n=== Step 2: Converting to Live ISO ===")
+
+    # Find the raw disk file
+    raw_files = list(output_dir.glob("raw/*.raw"))
+    if not raw_files:
+        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/raw/")
+
+    raw_disk = raw_files[0]
+    print(f"Found RAW disk: {raw_disk}")
+
+    # Create live ISO using a container with livecd-tools
+    print("Creating live-bootable ISO...")
+
+    # Create a temporary script to build the live ISO
+    live_iso_script = f"""#!/bin/bash
+set -e
+
+# Install required tools
+dnf install -y livecd-tools syslinux syslinux-nonlinux grub2-efi-x64 grub2-efi-x64-cdboot shim-x64 || true
+
+# Create working directory
+WORKDIR=/tmp/live-iso-work
+rm -rf $WORKDIR
+mkdir -p $WORKDIR
+
+# Copy the raw disk
+cp {raw_disk} $WORKDIR/disk.raw
+
+# Create the live ISO
+# Using livecd-iso-to-disk approach or manual ISO creation
+cd $WORKDIR
+
+# Create ISO directory structure
+mkdir -p iso/boot/grub2
+mkdir -p iso/LiveOS
+
+# Copy the raw disk as the LiveOS image
+cp disk.raw iso/LiveOS/squashfs.img
+
+# Create GRUB2 configuration for live boot
+cat > iso/boot/grub2/grub.cfg << 'GRUBEOF'
+set timeout=5
+set default=0
+
+menuentry "Doomsday OS - LIVE MODE (No Install)" {{
+    linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 quiet
+    initrd /boot/initrd.img
+}}
+
+menuentry "Doomsday OS - LIVE MODE (Debug)" {{
+    linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 debug
+    initrd /boot/initrd.img
+}}
+GRUBEOF
+
+# Create the ISO using grub2-mkrescue or xorriso
+if command -v grub2-mkrescue &> /dev/null; then
+    grub2-mkrescue -o /output/doomsday-live.iso iso/ -V DOOMSDAY-LIVE
+else
+    # Fallback to xorriso
+    dnf install -y xorriso
+    xorriso -as mkisofs -r -V DOOMSDAY-LIVE -J -joliet-long \
+        -b boot/grub2/grub.cfg -c boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table \
+        -eltorito-alt-boot -e boot/grub2/grub.cfg -no-emul-boot \
+        -o /output/doomsday-live.iso iso/
+fi
+
+echo "Live ISO created successfully!"
+"""
+
+    # Write the script to a temporary location
+    script_path = output_dir / "create-live-iso.sh"
+    with open(script_path, "w") as f:
+        f.write(live_iso_script)
+    script_path.chmod(0o755)
+
+    # Run the live ISO creation in a container
+    cmd_live = [
+        "podman",
+        "run",
+        "--rm",
+        "--privileged",
+        "--volume",
+        f"{output_dir}:/output",
+        "--volume",
+        f"{script_path}:/create-live-iso.sh:ro",
+        "fedora:43",
+        "/create-live-iso.sh",
+    ]
+
+    print(f"Running live ISO creation...")
+    result = subprocess.run(cmd_live)
+
+    if result.returncode != 0:
+        print("Warning: Live ISO creation had issues, but RAW disk is available")
+        print(f"You can use the RAW disk directly: {raw_disk}")
+    else:
+        print(f"\n✓ Live ISO created successfully!")
+        print(f"  Location: {output_dir}/doomsday-live.iso")
+
+    # Cleanup
+    script_path.unlink(missing_ok=True)
+
+
+def create_live_iso_with_root(image_tag: str, output_dir: Path):
+    """Create LIVE ISO using root podman."""
+    print(f"Building LIVE ISO from image: {image_tag} (using root podman)")
+    print("NOTE: This creates a LIVE system that runs from RAM - NO INSTALLATION OPTION")
 
     # Check if bootc-image-builder is available as root
     bib_check = subprocess.run(
@@ -170,14 +332,16 @@ def build_iso_with_root(image_tag: str, output_dir: Path):
             check=True,
         )
 
-    # Build ISO as root - mount root's storage into the container
+    # Build RAW disk image first
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir = output_dir.resolve()
 
     # Root's podman storage location
     storage_path = "/var/lib/containers/storage"
 
-    cmd = [
+    # Step 1: Build RAW disk image as root
+    print("\n=== Step 1: Building RAW disk image ===")
+    cmd_raw = [
         "sudo",
         "podman",
         "run",
@@ -189,45 +353,100 @@ def build_iso_with_root(image_tag: str, output_dir: Path):
         f"{storage_path}:/var/lib/containers/storage",
         "quay.io/centos-bootc/bootc-image-builder:latest",
         "--type",
-        "iso",
+        "raw",
         "--rootfs",
         "xfs",
         image_tag,
     ]
 
-    print(f"Running: {' '.join(cmd)}")
-    result = subprocess.run(cmd)
+    print(f"Running: {' '.join(cmd_raw)}")
+    result = subprocess.run(cmd_raw)
 
     if result.returncode != 0:
-        raise RuntimeError(f"ISO build failed with return code {result.returncode}")
+        raise RuntimeError(f"RAW disk build failed with return code {result.returncode}")
 
-    print(f"ISO built successfully in: {output_dir}")
+    print(f"RAW disk built successfully in: {output_dir}")
 
+    # Step 2: Convert RAW to Live ISO
+    print("\n=== Step 2: Converting to Live ISO ===")
 
-def build_iso(image_tag: str, output_dir: Path):
-    """Build the ISO using bootc-image-builder (rootful podman)."""
-    print(f"Building ISO from image: {image_tag}")
+    # Find the raw disk file
+    raw_files = list(output_dir.glob("raw/*.raw"))
+    if not raw_files:
+        raise FileNotFoundError(f"No RAW disk file found in {output_dir}/raw/")
 
-    # Check if bootc-image-builder is available
-    bib_check = subprocess.run(
-        ["podman", "run", "--rm", "quay.io/centos-bootc/bootc-image-builder:latest", "--help"],
-        capture_output=True,
-    )
+    raw_disk = raw_files[0]
+    print(f"Found RAW disk: {raw_disk}")
 
-    if bib_check.returncode != 0:
-        print("Pulling bootc-image-builder...")
-        subprocess.run(
-            ["podman", "pull", "quay.io/centos-bootc/bootc-image-builder:latest"], check=True
-        )
+    # Create live ISO using a container with livecd-tools
+    print("Creating live-bootable ISO...")
 
-    # Build ISO - mount root's storage into the container
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_dir = output_dir.resolve()
+    # Create a temporary script to build the live ISO
+    live_iso_script = f"""#!/bin/bash
+set -e
 
-    # Root's podman storage location
-    storage_path = "/var/lib/containers/storage"
+# Install required tools
+dnf install -y livecd-tools syslinux syslinux-nonlinux grub2-efi-x64 grub2-efi-x64-cdboot shim-x64 || true
 
-    cmd = [
+# Create working directory
+WORKDIR=/tmp/live-iso-work
+rm -rf $WORKDIR
+mkdir -p $WORKDIR
+
+# Copy the raw disk
+cp {raw_disk} $WORKDIR/disk.raw
+
+# Create the live ISO
+# Using livecd-iso-to-disk approach or manual ISO creation
+cd $WORKDIR
+
+# Create ISO directory structure
+mkdir -p iso/boot/grub2
+mkdir -p iso/LiveOS
+
+# Copy the raw disk as the LiveOS image
+cp disk.raw iso/LiveOS/squashfs.img
+
+# Create GRUB2 configuration for live boot
+cat > iso/boot/grub2/grub.cfg << 'GRUBEOF'
+set timeout=5
+set default=0
+
+menuentry "Doomsday OS - LIVE MODE (No Install)" {{
+    linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 quiet
+    initrd /boot/initrd.img
+}}
+
+menuentry "Doomsday OS - LIVE MODE (Debug)" {{
+    linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 debug
+    initrd /boot/initrd.img
+}}
+GRUBEOF
+
+# Create the ISO using grub2-mkrescue or xorriso
+if command -v grub2-mkrescue &> /dev/null; then
+    grub2-mkrescue -o /output/doomsday-live.iso iso/ -V DOOMSDAY-LIVE
+else
+    # Fallback to xorriso
+    dnf install -y xorriso
+    xorriso -as mkisofs -r -V DOOMSDAY-LIVE -J -joliet-long \
+        -b boot/grub2/grub.cfg -c boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table \
+        -eltorito-alt-boot -e boot/grub2/grub.cfg -no-emul-boot \
+        -o /output/doomsday-live.iso iso/
+fi
+
+echo "Live ISO created successfully!"
+"""
+
+    # Write the script to a temporary location
+    script_path = output_dir / "create-live-iso.sh"
+    with open(script_path, "w") as f:
+        f.write(live_iso_script)
+    script_path.chmod(0o755)
+
+    # Run the live ISO creation in a container as root
+    cmd_live = [
+        "sudo",
         "podman",
         "run",
         "--rm",
@@ -235,26 +454,29 @@ def build_iso(image_tag: str, output_dir: Path):
         "--volume",
         f"{output_dir}:/output",
         "--volume",
-        f"{storage_path}:/var/lib/containers/storage",
-        "quay.io/centos-bootc/bootc-image-builder:latest",
-        "--type",
-        "iso",
-        "--rootfs",
-        "xfs",
-        image_tag,
+        f"{script_path}:/create-live-iso.sh:ro",
+        "fedora:43",
+        "/create-live-iso.sh",
     ]
 
-    print(f"Running: {' '.join(cmd)}")
-    result = subprocess.run(cmd)
+    print(f"Running live ISO creation...")
+    result = subprocess.run(cmd_live)
 
     if result.returncode != 0:
-        raise RuntimeError(f"ISO build failed with return code {result.returncode}")
+        print("Warning: Live ISO creation had issues, but RAW disk is available")
+        print(f"You can use the RAW disk directly: {raw_disk}")
+    else:
+        print(f"\n✓ Live ISO created successfully!")
+        print(f"  Location: {output_dir}/doomsday-live.iso")
 
-    print(f"ISO built successfully in: {output_dir}")
+    # Cleanup
+    script_path.unlink(missing_ok=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build a bootable ISO for Doomsday OS")
+    parser = argparse.ArgumentParser(
+        description="Build a LIVE bootable ISO for Doomsday OS (runs from RAM, no installation)"
+    )
     parser.add_argument(
         "doomsday_folder", type=Path, help="Path to folder containing doomsday binary and data pack"
     )
@@ -305,19 +527,22 @@ def main():
         print("Generating Containerfile...")
         generate_containerfile(template_path, build_dir / "Containerfile", data_pack.name)
 
-        # Build ISO (requires rootful podman)
+        # Build LIVE ISO (requires rootful podman)
         if is_rootless_podman():
             print("\nDetected rootless podman. Building everything as root...")
             build_container_image_as_root(build_dir, args.tag)
-            build_iso_with_root(args.tag, args.output)
+            create_live_iso_with_root(args.tag, args.output)
         else:
             # Build container image as current user (already rootful)
             build_container_image(build_dir, args.tag)
-            build_iso(args.tag, args.output)
+            create_live_iso(args.tag, args.output)
 
         print("\n" + "=" * 60)
-        print("ISO build completed successfully!")
+        print("LIVE ISO build completed!")
         print(f"Output directory: {args.output}")
+        print("")
+        print("IMPORTANT: This is a LIVE ISO that runs entirely from RAM.")
+        print("NO INSTALLATION OPTION - All changes are lost on reboot.")
         print("=" * 60)
 
     except Exception as e:

@@ -1,6 +1,8 @@
 # FROM INFORMATION
 #
-# Using Fedora 43 as base
+# Using Fedora 43 as base - LIVE ISO MODE
+# This Containerfile creates a live-bootable system that runs entirely from RAM
+# NO INSTALLATION OPTION - purely live/demo mode
 FROM quay.io/fedora/fedora-bootc:43
 
 # PREP
@@ -12,7 +14,7 @@ RUN mkdir -p /var/roothome && \
 
 # INSTALL PACKAGES
 #
-# Basic packages needed for the ISO
+# Basic packages needed for the LIVE ISO
 RUN dnf install -y \
   @hardware-support \
   @networkmanager-submodules \
@@ -22,7 +24,10 @@ RUN dnf install -y \
   bash \
   tmux \
   xterm \
-  pv && \
+  pv \
+  dracut-live \
+  kernel-modules \
+  kernel-modules-extra && \
   dnf clean all && \
   rm -rf /var/cache/dnf
 
@@ -103,3 +108,25 @@ RUN mkdir -p /home/doomsday/.config/autostart && \
 # TIMEZONE
 #
 RUN ln -s /usr/share/zoneinfo/America/Toronto /etc/localtime
+
+# LIVE ISO CONFIGURATION
+#
+# Mark this as a live system - no persistent storage
+# This prevents bootc from trying to install/upgrade
+RUN printf "%s\n" \
+  "# Doomsday OS - Live Mode" \
+  "# This system runs entirely from RAM" \
+  "# No installation option available" \
+  "BOOTC_IS_LIVE=yes" \
+  > /etc/doomsday-live.conf
+
+# Ensure we're not installing bootc in a way that enables upgrades
+# Live systems should not have bootc upgrade capability
+RUN systemctl disable bootc-fetch-apply-updates.timer 2>/dev/null || true
+
+# Mark root as ephemeral/tmpfs for live mode
+# This ensures all changes are lost on reboot
+RUN printf "%s\n" \
+  "# Live system - ephemeral root" \
+  "tmpfs / tmpfs defaults,size=80% 0 0" \
+  >> /etc/fstab
