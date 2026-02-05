@@ -130,97 +130,6 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 
 ---
 
-## 💾 Build a Live USB
-
-Transform your Doomsday distribution into a **bootable live USB** that runs on any x86_64 computer—no installation required.
-
-### Prerequisites
-
-- **Podman** (container runtime)
-- A completed Doomsday build (see [Tutorial](#-tutorial-building-your-first-doomsday-distro))
-- **16+ GB USB drive** (size depends on your data pack)
-
-### Build the Raw Disk Image
-
-After building your `doomsday` binary and `doomsday-data.tar`, run:
-
-```bash
-# Navigate to the iso directory
-cd iso/
-
-# Build the raw disk image
-python build-iso.py --dist /path/to/your/dist/folder
-```
-
-The script will:
-
-1. **Set up a build environment** — Copies your doomsday binary and data pack
-2. **Build a Fedora-based container image** — Creates a bootc container with all components
-3. **Generate a raw disk image** — Uses `bootc-image-builder` to create a bootable `.raw` file
-
-```
-╭────────────────────── Building RAW Disk Image ─────────────────────────╮
-│ Setting up build directory: iso/build                                  │
-│ Generating Containerfile...                                            │
-│ Building container image: localhost/doomsday-os:latest                 │
-│                                                                        │
-│ === Building RAW disk image ===                                        │
-│ Running bootc-image-builder...                                         │
-│                                                                        │
-│ ✓ RAW disk image created successfully!                                 │
-│   Location: iso/output/image/disk.raw                                  │
-╰────────────────────────────────────────────────────────────────────────╯
-```
-
-### Options
-
-```bash
-python build-iso.py --help
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--dist` | (required) | Path to folder containing `doomsday` binary and data pack |
-| `--output`, `-o` | `./output` | Output directory for the raw image |
-| `--tag`, `-t` | `localhost/doomsday-os:latest` | Container image tag |
-| `--type` | `tui` | Image type: `tui` (terminal interface only) |
-
-### Write to USB
-
-Once the image is built, write it to a USB drive:
-
-```bash
-# Find your USB device (BE CAREFUL - this will erase the drive!)
-lsblk
-
-# Write the image (replace sdX with your USB device)
-sudo dd if=iso/output/image/disk.raw of=/dev/sdX bs=4M status=progress conv=fsync
-```
-
-⚠️ **Warning**: Double-check the device name! `dd` will overwrite everything on the target device.
-
-### Boot from USB
-
-1. Insert the USB drive into any x86_64 computer
-2. Enter the BIOS/UEFI boot menu (usually F12, F2, Del, or Esc during startup)
-3. Select the USB drive as the boot device
-4. The system boots directly into Doomsday OS with:
-   - **Auto-login** to the `doomsday` user
-   - **Automatic startup** of the TUI interface
-   - **Full AI capabilities** running from the USB
-
-### What's Included in the Live Image
-
-The live USB image is based on **Fedora 43 bootc** and includes:
-
-- The Doomsday fat binary (`/usr/local/bin/doomsday`)
-- Your data pack with models and knowledge bases (`/opt/doomsday/`)
-- Auto-login configuration for immediate use
-- TUI interface that starts automatically on boot
-- No GUI—runs entirely in the terminal for maximum compatibility
-
----
-
 ## ✨ Features
 
 ### 🤖 AI-Powered Agents
@@ -601,6 +510,97 @@ Open your browser to: **http://localhost:8000**
 ```bash
 curl http://localhost:8000/api/health
 ```
+
+---
+
+## 💾 Build a Live USB
+
+Transform your Doomsday distribution into a **bootable live USB** that runs on any x86_64 computer—no installation required.
+
+### Prerequisites
+
+- **Podman** (container runtime)
+- A completed Doomsday build (see tutorial above)
+- **16+ GB USB drive** (size depends on your data pack)
+
+### Build the Raw Disk Image
+
+After building your `doomsday` binary and `doomsday-data.tar`, run:
+
+```bash
+# Navigate to the iso directory
+cd iso/
+
+# Build the raw disk image
+python build-iso.py --dist /path/to/your/dist/folder
+```
+
+The script will:
+
+1. **Set up a build environment** — Copies your doomsday binary and data pack
+2. **Build a Fedora-based container image** — Creates a bootc container with all components
+3. **Generate a raw disk image** — Uses `bootc-image-builder` to create a bootable `.raw` file
+
+```
+╭────────────────────── Building RAW Disk Image ─────────────────────────╮
+│ Setting up build directory: iso/build                                  │
+│ Generating Containerfile...                                            │
+│ Building container image: localhost/doomsday-os:latest                 │
+│                                                                        │
+│ === Building RAW disk image ===                                        │
+│ Running bootc-image-builder...                                         │
+│                                                                        │
+│ ✓ RAW disk image created successfully!                                 │
+│   Location: iso/output/image/disk.raw                                  │
+╰────────────────────────────────────────────────────────────────────────╯
+```
+
+### Options
+
+```bash
+python build-iso.py --help
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--dist` | (required) | Path to folder containing `doomsday` binary and data pack |
+| `--output`, `-o` | `./output` | Output directory for the raw image |
+| `--tag`, `-t` | `localhost/doomsday-os:latest` | Container image tag |
+| `--type` | `tui` | Image type: `tui` (terminal interface only) |
+
+### Write to USB
+
+Once the image is built, write it to a USB drive:
+
+```bash
+# Find your USB device (BE CAREFUL - this will erase the drive!)
+lsblk
+
+# Write the image (replace sdX with your USB device)
+sudo dd if=iso/output/image/disk.raw of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+⚠️ **Warning**: Double-check the device name! `dd` will overwrite everything on the target device.
+
+### Boot from USB
+
+1. Insert the USB drive into any x86_64 computer
+2. Enter the BIOS/UEFI boot menu (usually F12, F2, Del, or Esc during startup)
+3. Select the USB drive as the boot device
+4. The system boots directly into Doomsday OS with:
+   - **Auto-login** to the `doomsday` user
+   - **Automatic startup** of the TUI interface
+   - **Full AI capabilities** running from the USB
+
+### What's Included in the Live Image
+
+The live USB image is based on **Fedora 43 bootc** and includes:
+
+- The Doomsday fat binary (`/usr/local/bin/doomsday`)
+- Your data pack with models and knowledge bases (`/opt/doomsday/`)
+- Auto-login configuration for immediate use
+- TUI interface that starts automatically on boot
+- No GUI—runs entirely in the terminal for maximum compatibility
 
 ---
 
