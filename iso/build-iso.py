@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -113,9 +114,106 @@ def build_container_image(build_dir: Path, image_tag: str):
     print(f"Container image built successfully: {image_tag}")
 
 
+def is_rootless_podman() -> bool:
+    """Check if podman is running in rootless mode."""
+    result = subprocess.run(
+        ["podman", "info", "--format", "{{.Host.Security.Rootless}}"],
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip().lower() == "true"
+
+
+def build_iso_with_sudo(image_tag: str, output_dir: Path, build_dir: Path):
+    """Build the ISO using sudo and a temporary copy of the image."""
+    print(f"Building ISO from image: {image_tag} (with sudo)")
+
+    # Save the image to a tar file that root can access
+    image_tar = build_dir / "image.tar"
+    print(f"Exporting image to {image_tar}...")
+    subprocess.run(
+        ["podman", "save", "-o", str(image_tar), image_tag],
+        check=True,
+    )
+
+    # Load the image as root
+    print("Loading image as root...")
+    subprocess.run(
+        ["sudo", "podman", "load", "-i", str(image_tar)],
+        check=True,
+    )
+
+    # Check if bootc-image-builder is available as root
+    bib_check = subprocess.run(
+        [
+            "sudo",
+            "podman",
+            "run",
+            "--rm",
+            "quay.io/centos-bootc/bootc-image-builder:latest",
+            "--help",
+        ],
+        capture_output=True,
+    )
+
+    if bib_check.returncode != 0:
+        print("Pulling bootc-image-builder as root...")
+        subprocess.run(
+            ["sudo", "podman", "pull", "quay.io/centos-bootc/bootc-image-builder:latest"],
+            check=True,
+        )
+
+    # Build ISO as root
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = output_dir.resolve()
+
+    cmd = [
+        "sudo",
+        "podman",
+        "run",
+        "--rm",
+        "--privileged",
+        "--volume",
+        f"{output_dir}:/output",
+        "quay.io/centos-bootc/bootc-image-builder:latest",
+        "--type",
+        "iso",
+        "--rootfs",
+        "xfs",
+        image_tag,
+    ]
+
+    print(f"Running: {' '.join(cmd)}")
+    result = subprocess.run(cmd)
+
+    if result.returncode != 0:
+        raise RuntimeError(f"ISO build failed with return code {result.returncode}")
+
+    print(f"ISO built successfully in: {output_dir}")
+
+
 def build_iso(image_tag: str, output_dir: Path):
     """Build the ISO using bootc-image-builder."""
     print(f"Building ISO from image: {image_tag}")
+
+    # Check if running rootless
+    if is_rootless_podman():
+        print("\n" + "=" * 60)
+        print("WARNING: Running in rootless podman mode!")
+        print("=" * 60)
+        print("\nbootc-image-builder requires rootful (not rootless) podman.")
+        print("\nTo build the ISO, you have two options:")
+        print("\n1. Run with sudo:")
+        print(f"   sudo ./build-iso.py <doomsday-folder>")
+        print("\n2. Switch to rootful podman:")
+        print("   podman system migrate")
+        print("   # Or restart podman machine with root:")
+        print("   podman machine stop")
+        print("   podman machine start")
+        print("\nNote: The container build can run rootless, but ISO generation")
+        print("      requires root privileges for loop device access.")
+        print("=" * 60 + "\n")
+        raise RuntimeError("Rootless podman detected. ISO build requires rootful podman.")
 
     # Check if bootc-image-builder is available
     bib_check = subprocess.run(
@@ -131,6 +229,7 @@ def build_iso(image_tag: str, output_dir: Path):
 
     # Build ISO
     output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = output_dir.resolve()
 
     cmd = [
         "podman",
@@ -211,8 +310,12 @@ def main():
         # Build container image
         build_container_image(build_dir, args.tag)
 
-        # Build ISO
-        build_iso(args.tag, args.output)
+        # Build ISO (requires rootful podman)
+        if is_rootless_podman():
+            print("\nDetected rootless podman. Will use sudo for ISO generation...")
+            build_iso_with_sudo(args.tag, args.output, build_dir)
+        else:
+            build_iso(args.tag, args.output)
 
         print("\n" + "=" * 60)
         print("ISO build completed successfully!")
