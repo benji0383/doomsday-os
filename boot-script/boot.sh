@@ -22,14 +22,16 @@
 # Enable error exit, but we'll handle errors gracefully
 set -e
 
-# Set up logging (simple approach that works everywhere)
-LOG_DIR="/var/log/doomsday"
+# Set up logging - use home directory for better compatibility
+LOG_DIR="${HOME}/.local/share/doomsday/logs"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 BOOT_LOG="$LOG_DIR/boot.log"
 
 # Simple logging function
 log() {
-    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$BOOT_LOG" 2>/dev/null || true
+    if [[ -n "$BOOT_LOG" && -d "$(dirname "$BOOT_LOG")" ]]; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$BOOT_LOG" 2>/dev/null || true
+    fi
 }
 
 log "========================================"
