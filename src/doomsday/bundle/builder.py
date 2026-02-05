@@ -923,6 +923,11 @@ class BundleBuilder:
             f"Fat binary created: {output_path} ({output_path.stat().st_size / 1024 / 1024:.1f} MB)"
         )
 
+        # Delete the intermediate archive file since it's now embedded in the fat binary
+        if archive_path.exists():
+            archive_path.unlink()
+            logger.info(f"Removed intermediate archive: {archive_path}")
+
         return output_path
 
     async def _build_launcher(self) -> Path:
