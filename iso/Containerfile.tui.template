@@ -1,0 +1,124 @@
+# FROM INFORMATION
+#
+# Using Fedora 43 as base - LIVE ISO MODE (TUI-ONLY)
+# This Containerfile creates a live-bootable system that runs entirely from RAM
+# NO INSTALLATION OPTION - purely live/demo mode
+# TUI VERSION: No GUI, runs on TTY only
+FROM quay.io/fedora/fedora-bootc:43
+
+# PREP
+#
+# Create skel dirs for default user config
+RUN mkdir -p /var/roothome && \
+    mkdir -p /etc/skel/.config/systemd/user && \
+    mkdir -p /etc/skel/.local/bin
+
+# INSTALL PACKAGES
+#
+# Basic packages needed for the LIVE ISO (TUI only - no GUI)
+RUN dnf install -y \
+  @hardware-support \
+  @networkmanager-submodules \
+  wget \
+  curl \
+  git \
+  bash \
+  tmux \
+  pv \
+  dracut-live \
+  kernel-modules \
+  kernel-modules-extra && \
+  dnf clean all && \
+  rm -rf /var/cache/dnf
+
+# COPY DOOMSDAY BINARY AND DATA
+#
+# Copy the doomsday fat binary and data pack
+COPY doomsday /usr/local/bin/doomsday
+RUN chmod +x /usr/local/bin/doomsday
+
+# Copy data pack (tar or tar.zst)
+COPY doomsday-data.* /opt/doomsday/
+
+# COPY BOOT SCRIPT
+#
+# Copy the boot-script folder
+COPY boot-script /opt/boot-script/
+RUN chmod +x /opt/boot-script/*.sh
+
+# Create symlink for easy access
+RUN ln -sf /opt/boot-script/boot.sh /usr/local/bin/doomsday-boot
+
+# AUTOLOGIN SETUP (TTY ONLY)
+#
+# Configure autologin for the default user on TTY
+# No display manager needed for TUI-only mode
+RUN dnf install -y util-linux && \
+    systemctl set-default multi-user.target
+
+# Create the doomsday user
+RUN useradd -m -s /bin/bash doomsday && \
+    usermod -aG wheel doomsday && \
+    echo "doomsday:doomsday" | chpasswd
+
+# Configure autologin on tty1 using getty override
+RUN mkdir -p /etc/systemd/system/getty@tty1.service.d && \
+    printf '%s\n' \
+      '[Service]' \
+      'ExecStart=' \
+      'ExecStart=-/sbin/agetty --autologin doomsday --noclear %I $TERM' \
+      > /etc/systemd/system/getty@tty1.service.d/override.conf
+
+# ENABLE PASSWORDLESS SUDO FOR WHEEL GROUP
+#
+RUN printf "%s\n" \
+  "%wheel        ALL=(ALL)        NOPASSWD: ALL" \
+  > /etc/sudoers.d/wheel-nopasswd
+
+# SYSTEMD SERVICES
+#
+# Make sure the target is multi-user (no GUI)
+RUN systemctl set-default multi-user.target
+
+# Create autostart script that runs on login
+# The boot.sh expects the doomsday folder as an argument
+RUN mkdir -p /etc/skel && \
+    printf '%s\n' \
+      '#!/bin/bash' \
+      '# Autostart script for doomsday user' \
+      'if [ -z "$DOOMSDAY_STARTED" ]; then' \
+      '    export DOOMSDAY_STARTED=1' \
+      '    clear' \
+      '    exec /opt/boot-script/boot.sh /opt/doomsday' \
+      'fi' \
+      > /etc/skel/.bash_profile
+
+# Also copy to doomsday user's home
+RUN cp /etc/skel/.bash_profile /home/doomsday/.bash_profile && \
+    chown -R doomsday:doomsday /home/doomsday
+
+# TIMEZONE
+#
+RUN ln -s /usr/share/zoneinfo/America/Toronto /etc/localtime
+
+# LIVE ISO CONFIGURATION
+#
+# Mark this as a live system - no persistent storage
+# This prevents bootc from trying to install/upgrade
+RUN printf "%s\n" \
+  "# Doomsday OS" \
+  "# This system runs entirely from RAM" \
+  "# No installation option available" \
+  "BOOTC_IS_LIVE=yes" \
+  > /etc/doomsday-live.conf
+
+# Ensure we're not installing bootc in a way that enables upgrades
+# Live systems should not have bootc upgrade capability
+RUN systemctl disable bootc-fetch-apply-updates.timer 2>/dev/null || true
+
+# Mark root as ephemeral/tmpfs for live mode
+# This ensures all changes are lost on reboot
+RUN printf "%s\n" \
+  "# Live system - ephemeral root" \
+  "tmpfs / tmpfs defaults,size=80% 0 0" \
+  >> /etc/fstab

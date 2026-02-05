@@ -494,7 +494,16 @@ def main():
         description="Build a LIVE bootable ISO for Doomsday OS (runs from RAM, no installation)"
     )
     parser.add_argument(
-        "doomsday_folder", type=Path, help="Path to folder containing doomsday binary and data pack"
+        "--dist",
+        type=Path,
+        required=True,
+        help="Path to folder containing doomsday binary and data pack",
+    )
+    parser.add_argument(
+        "--type",
+        choices=["gui", "tui"],
+        default="gui",
+        help="Type of ISO to build: gui (with X11/desktop) or tui (TTY only) (default: gui)",
     )
     parser.add_argument(
         "--output",
@@ -513,8 +522,8 @@ def main():
     args = parser.parse_args()
 
     # Validate input folder
-    if not args.doomsday_folder.exists():
-        print(f"Error: Doomsday folder not found: {args.doomsday_folder}")
+    if not args.dist.exists():
+        print(f"Error: Doomsday folder not found: {args.dist}")
         sys.exit(1)
 
     # Check prerequisites
@@ -523,7 +532,8 @@ def main():
     # Get paths
     script_dir = Path(__file__).parent.resolve()
     build_dir = script_dir / "build"
-    template_path = script_dir / "Containerfile.template"
+    template_filename = f"Containerfile.{args.type}.template"
+    template_path = script_dir / template_filename
     boot_script_dir = script_dir.parent / "boot-script"
 
     # Validate template exists
@@ -534,10 +544,10 @@ def main():
     try:
         # Setup build directory
         print(f"Setting up build directory: {build_dir}")
-        setup_build_directory(build_dir, args.doomsday_folder, boot_script_dir)
+        setup_build_directory(build_dir, args.dist, boot_script_dir)
 
         # Find data pack name
-        data_pack = find_data_pack(args.doomsday_folder)
+        data_pack = find_data_pack(args.dist)
 
         # Generate Containerfile
         print("Generating Containerfile...")
