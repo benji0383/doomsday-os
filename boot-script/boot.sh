@@ -165,12 +165,19 @@ EOF
     echo -n "Enter number (1-${#layouts[@]}) or layout code [us]: "
     read -r selection || selection=""
 
-    # Check for shell cheat code
+    # Check for cheat codes
     if [[ "$selection" == "shell" ]]; then
         echo ""
         print_info "Cheat code activated! Opening bash shell..."
         echo ""
         exec /bin/bash
+    fi
+
+    if [[ "$selection" == "skip" ]]; then
+        echo ""
+        print_info "Skipping keyboard layout selection, using default (us)"
+        echo ""
+        return
     fi
 
     local selected_layout="us"
