@@ -31,7 +31,7 @@
 
 **Doomsday OS** is a build system for creating **custom, portable, air-gapped AI assistants** powered by local LLMs and offline knowledge bases.
 
-It produces **three deployment options**:
+It produces **two deployment options**:
 
 | Artifact | Description | Use Case |
 |----------|-------------|----------|
