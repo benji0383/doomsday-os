@@ -114,7 +114,7 @@ RUN ln -s /usr/share/zoneinfo/America/Toronto /etc/localtime
 # Mark this as a live system - no persistent storage
 # This prevents bootc from trying to install/upgrade
 RUN printf "%s\n" \
-  "# Doomsday OS - Live Mode" \
+  "# Doomsday OS" \
   "# This system runs entirely from RAM" \
   "# No installation option available" \
   "BOOTC_IS_LIVE=yes" \

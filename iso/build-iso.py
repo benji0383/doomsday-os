@@ -224,7 +224,8 @@ def create_live_iso(image_tag: str, output_dir: Path):
     print("Creating live-bootable ISO...")
 
     # Create a temporary script to build the live ISO
-    live_iso_script = f"""#!/bin/bash
+    # Use path inside container (/output/image/disk.raw)
+    live_iso_script = """#!/bin/bash
 set -e
 
 # Install required tools
@@ -235,8 +236,8 @@ WORKDIR=/tmp/live-iso-work
 rm -rf $WORKDIR
 mkdir -p $WORKDIR
 
-# Copy the raw disk
-cp {raw_disk} $WORKDIR/disk.raw
+# Copy the raw disk (path inside container)
+cp /output/image/disk.raw $WORKDIR/disk.raw
 
 # Create the live ISO
 # Using livecd-iso-to-disk approach or manual ISO creation
@@ -254,15 +255,15 @@ cat > iso/boot/grub2/grub.cfg << 'GRUBEOF'
 set timeout=5
 set default=0
 
-menuentry "Doomsday OS - LIVE MODE (No Install)" {{
+menuentry "Doomsday OS" {
     linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 quiet
     initrd /boot/initrd.img
-}}
+}
 
-menuentry "Doomsday OS - LIVE MODE (Debug)" {{
+menuentry "Doomsday OS" {
     linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 debug
     initrd /boot/initrd.img
-}}
+}
 GRUBEOF
 
 # Create the ISO using grub2-mkrescue or xorriso
@@ -305,7 +306,7 @@ echo "Live ISO created successfully!"
 
     if result.returncode != 0:
         print("Warning: Live ISO creation had issues, but RAW disk is available")
-        print(f"You can use the RAW disk directly: {raw_disk}")
+        print(f"You can use the RAW disk directly: {output_dir}/image/disk.raw")
     else:
         print(f"\n✓ Live ISO created successfully!")
         print(f"  Location: {output_dir}/doomsday-live.iso")
@@ -396,7 +397,8 @@ def create_live_iso_with_root(image_tag: str, output_dir: Path):
     print("Creating live-bootable ISO...")
 
     # Create a temporary script to build the live ISO
-    live_iso_script = f"""#!/bin/bash
+    # Use path inside container (/output/image/disk.raw)
+    live_iso_script = """#!/bin/bash
 set -e
 
 # Install required tools
@@ -407,8 +409,8 @@ WORKDIR=/tmp/live-iso-work
 rm -rf $WORKDIR
 mkdir -p $WORKDIR
 
-# Copy the raw disk
-cp {raw_disk} $WORKDIR/disk.raw
+# Copy the raw disk (path inside container)
+cp /output/image/disk.raw $WORKDIR/disk.raw
 
 # Create the live ISO
 # Using livecd-iso-to-disk approach or manual ISO creation
@@ -426,15 +428,15 @@ cat > iso/boot/grub2/grub.cfg << 'GRUBEOF'
 set timeout=5
 set default=0
 
-menuentry "Doomsday OS - LIVE MODE (No Install)" {{
+menuentry "Doomsday OS" {
     linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 quiet
     initrd /boot/initrd.img
-}}
+}
 
-menuentry "Doomsday OS - LIVE MODE (Debug)" {{
+menuentry "Doomsday OS (Debug)" {
     linux /boot/vmlinuz-live root=live:CDLABEL=DOOMSDAY-LIVE rd.live.image rd.live.ram=1 debug
     initrd /boot/initrd.img
-}}
+}
 GRUBEOF
 
 # Create the ISO using grub2-mkrescue or xorriso
@@ -478,7 +480,7 @@ echo "Live ISO created successfully!"
 
     if result.returncode != 0:
         print("Warning: Live ISO creation had issues, but RAW disk is available")
-        print(f"You can use the RAW disk directly: {raw_disk}")
+        print(f"You can use the RAW disk directly: {output_dir}/image/disk.raw")
     else:
         print(f"\n✓ Live ISO created successfully!")
         print(f"  Location: {output_dir}/doomsday-live.iso")
