@@ -147,6 +147,24 @@ Doomsday OS takes a different approach: **everything in two files**.
 - **Rust toolchain** (for building TUI/Launcher)
 - **Node.js 18+** (for building Web UI)
 
+### Install Prerequisites
+
+**uv (Python package manager):**
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+**Rust (Cargo toolchain):**
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+**Node.js (via nvm):**
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
+nvm install node
+```
+
 ### Installation
 
 ```bash
