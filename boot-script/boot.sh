@@ -322,17 +322,13 @@ fi
 BINARY_SIZE=$(du -h "$BINARY" | cut -f1)
 print_success "Binary: doomsday ($BINARY_SIZE)"
 
-# Check data archive or extracted data
-if [ -d "$DATA_DIR" ] && [ -f "$DATA_DIR/manifest.json" ]; then
-    print_success "Data: Already extracted at $DATA_DIR"
-    NEEDS_EXTRACTION=false
-elif [ -f "$DATA_ARCHIVE" ]; then
+# Check data archive - the launcher will handle extraction to its cache
+if [ -f "$DATA_ARCHIVE" ]; then
     ARCHIVE_SIZE=$(du -h "$DATA_ARCHIVE" | cut -f1)
     ARCHIVE_NAME=$(basename "$DATA_ARCHIVE")
-    print_success "Archive: $ARCHIVE_NAME ($ARCHIVE_SIZE)"
-    NEEDS_EXTRACTION=true
+    print_success "Data archive: $ARCHIVE_NAME ($ARCHIVE_SIZE)"
 else
-    print_error "No data found. Need either:\n  - $DATA_DIR (extracted data)\n  - $DATA_ARCHIVE (data archive)"
+    print_error "Data archive not found: $DATA_ARCHIVE"
 fi
 
 # Check tmux is available
@@ -342,58 +338,6 @@ fi
 print_success "tmux: $(tmux -V)"
 
 echo ""
-
-# ============================================================================
-# Data Extraction
-# ============================================================================
-
-if [ "$NEEDS_EXTRACTION" = true ]; then
-    print_step "Extracting data archive..."
-    draw_line
-    
-    print_info "Source: $DATA_ARCHIVE"
-    print_info "Destination: $DATA_DIR"
-    echo ""
-    
-    mkdir -p "$DATA_DIR"
-    cd "$DATA_DIR"
-    
-    # Extract with progress
-    if command -v pv &> /dev/null; then
-        if [[ "$DATA_ARCHIVE" == *.zst ]]; then
-            pv "$DATA_ARCHIVE" | tar --zstd -xf -
-        else
-            pv "$DATA_ARCHIVE" | tar -xf -
-        fi
-    else
-        print_info "Extracting (this may take a while)..."
-        if [[ "$DATA_ARCHIVE" == *.zst ]]; then
-            tar --zstd -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
-                echo -ne "\r\033[K${DIM}  $line${NC}"
-            done
-        else
-            tar -xvf "$DATA_ARCHIVE" 2>&1 | while read -r line; do
-                echo -ne "\r\033[K${DIM}  $line${NC}"
-            done
-        fi
-        echo ""
-    fi
-    
-    print_success "Extraction complete!"
-    
-    # Show what was extracted
-    if [ -d "$DATA_DIR/models" ]; then
-        MODEL_COUNT=$(find "$DATA_DIR/models" -type f 2>/dev/null | wc -l)
-        MODEL_SIZE=$(du -sh "$DATA_DIR/models" 2>/dev/null | cut -f1)
-        print_info "  Models: $MODEL_COUNT files ($MODEL_SIZE)"
-    fi
-    if [ -d "$DATA_DIR/zim" ]; then
-        ZIM_COUNT=$(find "$DATA_DIR/zim" -name "*.zim" 2>/dev/null | wc -l)
-        ZIM_SIZE=$(du -sh "$DATA_DIR/zim" 2>/dev/null | cut -f1)
-        print_info "  ZIM files: $ZIM_COUNT files ($ZIM_SIZE)"
-    fi
-    echo ""
-fi
 
 # ============================================================================
 # Error Handler
@@ -438,11 +382,11 @@ tmux new-session -d -s "$SESSION_NAME" -x "$(tput cols)" -y "$(tput lines)"
 # Split horizontally: top 80%, bottom 20%
 tmux split-window -v -p 20 -t "$SESSION_NAME"
 
-# Bottom pane (pane 1): Run the server
-tmux send-keys -t "$SESSION_NAME:0.1" "cd '$DOOMSDAY_FOLDER' && '$BINARY' serve --data '$DATA_DIR'" Enter
+# Bottom pane (pane 1): Run the server (launcher will extract data to cache)
+tmux send-keys -t "$SESSION_NAME:0.1" "cd '$DOOMSDAY_FOLDER' && '$BINARY' serve --data '$DATA_ARCHIVE'" Enter
 
 # Top pane (pane 0): Run the TUI warmup script
-tmux send-keys -t "$SESSION_NAME:0.0" "'$SCRIPT_DIR/run-tui.sh' '$BINARY' '$DATA_DIR'" Enter
+tmux send-keys -t "$SESSION_NAME:0.0" "'$SCRIPT_DIR/run-tui.sh' '$BINARY' '$DATA_ARCHIVE'" Enter
 
 # Select top pane
 tmux select-pane -t "$SESSION_NAME:0.0"

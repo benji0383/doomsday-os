@@ -7,7 +7,7 @@
 # It provides visual feedback during the warmup process.
 #
 # Usage:
-#   ./run-tui.sh <doomsday-binary> <data-dir>
+#   ./run-tui.sh <doomsday-binary> <data-archive>
 #
 # The script will:
 #   1. Wait for the API server to be ready (port 8000)
@@ -71,10 +71,10 @@ SPINNER='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 # ============================================================================
 
 BINARY="$1"
-DATA_DIR="$2"
+DATA_ARCHIVE="$2"
 
-if [ -z "$BINARY" ] || [ -z "$DATA_DIR" ]; then
-    echo "Usage: $0 <doomsday-binary> <data-dir>"
+if [ -z "$BINARY" ] || [ -z "$DATA_ARCHIVE" ]; then
+    echo "Usage: $0 <doomsday-binary> <data-archive>"
     exit 1
 fi
 
