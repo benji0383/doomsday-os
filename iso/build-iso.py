@@ -170,9 +170,12 @@ def build_iso_with_root(image_tag: str, output_dir: Path):
             check=True,
         )
 
-    # Build ISO as root - no storage volume mount needed since everything is in root's storage
+    # Build ISO as root - mount root's storage into the container
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir = output_dir.resolve()
+
+    # Root's podman storage location
+    storage_path = "/var/lib/containers/storage"
 
     cmd = [
         "sudo",
@@ -182,6 +185,8 @@ def build_iso_with_root(image_tag: str, output_dir: Path):
         "--privileged",
         "--volume",
         f"{output_dir}:/output",
+        "--volume",
+        f"{storage_path}:/var/lib/containers/storage",
         "quay.io/centos-bootc/bootc-image-builder:latest",
         "--type",
         "iso",
@@ -215,9 +220,12 @@ def build_iso(image_tag: str, output_dir: Path):
             ["podman", "pull", "quay.io/centos-bootc/bootc-image-builder:latest"], check=True
         )
 
-    # Build ISO - no storage volume mount needed since everything is in root's storage
+    # Build ISO - mount root's storage into the container
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir = output_dir.resolve()
+
+    # Root's podman storage location
+    storage_path = "/var/lib/containers/storage"
 
     cmd = [
         "podman",
@@ -226,6 +234,8 @@ def build_iso(image_tag: str, output_dir: Path):
         "--privileged",
         "--volume",
         f"{output_dir}:/output",
+        "--volume",
+        f"{storage_path}:/var/lib/containers/storage",
         "quay.io/centos-bootc/bootc-image-builder:latest",
         "--type",
         "iso",
