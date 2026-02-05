@@ -195,21 +195,21 @@ EOF
         print_warn "loadkeys not available, keyboard layout may not be set"
     fi
 
-    # Save for persistence (ignore errors)
+    # Save for persistence using sudo (ignore errors)
     if [[ -d /etc/vconsole.conf.d ]]; then
-        echo "KEYMAP=$selected_layout" > /etc/vconsole.conf.d/doomsday.conf 2>/dev/null || true
+        echo "KEYMAP=$selected_layout" | sudo tee /etc/vconsole.conf.d/doomsday.conf > /dev/null 2>/dev/null || true
     elif [[ -f /etc/vconsole.conf ]]; then
         # Update existing file
         if grep -q "^KEYMAP=" /etc/vconsole.conf 2>/dev/null; then
-            sed -i "s/^KEYMAP=.*/KEYMAP=$selected_layout/" /etc/vconsole.conf 2>/dev/null || true
+            sudo sed -i "s/^KEYMAP=.*/KEYMAP=$selected_layout/" /etc/vconsole.conf 2>/dev/null || true
         else
-            echo "KEYMAP=$selected_layout" >> /etc/vconsole.conf 2>/dev/null || true
+            echo "KEYMAP=$selected_layout" | sudo tee -a /etc/vconsole.conf > /dev/null 2>/dev/null || true
         fi
     fi
 
-    # Also set for X11 if available (ignore errors)
+    # Also set for X11 if available using sudo (ignore errors)
     if [[ -d /etc/X11/xorg.conf.d ]]; then
-        cat > /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null << EOF || true
+        sudo tee /etc/X11/xorg.conf.d/00-keyboard.conf > /dev/null 2>/dev/null << EOF || true
 Section "InputClass"
     Identifier "system-keyboard"
     MatchIsKeyboard "on"
