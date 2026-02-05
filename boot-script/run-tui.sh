@@ -17,26 +17,33 @@
 #
 # ============================================================================
 
-# Set up logging
+# Don't exit on error - we want to handle failures gracefully
+set +e
+
+# Set up logging (simple approach that works everywhere)
 LOG_DIR="/var/log/doomsday"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 TUI_LOG="$LOG_DIR/run-tui.log"
-exec 1> >(tee -a "$TUI_LOG" 2>/dev/null)
-exec 2> >(tee -a "$TUI_LOG" 2>/dev/null >&2)
 
-echo "========================================" >> "$TUI_LOG"
-echo "TUI Runner Started: $(date)" >> "$TUI_LOG"
-echo "========================================" >> "$TUI_LOG"
+# Simple logging function
+log() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$TUI_LOG" 2>/dev/null || true
+}
+
+log "========================================"
+log "TUI Runner Started"
+log "========================================"
 
 # Error handler - don't exit on read errors
 cleanup_on_error() {
     local exit_code=$?
     echo ""
-    echo "========================================" >> "$TUI_LOG"
-    echo "TUI RUNNER FAILED with exit code: $exit_code" >> "$TUI_LOG"
-    echo "Time: $(date)" >> "$TUI_LOG"
-    echo "Log saved to: $TUI_LOG" >> "$TUI_LOG"
-    echo "========================================" >> "$TUI_LOG"
+    log "TUI RUNNER FAILED with exit code: $exit_code"
+    echo "========================================"
+    echo "TUI RUNNER FAILED with exit code: $exit_code"
+    echo "Time: $(date)"
+    echo "Log saved to: $TUI_LOG"
+    echo "========================================"
     echo ""
     echo "Press Enter to exit..."
     read -r || true
@@ -44,9 +51,6 @@ cleanup_on_error() {
 }
 
 trap cleanup_on_error ERR
-
-# Don't exit on error - we want to handle failures gracefully
-set +e
 
 # Colors
 RED='\033[0;31m'

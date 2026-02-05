@@ -22,16 +22,19 @@
 # Enable error exit, but we'll handle errors gracefully
 set -e
 
-# Set up logging
+# Set up logging (simple approach that works everywhere)
 LOG_DIR="/var/log/doomsday"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 BOOT_LOG="$LOG_DIR/boot.log"
-exec 1> >(tee -a "$BOOT_LOG" 2>/dev/null)
-exec 2> >(tee -a "$BOOT_LOG" 2>/dev/null >&2)
 
-echo "========================================" >> "$BOOT_LOG"
-echo "Doomsday Boot Script Started: $(date)" >> "$BOOT_LOG"
-echo "========================================" >> "$BOOT_LOG"
+# Simple logging function
+log() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$BOOT_LOG" 2>/dev/null || true
+}
+
+log "========================================"
+log "Doomsday Boot Script Started"
+log "========================================"
 
 # Colors
 RED='\033[0;31m'
@@ -396,6 +399,7 @@ cleanup_on_error() {
     echo "Log saved to: $BOOT_LOG"
     echo "========================================"
     echo ""
+    log "SCRIPT FAILED with exit code: $exit_code"
     echo "Press Enter to exit..."
     read -r || true
     exit $exit_code
@@ -413,7 +417,7 @@ draw_line
 SESSION_NAME="doomsday"
 
 # Log the tmux launch command
-echo "Launching tmux session..." >> "$BOOT_LOG"
+log "Launching tmux session..."
 
 # Kill existing session if any
 tmux kill-session -t "$SESSION_NAME" 2>/dev/null || true
