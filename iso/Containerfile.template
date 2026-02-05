@@ -1,0 +1,105 @@
+# FROM INFORMATION
+#
+# Using Fedora 43 as base
+FROM quay.io/fedora/fedora-bootc:43
+
+# PREP
+#
+# Create skel dirs for default user config
+RUN mkdir -p /var/roothome && \
+    mkdir -p /etc/skel/.config/systemd/user && \
+    mkdir -p /etc/skel/.local/bin
+
+# INSTALL PACKAGES
+#
+# Basic packages needed for the ISO
+RUN dnf install -y \
+  @hardware-support \
+  @networkmanager-submodules \
+  wget \
+  curl \
+  git \
+  bash \
+  tmux \
+  xterm \
+  pv && \
+  dnf clean all && \
+  rm -rf /var/cache/dnf
+
+# COPY DOOMSDAY BINARY AND DATA
+#
+# Copy the doomsday fat binary and data pack
+COPY doomsday /usr/local/bin/doomsday
+RUN chmod +x /usr/local/bin/doomsday
+
+# Copy data pack (tar or tar.zst)
+COPY doomsday-data.* /opt/doomsday/
+
+# COPY BOOT SCRIPT
+#
+# Copy the boot-script folder
+COPY boot-script /opt/boot-script/
+RUN chmod +x /opt/boot-script/*.sh
+
+# Create symlink for easy access
+RUN ln -sf /opt/boot-script/boot.sh /usr/local/bin/doomsday-boot
+
+# AUTOLOGIN SETUP
+#
+# Configure autologin for the default user
+RUN dnf install -y lightdm lightdm-gtk && \
+    systemctl enable lightdm.service && \
+    systemctl disable gdm || true && \
+    systemctl disable sddm || true
+
+# Configure autologin
+RUN mkdir -p /etc/lightdm && \
+    printf '%s\n' \
+      '[Seat:*]' \
+      'autologin-user=doomsday' \
+      'autologin-user-timeout=0' \
+      'autologin-session=xfce' \
+      '' \
+      '[greeter]' \
+      'theme-name=Adwaita' \
+      'icon-theme-name=Adwaita' \
+      'font-name=Sans 10' \
+      > /etc/lightdm/lightdm.conf
+
+# Create the doomsday user
+RUN useradd -m -s /bin/bash doomsday && \
+    usermod -aG wheel doomsday && \
+    echo "doomsday:doomsday" | chpasswd
+
+# ENABLE PASSWORDLESS SUDO FOR WHEEL GROUP
+#
+RUN printf "%s\n" \
+  "%wheel        ALL=(ALL)        NOPASSWD: ALL" \
+  > /etc/sudoers.d/wheel-nopasswd
+
+# SYSTEMD SERVICES
+#
+# Make sure the target is graphical when booting
+RUN systemctl set-default graphical.target
+
+# Create autostart for boot.sh
+# The boot.sh expects the doomsday folder as an argument
+RUN mkdir -p /etc/skel/.config/autostart && \
+    printf '%s\n' \
+      '[Desktop Entry]' \
+      'Type=Application' \
+      'Name=BootScript' \
+      'Exec=/usr/bin/xterm -e /opt/boot-script/boot.sh /opt/doomsday' \
+      'Hidden=false' \
+      'NoDisplay=false' \
+      'X-GNOME-Autostart-enabled=true' \
+      > /etc/skel/.config/autostart/boot.desktop
+
+# Also copy to doomsday user's home
+RUN mkdir -p /home/doomsday/.config/autostart && \
+    cp /etc/skel/.config/autostart/boot.desktop /home/doomsday/.config/autostart/ && \
+    chown -R doomsday:doomsday /home/doomsday/.config
+
+# TIMEZONE
+#
+RUN ln -s /usr/share/zoneinfo/America/Toronto /etc/localtime
