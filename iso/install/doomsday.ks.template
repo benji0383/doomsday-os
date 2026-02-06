@@ -14,9 +14,10 @@
 # Use graphical install (can be changed to 'text' for text mode)
 graphical
 
-# Accept EULA automatically
-eula --agreed
+# Interactive installation - allows manual editing of all settings
+interactive
 
+# Suggested defaults (user can modify during install)
 # Keyboard layouts
 keyboard --xlayouts='us'
 
@@ -25,25 +26,9 @@ lang en_US.UTF-8
 
 # Network information - enable DHCP
 network --bootproto=dhcp --device=link --activate
-network --hostname=doomsday
-
-# Root password (disabled - use sudo)
-rootpw --lock
-
-# Create doomsday user with sudo access
-user --name=doomsday --password=doomsday --plaintext --groups=wheel
-
-# System timezone
-timezone UTC --utc
 
 # Bootloader configuration
 bootloader --append="rhgb quiet" --location=mbr
-
-# Clear all partitions and create new ones
-clearpart --all --initlabel
-
-# Automatic partitioning
-autopart --type=lvm
 
 # Reboot after installation
 reboot
@@ -196,12 +181,24 @@ if [ ! -d "$DOOMSDAY_ROOT/boot-script" ]; then
     exit 1
 fi
 
+# Detect the first non-root user created during installation
+# (user will create their own user during interactive install)
+TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
+
+if [ -z "$TARGET_USER" ]; then
+    echo "WARNING: No regular user found. Doomsday will be installed for root only."
+    echo "To set up for a specific user, run install.sh manually after first boot."
+    TARGET_USER="root"
+else
+    echo "Found target user: $TARGET_USER"
+fi
+
 # Run the Doomsday installer
 echo "Running Doomsday installer..."
 cd "$DOOMSDAY_ROOT/install"
 ./install.sh \
     --dist "$DIST_DIR" \
-    --user doomsday \
+    --user "$TARGET_USER" \
     --set-auto-login \
     --set-auto-startup
 
