@@ -1,0 +1,217 @@
+# Doomsday OS Kickstart Configuration
+# ====================================
+#
+# This is a template Kickstart file. Placeholders will be replaced by
+# build-installer.sh before use:
+#
+#   {{DATA_PACK_NAME}} - Name of the data pack file (e.g., doomsday-data.tar.zst)
+#
+# This Kickstart performs a basic Fedora installation and then runs the
+# Doomsday OS installer as a post-install step.
+
+#version=DEVEL
+
+# Use graphical install (can be changed to 'text' for text mode)
+graphical
+
+# Accept EULA automatically
+eula --agreed
+
+# Keyboard layouts
+keyboard --xlayouts='us'
+
+# System language
+lang en_US.UTF-8
+
+# Network information - enable DHCP
+network --bootproto=dhcp --device=link --activate
+network --hostname=doomsday
+
+# Root password (disabled - use sudo)
+rootpw --lock
+
+# Create doomsday user with sudo access
+user --name=doomsday --password=doomsday --plaintext --groups=wheel
+
+# System timezone
+timezone UTC --utc
+
+# Bootloader configuration
+bootloader --append="rhgb quiet" --location=mbr
+
+# Clear all partitions and create new ones
+clearpart --all --initlabel
+
+# Automatic partitioning
+autopart --type=lvm
+
+# Reboot after installation
+reboot
+
+# ============================================================================
+# Package Selection
+# ============================================================================
+
+%packages
+@core
+@hardware-support
+@networkmanager-submodules
+bash
+tmux
+pv
+sudo
+util-linux
+wget
+curl
+%end
+
+# ============================================================================
+# Pre-installation Script
+# ============================================================================
+
+%pre --log=/tmp/doomsday-pre.log
+echo "Doomsday OS Pre-installation: Starting..."
+echo "Looking for install media..."
+
+# The install media should be accessible here
+# This is mainly for diagnostics
+for dev in /dev/sr0 /dev/sr1 /dev/cdrom; do
+    if [ -b "$dev" ]; then
+        echo "Found block device: $dev"
+    fi
+done
+echo "Pre-installation complete."
+%end
+
+# ============================================================================
+# Post-installation Script (runs outside chroot to copy files)
+# ============================================================================
+
+%post --nochroot --log=/mnt/sysroot/root/doomsday-copy.log
+
+echo "========================================"
+echo "Doomsday OS - Copying files from ISO"
+echo "========================================"
+
+# In --nochroot mode, we can access both:
+# - /mnt/sysroot (the installed system)
+# - /run/install/repo (the ISO content)
+
+# Files added by mkksiso --add end up at the root of the ISO
+# So doomsday-files should be at /run/install/repo/doomsday-files
+
+INSTALL_SOURCE=""
+SYSROOT="/mnt/sysroot"
+
+# Try multiple possible locations where mkksiso might place files
+for src in "/run/install/repo/doomsday-files" \
+           "/run/install/isodir/doomsday-files" \
+           "/mnt/install/repo/doomsday-files"; do
+    if [ -d "$src" ]; then
+        INSTALL_SOURCE="$src"
+        echo "Found doomsday files at: $INSTALL_SOURCE"
+        break
+    fi
+done
+
+if [ -z "$INSTALL_SOURCE" ]; then
+    echo "ERROR: Cannot find doomsday-files directory"
+    echo "Searching for doomsday files..."
+    find /run -name "doomsday" -type f 2>/dev/null || true
+    find /mnt -name "doomsday" -type f 2>/dev/null || true
+    echo "Contents of /run/install:"
+    ls -la /run/install/ 2>/dev/null || echo "No /run/install"
+    ls -la /run/install/repo/ 2>/dev/null || echo "No /run/install/repo"
+    exit 1
+fi
+
+# Create target directories on the installed system
+# The install.sh expects boot-script to be at $SCRIPT_DIR/../boot-script
+# So we create: /tmp/doomsday-installer/install/install.sh
+#          and: /tmp/doomsday-installer/boot-script/
+DOOMSDAY_ROOT="$SYSROOT/tmp/doomsday-installer"
+DIST_DIR="$SYSROOT/tmp/doomsday-dist"
+
+mkdir -p "$DOOMSDAY_ROOT/install"
+mkdir -p "$DIST_DIR"
+
+# Copy files to the installed system
+echo "Copying doomsday binary..."
+cp "$INSTALL_SOURCE/doomsday" "$DIST_DIR/"
+chmod +x "$DIST_DIR/doomsday"
+
+echo "Copying data pack (this may take a while)..."
+cp "$INSTALL_SOURCE/{{DATA_PACK_NAME}}" "$DIST_DIR/"
+
+echo "Copying installer scripts..."
+cp "$INSTALL_SOURCE/installer/"*.sh "$DOOMSDAY_ROOT/install/"
+chmod +x "$DOOMSDAY_ROOT/install/"*.sh
+
+echo "Copying boot scripts..."
+cp -r "$INSTALL_SOURCE/boot-script" "$DOOMSDAY_ROOT/"
+chmod +x "$DOOMSDAY_ROOT/boot-script/"*.sh
+
+echo "Files copied successfully to installed system"
+echo "Dist dir contents:"
+ls -la "$DIST_DIR/"
+echo "Installer structure:"
+ls -laR "$DOOMSDAY_ROOT/"
+
+%end
+
+# ============================================================================
+# Post-installation Script (runs in chroot to run installer)
+# ============================================================================
+
+%post --log=/root/doomsday-install.log
+
+echo "========================================"
+echo "Doomsday OS Post-Installation"
+echo "========================================"
+
+# The install.sh expects:
+# - SCRIPT_DIR to be /tmp/doomsday-installer/install
+# - boot-script at SCRIPT_DIR/../boot-script = /tmp/doomsday-installer/boot-script
+DOOMSDAY_ROOT="/tmp/doomsday-installer"
+INSTALLER_SCRIPT="$DOOMSDAY_ROOT/install/install.sh"
+DIST_DIR="/tmp/doomsday-dist"
+
+# Verify files are present
+if [ ! -f "$DIST_DIR/doomsday" ]; then
+    echo "ERROR: Doomsday binary not found at $DIST_DIR/doomsday"
+    echo "Contents of /tmp:"
+    ls -la /tmp/
+    exit 1
+fi
+
+if [ ! -f "$INSTALLER_SCRIPT" ]; then
+    echo "ERROR: Install script not found at $INSTALLER_SCRIPT"
+    echo "Contents of $DOOMSDAY_ROOT:"
+    ls -laR "$DOOMSDAY_ROOT/" || echo "Cannot list"
+    exit 1
+fi
+
+if [ ! -d "$DOOMSDAY_ROOT/boot-script" ]; then
+    echo "ERROR: Boot scripts not found at $DOOMSDAY_ROOT/boot-script"
+    exit 1
+fi
+
+# Run the Doomsday installer
+echo "Running Doomsday installer..."
+cd "$DOOMSDAY_ROOT/install"
+./install.sh \
+    --dist "$DIST_DIR" \
+    --user doomsday \
+    --set-auto-login \
+    --set-auto-startup
+
+# Clean up temporary files
+echo "Cleaning up temporary files..."
+rm -rf "$DIST_DIR"
+rm -rf "$DOOMSDAY_ROOT"
+
+echo "========================================"
+echo "Doomsday OS Post-Installation Complete"
+echo "========================================"
+
+%end
