@@ -223,7 +223,7 @@ nvm install node
 
 ```bash
 # Clone the repository
-git clone https://github.com/doomsday-os/doomsday-os.git
+git clone https://http://github.com/cartesia-one/doomsday-os.git
 cd doomsday-os
 
 # Install Python dependencies
@@ -806,7 +806,7 @@ We welcome contributions! Here's how you can help:
 
 ```bash
 # Clone and install dependencies
-git clone https://github.com/doomsday-os/doomsday-os.git
+git clone https://http://github.com/cartesia-one/doomsday-os.git
 cd doomsday-os
 uv sync
 
