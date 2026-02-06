@@ -52,6 +52,102 @@ Build a **complete bootable operating system** that runs entirely from a USB sti
 
 Build a **custom Fedora installer** that includes all Doomsday components. Boot from USB, run the installer completely offline, and get a permanent Doomsday OS installation on the target machine's hard drive. Perfect for dedicated appliances or systems that need to survive USB removal.
 
+## 📸 Screenshots
+
+### TUI & Web UI
+
+| TUI | Web UI |
+|-----|--------|
+| ![TUI Screenshot 1](resources/screenshots/tui-1.png) | ![Web UI Screenshot 1](resources/screenshots/web-1.png) |
+| *TUI: Main chat interface with agent selection* | *Web UI: Modern browser-basedchat interface* |
+| ![TUI Screenshot 2](resources/screenshots/tui-2.png) | ![Web UI Screenshot 2](resources/screenshots/web-2.png) |
+| *TUI: Tool usage with citations* | *Web UI: Tool usage with citations* |
+| ![TUI Screenshot 3](resources/screenshots/tui-3.png) | ![Web UI Screenshot 3](resources/screenshots/web-3.png) |
+| *TUI: Generated reply* | *Web UI: Generated reply* |
+
+### Doomsday OS Live on QEMU
+
+| Booting | Running |
+|---------|---------|
+| ![QEMU Screenshot 1](resources/screenshots/qemu-1.png) | ![QEMU Screenshot 2](resources/screenshots/qemu-2.png) |
+| *Booting Doomsday OS in QEMU* | *Doomsday OS running live with TUI* |
+
+---
+
+## 🤔 Why Doomsday OS?
+
+### The Problem
+
+In an increasingly connected world, we've become dependent on cloud services for information. But what happens when:
+
+- 🌊 **Natural disasters** knock out infrastructure
+- 🏔️ **Remote locations** have no connectivity  
+- 🔒 **Privacy concerns** require offline operation
+- ⚡ **Critical situations** demand instant, reliable access
+
+Traditional offline solutions are cumbersome—installing databases, configuring services, managing dependencies. They break, they drift, they're hard to reproduce.
+
+### The Solution
+
+Doomsday OS takes a different approach: **everything portable, from two files to a complete bootable OS**.
+
+- **No installation** — Copy files or boot from USB
+- **No dependencies** — Python, Ollama, Kiwix all bundled
+- **No configuration** — Works out of the box
+- **No internet** — 100% air-gapped operation
+- **Any hardware** — Boot from USB on any x86_64 machine
+- **AI-powered** — Not just static pages, but an intelligent assistant that can reason, search, and synthesize
+
+### Use Cases
+
+| Scenario | How Doomsday Helps |
+|----------|-------------------|
+| **Emergency Preparedness** | Medical knowledge, survival guides, how-to instructions offline |
+| **Remote Field Work** | Researchers, aid workers, explorers with no connectivity |
+| **Education** | Schools in areas with limited internet access |
+| **Privacy** | Complete data sovereignty, nothing leaves your device |
+| **Archival** | Preserve human knowledge in a portable, accessible format |
+| **Disaster Recovery** | Boot any available computer with your knowledge base on USB |
+| **Dedicated Appliances** | Install permanently to create offline AI kiosks or stations |
+
+---
+
+## ✨ Features
+
+### 🤖 AI-Powered Agents
+- Local LLM inference via Ollama (no cloud, no API keys)
+- Specialized agents: Medical, General Knowledge, Survival
+- Tool-augmented reasoning with citations
+
+### 📚 Offline Knowledge Bases
+- Wikipedia (full or medical subset)
+- WikiHow step-by-step guides
+- StackExchange Q&A (Outdoors, DIY, Gardening)
+- Powered by Kiwix ZIM format
+
+### 🎯 Simple Architecture
+- Single self-extracting binary
+- Separate data pack for easy updates
+- **Bootable live USB** for any hardware
+- **Offline installer ISO** for permanent installations
+- No systemd, no containers, no complexity
+
+### 🖥️ Multiple Interfaces
+- **TUI** — Beautiful terminal interface
+- **Web UI** — Modern browser-based chat
+- **API** — RESTful API for integration
+
+### 🔧 Customizable
+- Choose your LLM (Qwen, Llama, Gemma, Phi, etc.)
+- Select knowledge bases for your use case
+- Create custom agents with specialized prompts
+
+---
+
+## 🏗️ Architecture Overview
+
+Doomsday OS is designed around a modular, portable architecture that can deploy in three different modes depending on your needs. Whether you need a simple portable app, a bootable USB, or a full permanent installation, the same core components power all deployment options.
+
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
 │                                  DOOMSDAY OS                                     │
@@ -98,98 +194,6 @@ Build a **custom Fedora installer** that includes all Doomsday components. Boot 
 │                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
-
----
-
-## 🤔 Why Doomsday OS?
-
-### The Problem
-
-In an increasingly connected world, we've become dependent on cloud services for information. But what happens when:
-
-- 🌊 **Natural disasters** knock out infrastructure
-- 🏔️ **Remote locations** have no connectivity  
-- 🔒 **Privacy concerns** require offline operation
-- ⚡ **Critical situations** demand instant, reliable access
-
-Traditional offline solutions are cumbersome—installing databases, configuring services, managing dependencies. They break, they drift, they're hard to reproduce.
-
-### The Solution
-
-Doomsday OS takes a different approach: **everything portable, from two files to a complete bootable OS**.
-
-- **No installation** — Copy files or boot from USB
-- **No dependencies** — Python, Ollama, Kiwix all bundled
-- **No configuration** — Works out of the box
-- **No internet** — 100% air-gapped operation
-- **Any hardware** — Boot from USB on any x86_64 machine
-- **AI-powered** — Not just static pages, but an intelligent assistant that can reason, search, and synthesize
-
-### Use Cases
-
-| Scenario | How Doomsday Helps |
-|----------|-------------------|
-| **Emergency Preparedness** | Medical knowledge, survival guides, how-to instructions offline |
-| **Remote Field Work** | Researchers, aid workers, explorers with no connectivity |
-| **Education** | Schools in areas with limited internet access |
-| **Privacy** | Complete data sovereignty, nothing leaves your device |
-| **Archival** | Preserve human knowledge in a portable, accessible format |
-| **Disaster Recovery** | Boot any available computer with your knowledge base on USB |
-| **Dedicated Appliances** | Install permanently to create offline AI kiosks or stations |
-
----
-
-## 📸 Screenshots
-
-### TUI & Web UI
-
-| TUI | Web UI |
-|-----|--------|
-| ![TUI Screenshot 1](resources/screenshots/tui-1.png) | ![Web UI Screenshot 1](resources/screenshots/web-1.png) |
-| *TUI: Main chat interface with agent selection* | *Web UI: Modern browser-basedchat interface* |
-| ![TUI Screenshot 2](resources/screenshots/tui-2.png) | ![Web UI Screenshot 2](resources/screenshots/web-2.png) |
-| *TUI: Tool usage with citations* | *Web UI: Tool usage with citations* |
-| ![TUI Screenshot 3](resources/screenshots/tui-3.png) | ![Web UI Screenshot 3](resources/screenshots/web-3.png) |
-| *TUI: Generated reply* | *Web UI: Generated reply* |
-
-### Doomsday OS Live on QEMU
-
-| Booting | Running |
-|---------|---------|
-| ![QEMU Screenshot 1](resources/screenshots/qemu-1.png) | ![QEMU Screenshot 2](resources/screenshots/qemu-2.png) |
-| *Booting Doomsday OS in QEMU* | *Doomsday OS running live with TUI* |
-
----
-
-## ✨ Features
-
-### 🤖 AI-Powered Agents
-- Local LLM inference via Ollama (no cloud, no API keys)
-- Specialized agents: Medical, General Knowledge, Survival
-- Tool-augmented reasoning with citations
-
-### 📚 Offline Knowledge Bases
-- Wikipedia (full or medical subset)
-- WikiHow step-by-step guides
-- StackExchange Q&A (Outdoors, DIY, Gardening)
-- Powered by Kiwix ZIM format
-
-### 🎯 Simple Architecture
-- Single self-extracting binary
-- Separate data pack for easy updates
-- **Bootable live USB** for any hardware
-- **Offline installer ISO** for permanent installations
-- No systemd, no containers, no complexity
-
-### 🖥️ Multiple Interfaces
-- **TUI** — Beautiful terminal interface
-- **Web UI** — Modern browser-based chat
-- **API** — RESTful API for integration
-
-### 🔧 Customizable
-- Choose your LLM (Qwen, Llama, Gemma, Phi, etc.)
-- Select knowledge bases for your use case
-- Create custom agents with specialized prompts
 
 ---
 
