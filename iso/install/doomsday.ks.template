@@ -14,9 +14,6 @@
 # Use graphical install (can be changed to 'text' for text mode)
 graphical
 
-# Interactive installation - allows manual editing of all settings
-interactive
-
 # Suggested defaults (user can modify during install)
 # Keyboard layouts
 keyboard --xlayouts='us'
