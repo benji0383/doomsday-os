@@ -323,7 +323,7 @@ def main():
     build_dir = script_dir / "build"
     template_filename = f"Containerfile.{args.type}.template"
     template_path = script_dir / template_filename
-    boot_script_dir = script_dir.parent / "boot-script"
+    boot_script_dir = script_dir.parent.parent / "boot-script"
 
     # Validate template exists
     if not template_path.exists():

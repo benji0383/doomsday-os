@@ -541,8 +541,8 @@ Transform your Doomsday distribution into a **bootable live USB** that runs on a
 After building your `doomsday` binary and `doomsday-data.tar`, run:
 
 ```bash
-# Navigate to the iso directory
-cd iso/
+# Navigate to the iso/live directory
+cd iso/live/
 
 # Build the raw disk image
 python build-iso.py --dist /path/to/your/dist/folder
@@ -556,7 +556,7 @@ The script will:
 
 ```
 ╭────────────────────── Building RAW Disk Image ─────────────────────────╮
-│ Setting up build directory: iso/build                                  │
+│ Setting up build directory: iso/live/build                             │
 │ Generating Containerfile...                                            │
 │ Building container image: localhost/doomsday-os:latest                 │
 │                                                                        │
@@ -564,7 +564,7 @@ The script will:
 │ Running bootc-image-builder...                                         │
 │                                                                        │
 │ ✓ RAW disk image created successfully!                                 │
-│   Location: iso/output/image/disk.raw                                  │
+│   Location: iso/live/output/image/disk.raw                             │
 ╰────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -590,7 +590,7 @@ Once the image is built, write it to a USB drive:
 lsblk
 
 # Write the image (replace sdX with your USB device)
-sudo dd if=iso/output/image/disk.raw of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=iso/live/output/image/disk.raw of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 ⚠️ **Warning**: Double-check the device name! `dd` will overwrite everything on the target device.
