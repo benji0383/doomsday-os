@@ -294,6 +294,39 @@ setup_build_dir() {
     print_success "Build directory created: $BUILD_DIR"
 }
 
+download_runtime_rpms() {
+    print_step "Downloading runtime RPMs for offline install"
+
+    local rpms_dir="$BUILD_DIR/doomsday-files/rpms"
+    mkdir -p "$rpms_dir"
+
+    # Packages required at runtime that are NOT on the Fedora Server DVD
+    local packages=("tmux")
+
+    print_info "Downloading packages: ${packages[*]}"
+    print_info "This will download packages and their dependencies..."
+
+    # Use dnf to download packages with dependencies
+    # --destdir: where to save the RPMs
+    # --resolve: also download dependencies
+    # --alldeps: download all dependencies (not just missing ones)
+    if ! dnf download \
+        --destdir="$rpms_dir" \
+        --resolve \
+        "${packages[@]}" 2>&1; then
+        print_warn "Some packages may have failed to download"
+    fi
+
+    # Count downloaded RPMs
+    local rpm_count=$(find "$rpms_dir" -name "*.rpm" | wc -l)
+    if [[ $rpm_count -eq 0 ]]; then
+        die "Failed to download any RPMs. Check network connectivity."
+    fi
+
+    local rpms_size=$(du -sh "$rpms_dir" | cut -f1)
+    print_success "Downloaded $rpm_count RPMs ($rpms_size)"
+}
+
 copy_doomsday_files() {
     print_step "Copying Doomsday files"
 
@@ -441,6 +474,7 @@ main() {
     validate_inputs
 
     setup_build_dir
+    download_runtime_rpms
     copy_doomsday_files
     generate_kickstart
     build_iso

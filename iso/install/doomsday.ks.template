@@ -21,7 +21,7 @@ keyboard --xlayouts='us'
 # System language
 lang en_US.UTF-8
 
-# Network information - enable DHCP
+# Network information - enable DHCP (for local network, not internet)
 network --bootproto=dhcp --device=link --activate
 
 # Bootloader configuration
@@ -37,22 +37,20 @@ reboot
 # Package Selection
 # ============================================================================
 
+# NOTE: Only packages included on Fedora Server DVD are listed here.
+# tmux is required for Doomsday OS but is NOT on the DVD - it is bundled
+# as RPMs in the ISO and installed during post-installation.
 %packages
 @core
 @hardware-support
-@networkmanager-submodules
 kernel
 kernel-modules
 dracut
-dracut-live
 grub2
 grub2-tools
 bash
-tmux
-pv
 sudo
 util-linux
-wget
 curl
 lvm2
 xfsprogs
@@ -145,6 +143,16 @@ echo "Copying boot scripts..."
 cp -r "$INSTALL_SOURCE/boot-script" "$DOOMSDAY_ROOT/"
 chmod +x "$DOOMSDAY_ROOT/boot-script/"*.sh
 
+# Copy bundled RPMs for offline installation
+if [ -d "$INSTALL_SOURCE/rpms" ]; then
+    echo "Copying bundled RPMs..."
+    mkdir -p "$SYSROOT/tmp/doomsday-rpms"
+    cp "$INSTALL_SOURCE/rpms/"*.rpm "$SYSROOT/tmp/doomsday-rpms/" 2>/dev/null || true
+    echo "Copied $(ls -1 $SYSROOT/tmp/doomsday-rpms/*.rpm 2>/dev/null | wc -l) RPMs"
+else
+    echo "WARNING: No bundled RPMs found at $INSTALL_SOURCE/rpms"
+fi
+
 echo "Files copied successfully to installed system"
 echo "Dist dir contents:"
 ls -la "$DIST_DIR/"
@@ -162,6 +170,26 @@ ls -laR "$DOOMSDAY_ROOT/"
 echo "========================================"
 echo "Doomsday OS Post-Installation"
 echo "========================================"
+
+# Install bundled RPMs (tmux and dependencies)
+RPMS_DIR="/tmp/doomsday-rpms"
+if [ -d "$RPMS_DIR" ] && [ -n "$(ls -A $RPMS_DIR/*.rpm 2>/dev/null)" ]; then
+    echo "Installing bundled RPMs from $RPMS_DIR..."
+    rpm -ivh --nosignature "$RPMS_DIR/"*.rpm 2>&1 || {
+        echo "WARNING: Some RPMs may have failed to install, trying with dnf..."
+        dnf install -y --disablerepo='*' "$RPMS_DIR/"*.rpm 2>&1 || true
+    }
+    echo "Cleaning up RPMs..."
+    rm -rf "$RPMS_DIR"
+else
+    echo "WARNING: No bundled RPMs found at $RPMS_DIR"
+fi
+
+# Verify tmux is installed (required for boot script)
+if ! command -v tmux &> /dev/null; then
+    echo "ERROR: tmux is not installed and is required for Doomsday OS"
+    echo "The boot script will not function without tmux"
+fi
 
 # The install.sh expects:
 # - SCRIPT_DIR to be /tmp/doomsday-installer/install
