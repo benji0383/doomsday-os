@@ -1,7 +1,7 @@
 # Doomsday OS — Technical Specification
 
-> **Version:** 4.0.0  
-> **Last Updated:** January 30, 2026  
+> **Version:** 1.0.0  
+> **Last Updated:** February 6, 2026  
 > **Status:** Draft — Fat Binary Architecture  
 
 ---
@@ -26,8 +26,8 @@
 
 | Artifact | Description | Typical Size |
 |----------|-------------|--------------|
-| `doomsday` | Fat binary with ALL runtime code | ~150-200 MB |
-| `doomsday-data.tar.zst` | Compressed data pack (models + ZIM files) | 2-100 GB |
+| `doomsday` | Fat binary with ALL runtime code | ~2-5 GB (with GPU libs) |
+| `doomsday-data.tar` | Data pack (models + ZIM files) | 2-100 GB |
 
 ### Core Principle: "If it runs on your machine, it runs anywhere"
 
@@ -39,7 +39,7 @@ The fat binary is **identical** whether you run it on:
 
 ```
 doomsday (single executable)
-├── Python 3.12 interpreter (python-build-standalone)
+├── Python 3.13 interpreter (python-build-standalone)
 ├── All Python dependencies (FastAPI, httpx, etc.)
 ├── Agent runtime code
 ├── Ollama binary
@@ -52,7 +52,7 @@ doomsday (single executable)
 ### What's in the Data Pack
 
 ```
-doomsday-data.tar.zst
+doomsday-data.tar (or .tar.zst with --compressed)
 ├── models/
 │   ├── qwen3-1.7b.gguf
 │   └── (other models)
@@ -66,11 +66,11 @@ doomsday-data.tar.zst
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                     DOOMSDAY v4.0                               │
+│                     DOOMSDAY v1.0                               │
 │              "One Binary, One Data Pack"                        │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
-│   $ ./doomsday --data /path/to/data                             │
+│   $ ./doomsday serve --data /path/to/data                       │
 │                                                                 │
 │   ┌─────────────────────────────────────────────────────────┐   │
 │   │                  FAT BINARY (doomsday)                  │   │
@@ -136,11 +136,11 @@ The fat binary uses a **self-extracting archive** approach:
 ├─────────────────────────────────────────────────────────────┤
 │  Archive Marker: __DOOMSDAY_ARCHIVE__ (20 bytes)            │
 ├─────────────────────────────────────────────────────────────┤
-│  Embedded Archive (zstd compressed, ~150MB)                 │
+│  Embedded Archive (tar, optionally zstd compressed)             │
 │  ├── python/                                                │
-│  │   ├── bin/python3.12                                     │
-│  │   ├── lib/python3.12/                                    │
-│  │   └── lib/python3.12/site-packages/                      │
+│  │   ├── bin/python3.13                                     │
+│  │   ├── lib/python3.13/                                    │
+│  │   └── lib/python3.13/site-packages/                      │
 │  ├── bin/                                                   │
 │  │   ├── ollama                                             │
 │  │   ├── kiwix-serve                                        │
@@ -169,13 +169,7 @@ The fat binary uses a **self-extracting archive** approach:
 ### 2.3 Execution Modes
 
 ```bash
-# Run everything (default: TUI mode)
-./doomsday --data ./data
-
-# Run everything with Web UI in browser
-./doomsday --data ./data --web
-
-# Run API server only (headless mode, for systemd services)
+# Run everything (default: TUI mode) - launcher commands (fat binary)
 ./doomsday serve --data ./data
 
 # Run just the TUI (connects to running API server)
@@ -186,6 +180,11 @@ The fat binary uses a **self-extracting archive** approach:
 
 # Show version and embedded component versions
 ./doomsday version --verbose
+
+# Development mode (using Python CLI)
+uv run doomsday run ./data           # Run with TUI
+uv run doomsday run ./data --web     # Run with Web UI in browser
+uv run doomsday run ./data --headless  # API server only
 ```
 
 **Note:** The `serve` command always runs in headless mode (no UI). This is designed for 
@@ -239,7 +238,7 @@ All components communicate via localhost:
 
 | Property | Value |
 |----------|-------|
-| Version | 3.13.11 |
+| Version | 3.13.x |
 | Build | Standalone, statically linked |
 | Size | ~65MB compressed |
 | Platform | x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu |
@@ -334,8 +333,11 @@ Served directly by FastAPI's StaticFiles middleware.
 
 ### 4.1 Archive Format
 
+By default, the data pack is an uncompressed tar archive. Use `--compressed` flag
+to create a zstd-compressed archive (`.tar.zst`).
+
 ```
-doomsday-data.tar.zst
+doomsday-data.tar (or .tar.zst with --compressed)
 ├── manifest.json          # Metadata and checksums
 ├── models/
 │   ├── qwen3-1.7b.gguf   # Primary model
@@ -407,15 +409,16 @@ The data pack supports two model formats:
 2. Run `doomsday build-data` to package models and ZIM files into the data pack
 3. The build will fail with a clear error if models are not found, prompting to run the download command first
 
-### 4.5 Runtime Configuration
+### 4.5 Runtime Configuration (Optional)
+
+An optional `config.toml` can be included in the data pack for runtime overrides.
+This file is currently reserved for future use.
 
 ```toml
-# /data/config.toml (optional)
+# /data/config.toml (optional, planned feature)
 
 [llm]
-model = "qwen3-1.7b"         # Default model to load
-context_size = 4096
-threads = 0                   # 0 = auto-detect
+model = "qwen3:1.7b"         # Default model to load
 
 [server]
 host = "0.0.0.0"
@@ -423,7 +426,6 @@ port = 8000
 
 [agents]
 default = "general"
-enabled = ["medical", "general", "survival"]
 ```
 
 ---
@@ -443,13 +445,13 @@ version: 1.0.0
 
 tools:
   - kiwix_search
-  - kiwix_get_article_outline
-  - kiwix_read_article_section
+  - kiwix_outline
+  - kiwix_read_section
   - kiwix_search_in_article
   - calculator
 
 settings:
-  max_tool_iterations: 6
+  max_tool_iterations: 7
   temperature: 0.3
 
 prompt: |
@@ -467,11 +469,11 @@ prompt: |
 
 ### 5.2 Built-in Agents
 
-| Agent | Purpose | Temperature |
-|-------|---------|-------------|
-| `medical` | Medical knowledge with safety focus | 0.3 |
-| `general` | General knowledge assistant | 0.7 |
-| `survival` | Wilderness/emergency survival | 0.5 |
+| Agent | Purpose | Temperature | Max Tool Iterations |
+|-------|---------|-------------|---------------------|
+| `medical` | Medical knowledge with safety focus | 0.3 | 7 |
+| `general` | General knowledge assistant | 0.7 | 5 |
+| `survival` | Wilderness/emergency survival | 0.4 | 6 |
 
 ### 5.3 Custom Agents
 
@@ -493,12 +495,12 @@ These override or extend built-in agents.
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| `kiwix_search` | Search for articles | query, book?, limit? |
-| `kiwix_get_article_outline` | Get article structure | book, path |
-| `kiwix_read_article_section` | Read specific section | book, path, section |
-| `kiwix_search_in_article` | Find text in article | book, path, term |
+| `kiwix_search` | Search for articles | query, limit? |
+| `kiwix_outline` | Get article structure | book, path |
+| `kiwix_read_section` | Read specific section | book, path, section_path |
+| `kiwix_search_in_article` | Find text in article | book, path, query |
 | `kiwix_list_books` | List available ZIM files | — |
-| `calculator` | Math operations | expression |
+| `calculator` | Evaluate math expressions | expression |
 
 ### 6.2 Tool Execution Flow
 
@@ -527,7 +529,7 @@ Response with Citations
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  DOOMSDAY v4.0                     [Medical Agent] ▼  [?]   │
+│  DOOMSDAY v1.0                     [Medical Agent] ▼  [?]   │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │  User: What is the maximum daily dose of acetaminophen?     │
@@ -563,15 +565,17 @@ Served at `http://localhost:8000/`:
 ### 7.3 API
 
 ```
-POST /api/chat
-  Body: { agent_id, conversation_id?, message }
-  Returns: SSE stream
-
-GET /api/agents
-GET /api/conversations
-GET /api/conversations/{id}
-DELETE /api/conversations/{id}
-GET /api/health
+GET  /api/health                     # Health check with service status
+GET  /api/agents                     # List available agents
+GET  /api/agents/{id}                # Get specific agent info
+GET  /api/models                     # List available models
+GET  /api/models/{id}                # Get specific model info
+POST /api/models/{id}/select         # Set active model
+POST /api/chat                       # Chat with agent (SSE stream)
+  Body: { agent_id, message, conversation_id?, model_id? }
+GET  /api/conversations              # List conversations
+GET  /api/conversations/{id}         # Get conversation details
+DELETE /api/conversations/{id}       # Delete conversation
 ```
 
 ---
@@ -607,11 +611,11 @@ The builder creates BOTH artifacts:
 │                                                              │
 │  4. CREATE DATA PACK                                         │
 │     ├─► Download ZIM files (if not cached)                   │
-│     ├─► Download models via Ollama (if not cached)            │
+│     ├─► Download models via Ollama (if not cached)           │
 │     ├─► Verify models exist before packaging                 │
 │     ├─► Generate manifest.json                               │
-│     ├─► Compress with zstd                                   │
-│     └─► Output: doomsday-data.tar.zst                        │
+│     ├─► Create tar archive (optionally compress with zstd)   │
+│     └─► Output: doomsday-data.tar (or .tar.zst)              │
 │                                                              │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -629,8 +633,10 @@ doomsday catalog models
 # Download binary components (Python, Ollama, Kiwix)
 doomsday download-components
 
-# Download assets
+# Download ZIM files and models
 doomsday download
+doomsday download --zim-only
+doomsday download --model-only
 
 # Build fat binary (auto-detects components from cache and Makefile paths)
 doomsday build-binary
@@ -647,14 +653,20 @@ doomsday build-binary --no-auto-detect
 # Skip specific components
 doomsday build-binary --skip-tui --skip-webui
 
-# Build data pack
-doomsday build data
+# Build data pack (uncompressed tar by default)
+doomsday build-data
+doomsday build-data --compressed  # zstd compressed
 
-# Build both
-doomsday build
+# Build both binary and data pack
+doomsday build-all
 
-# Build OS image (includes fat binary + data)
-doomsday build image
+# Run with all services (development mode)
+doomsday run ./data              # TUI mode
+doomsday run ./data --web        # Web UI mode
+doomsday run ./data --headless   # API only
+
+# Start API server only (development mode, requires external Ollama/Kiwix)
+doomsday serve
 ```
 
 **Component Auto-Detection:**
@@ -673,23 +685,38 @@ allow building a minimal binary without components (useful for development only)
 ```toml
 # doomsday.toml
 
-[target]
+# Build configuration metadata
+version = "1.0.0"
+name = "My Doomsday OS"
+
+# Target hardware specifications
+[hardware]
 ram_gb = 8
 storage_gb = 32
 
+# Models to include (supports multiple for runtime selection)
 [[models]]
 id = "qwen3:1.7b"
+name = "Qwen 3 1.7B"
+min_ram_gb = 2
+size_gb = 1.4
 
-[knowledge]
-zim_files = [
-    "wikipedia_en_medicine_mini",
-    "stackexchange_outdoors",
-]
+# ZIM files to include
+[[zim_files]]
+id = "wikipedia_en_medicine_mini"
+name = "Wikipedia Medicine (Mini)"
+url = "https://download.kiwix.org/zim/wikipedia/wikipedia_en_medicine_mini_2026-01.zim"
+size_gb = 0.16
 
-[build]
-output_dir = "./dist"
-include_cuda = false           # CPU-only llama-server
-compression_level = 19         # zstd level (1-22)
+[[zim_files]]
+id = "stackexchange_outdoors"
+name = "StackExchange Outdoors"
+url = "https://download.kiwix.org/zim/stack_exchange/outdoors.stackexchange.com_en_all_2025-12.zim"
+size_gb = 0.14
+
+# Build options
+include_webui = true
+include_tui = true
 ```
 
 ---
@@ -724,22 +751,25 @@ compression_level = 19         # zstd level (1-22)
 
 ## Appendix A: File Sizes (Estimated)
 
-| Component | Compressed | Uncompressed |
-|-----------|------------|--------------|
-| Python standalone | 30 MB | 100 MB |
-| Ollama binary | 40 MB | 100 MB |
-| kiwix-tools | 5 MB | 15 MB |
-| TUI binary | 3 MB | 10 MB |
-| Web UI | 1 MB | 3 MB |
-| Python app + deps | 10 MB | 30 MB |
-| **Fat Binary Total** | **~100 MB** | **~260 MB** |
+| Component | Size | Notes |
+|-----------|------|-------|
+| Python standalone | ~65 MB | x86_64 (42 MB for aarch64) |
+| Ollama binary | ~1.7 GB | Includes CUDA/ROCm libraries |
+| kiwix-tools | ~21 MB | kiwix-serve + kiwix-manage |
+| TUI binary | ~10 MB | Rust ratatui |
+| Web UI | ~2 MB | SvelteKit static build |
+| Python app + deps | ~30 MB | Installed site-packages |
+| **Fat Binary Total** | **~2-5 GB** | Depends on GPU lib inclusion |
 
-| Data | Compressed | Notes |
-|------|------------|-------|
-| Qwen3 1.7B Q8 | 1.8 GB | GGUF |
-| Wikipedia Medicine Mini | 160 MB | ZIM |
-| StackExchange Outdoors | 140 MB | ZIM |
-| **Minimal Data Pack** | **~2.2 GB** | |
+Note: Use `--skip-gpu-libs` during build to create a smaller binary (~200MB) 
+that only includes CPU optimization libraries.
+
+| Data | Size | Notes |
+|------|------|-------|
+| Qwen3 1.7B | ~1.4 GB | Ollama format |
+| Wikipedia Medicine Mini | ~160 MB | ZIM |
+| StackExchange Outdoors | ~140 MB | ZIM |
+| **Minimal Data Pack** | **~1.7 GB** | |
 
 ---
 
