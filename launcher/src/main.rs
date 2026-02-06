@@ -82,9 +82,9 @@ pub enum Command {
 
     /// Extract the embedded archive to a directory.
     Extract {
-        /// Output directory for extraction.
-        #[arg(long, short = 'o', default_value = "./extracted")]
-        output: PathBuf,
+        /// Output directory for extraction (defaults to cache directory).
+        #[arg(long, short = 'o')]
+        output: Option<PathBuf>,
     },
 
     /// Show version information including embedded components.
@@ -104,7 +104,12 @@ fn main() -> LauncherResult<()> {
             return runtime::show_version(*verbose);
         }
         Command::Extract { output } => {
-            return extract::extract_to(output);
+            // Use specified output or default to cache directory
+            let target_dir = match output {
+                Some(path) => path.clone(),
+                None => config::get_cache_dir(extract::VERSION)?,
+            };
+            return extract::extract_to(&target_dir);
         }
         Command::Serve => {
             // serve always runs in headless mode using the global port
@@ -192,7 +197,18 @@ mod tests {
         let args = Args::try_parse_from(["doomsday", "extract", "--output", "/tmp/out"]).unwrap();
         match args.command {
             Command::Extract { output } => {
-                assert_eq!(output, PathBuf::from("/tmp/out"))
+                assert_eq!(output, Some(PathBuf::from("/tmp/out")))
+            }
+            _ => panic!("Expected Extract command"),
+        }
+    }
+
+    #[test]
+    fn test_args_parse_extract_command_default() {
+        let args = Args::try_parse_from(["doomsday", "extract"]).unwrap();
+        match args.command {
+            Command::Extract { output } => {
+                assert_eq!(output, None)
             }
             _ => panic!("Expected Extract command"),
         }
