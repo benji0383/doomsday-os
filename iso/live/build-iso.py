@@ -352,6 +352,21 @@ def main():
             build_container_image(build_dir, args.tag)
             create_raw_image(args.tag, args.output)
 
+        # Change ownership of output directory to current user
+        import pwd
+
+        current_uid = os.getuid()
+        current_gid = os.getgid()
+        user_info = pwd.getpwuid(current_uid)
+
+        print(f"\nChanging ownership of {args.output} to {user_info.pw_name}...")
+        chown_cmd = ["sudo", "chown", "-R", f"{current_uid}:{current_gid}", str(args.output)]
+        result = subprocess.run(chown_cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f"Warning: Failed to change ownership: {result.stderr}")
+        else:
+            print(f"✓ Ownership changed to {user_info.pw_name}")
+
         print("\n" + "=" * 60)
         print("RAW disk image build completed!")
         print(f"Output directory: {args.output}")
