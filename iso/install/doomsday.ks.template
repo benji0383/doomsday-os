@@ -28,7 +28,10 @@ lang en_US.UTF-8
 network --bootproto=dhcp --device=link --activate
 
 # Bootloader configuration
-bootloader --append="rhgb quiet" --location=mbr
+bootloader --append="rhgb quiet" --location=mbr --boot-drive=sda
+
+# Partitioning - automatic with LVM
+autopart --type=lvm
 
 # Reboot after installation
 reboot
@@ -41,6 +44,12 @@ reboot
 @core
 @hardware-support
 @networkmanager-submodules
+kernel
+kernel-modules
+dracut
+dracut-live
+grub2
+grub2-tools
 bash
 tmux
 pv
@@ -48,6 +57,9 @@ sudo
 util-linux
 wget
 curl
+lvm2
+xfsprogs
+e2fsprogs
 %end
 
 # ============================================================================
