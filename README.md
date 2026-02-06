@@ -139,6 +139,8 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 
 ## 📸 Screenshots
 
+### TUI & Web UI
+
 | TUI | Web UI |
 |-----|--------|
 | ![TUI Screenshot 1](resources/screenshots/tui-1.png) | ![Web UI Screenshot 1](resources/screenshots/web-1.png) |
@@ -147,6 +149,13 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 | *TUI: Tool usage with citations* | *Web UI: Tool usage with citations* |
 | ![TUI Screenshot 3](resources/screenshots/tui-3.png) | ![Web UI Screenshot 3](resources/screenshots/web-3.png) |
 | *TUI: Generated reply* | *Web UI: Generated reply* |
+
+### Doomsday OS Live on QEMU
+
+| Booting | Running |
+|---------|---------|
+| ![QEMU Screenshot 1](resources/screenshots/qemu-1.png) | ![QEMU Screenshot 2](resources/screenshots/qemu-2.png) |
+| *Booting Doomsday OS in QEMU* | *Doomsday OS running live with TUI* |
 
 ---
 
