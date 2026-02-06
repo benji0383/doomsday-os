@@ -216,11 +216,11 @@ EOF
     print_step "Setting keyboard layout to: $selected_layout"
 
     if command -v loadkeys &> /dev/null; then
-        if loadkeys "$selected_layout" 2>/dev/null; then
+        if sudo loadkeys "$selected_layout" 2>/dev/null; then
             print_success "Keyboard layout set to: $selected_layout"
         else
             print_warn "Failed to set keyboard layout, using default (us)"
-            loadkeys us 2>/dev/null || true
+            sudo loadkeys us 2>/dev/null || true
             selected_layout="us"
         fi
     else
