@@ -118,11 +118,12 @@ if [ -z "$INSTALL_SOURCE" ]; then
 fi
 
 # Create target directories on the installed system
+# IMPORTANT: We write directly to /opt/doomsday-setup (on the real filesystem)
+# instead of /tmp (which is a small tmpfs that can't hold the data pack).
 # The install.sh expects boot-script to be at $SCRIPT_DIR/../boot-script
-# So we create: /tmp/doomsday-installer/install/install.sh
-#          and: /tmp/doomsday-installer/boot-script/
-DOOMSDAY_ROOT="$SYSROOT/tmp/doomsday-installer"
-DIST_DIR="$SYSROOT/tmp/doomsday-dist"
+DOOMSDAY_SETUP_DIR="$SYSROOT/opt/doomsday-setup"
+DOOMSDAY_ROOT="$DOOMSDAY_SETUP_DIR/doomsday-installer"
+DIST_DIR="$DOOMSDAY_SETUP_DIR/doomsday-dist"
 
 mkdir -p "$DOOMSDAY_ROOT/install"
 mkdir -p "$DIST_DIR"
@@ -146,9 +147,9 @@ chmod +x "$DOOMSDAY_ROOT/boot-script/"*.sh
 # Copy bundled RPMs for offline installation
 if [ -d "$INSTALL_SOURCE/rpms" ]; then
     echo "Copying bundled RPMs..."
-    mkdir -p "$SYSROOT/tmp/doomsday-rpms"
-    cp "$INSTALL_SOURCE/rpms/"*.rpm "$SYSROOT/tmp/doomsday-rpms/" 2>/dev/null || true
-    echo "Copied $(ls -1 $SYSROOT/tmp/doomsday-rpms/*.rpm 2>/dev/null | wc -l) RPMs"
+    mkdir -p "$DOOMSDAY_SETUP_DIR/rpms"
+    cp "$INSTALL_SOURCE/rpms/"*.rpm "$DOOMSDAY_SETUP_DIR/rpms/" 2>/dev/null || true
+    echo "Copied $(ls -1 $DOOMSDAY_SETUP_DIR/rpms/*.rpm 2>/dev/null | wc -l) RPMs"
 else
     echo "WARNING: No bundled RPMs found at $INSTALL_SOURCE/rpms"
 fi
@@ -162,17 +163,21 @@ ls -laR "$DOOMSDAY_ROOT/"
 %end
 
 # ============================================================================
-# Post-installation Script (runs in chroot to run installer)
+# Post-installation Script (runs in chroot to set up first-boot installation)
+# ============================================================================
+# NOTE: We defer the actual Doomsday installation to first boot because
+# the Anaconda tmpfs (2GB) is too small to hold both the data pack and
+# extracted data. The installed system has full disk space available.
 # ============================================================================
 
 %post --log=/root/doomsday-install.log
 
 echo "========================================"
-echo "Doomsday OS Post-Installation"
+echo "Doomsday OS Post-Installation Setup"
 echo "========================================"
 
 # Install bundled RPMs (tmux and dependencies)
-RPMS_DIR="/tmp/doomsday-rpms"
+RPMS_DIR="/opt/doomsday-setup/rpms"
 if [ -d "$RPMS_DIR" ] && [ -n "$(ls -A $RPMS_DIR/*.rpm 2>/dev/null)" ]; then
     echo "Installing bundled RPMs from $RPMS_DIR..."
     rpm -ivh --nosignature "$RPMS_DIR/"*.rpm 2>&1 || {
@@ -191,61 +196,138 @@ if ! command -v tmux &> /dev/null; then
     echo "The boot script will not function without tmux"
 fi
 
-# The install.sh expects:
-# - SCRIPT_DIR to be /tmp/doomsday-installer/install
-# - boot-script at SCRIPT_DIR/../boot-script = /tmp/doomsday-installer/boot-script
-DOOMSDAY_ROOT="/tmp/doomsday-installer"
-INSTALLER_SCRIPT="$DOOMSDAY_ROOT/install/install.sh"
-DIST_DIR="/tmp/doomsday-dist"
+# The files are already in /opt/doomsday-setup from the --nochroot phase
+# Just update the paths for the first-boot script
+DOOMSDAY_SETUP_DIR="/opt/doomsday-setup"
 
-# Verify files are present
-if [ ! -f "$DIST_DIR/doomsday" ]; then
-    echo "ERROR: Doomsday binary not found at $DIST_DIR/doomsday"
-    echo "Contents of /tmp:"
-    ls -la /tmp/
-    exit 1
+if [ -d "$DOOMSDAY_SETUP_DIR/doomsday-installer" ]; then
+    echo "Found installer at $DOOMSDAY_SETUP_DIR/doomsday-installer"
+else
+    echo "ERROR: Installer directory not found at $DOOMSDAY_SETUP_DIR/doomsday-installer"
 fi
 
-if [ ! -f "$INSTALLER_SCRIPT" ]; then
-    echo "ERROR: Install script not found at $INSTALLER_SCRIPT"
-    echo "Contents of $DOOMSDAY_ROOT:"
-    ls -laR "$DOOMSDAY_ROOT/" || echo "Cannot list"
-    exit 1
+if [ -d "$DOOMSDAY_SETUP_DIR/doomsday-dist" ]; then
+    echo "Found dist at $DOOMSDAY_SETUP_DIR/doomsday-dist"
+else
+    echo "ERROR: Dist directory not found at $DOOMSDAY_SETUP_DIR/doomsday-dist"
 fi
 
-if [ ! -d "$DOOMSDAY_ROOT/boot-script" ]; then
-    echo "ERROR: Boot scripts not found at $DOOMSDAY_ROOT/boot-script"
-    exit 1
-fi
-
-# Detect the first non-root user created during installation
-# (user will create their own user during interactive install)
+# Detect the target user for installation
 TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
-
 if [ -z "$TARGET_USER" ]; then
-    echo "WARNING: No regular user found. Doomsday will be installed for root only."
-    echo "To set up for a specific user, run install.sh manually after first boot."
+    echo "WARNING: No regular user found. Will install for root."
     TARGET_USER="root"
 else
     echo "Found target user: $TARGET_USER"
 fi
 
+# Create first-boot script
+cat > /usr/local/bin/doomsday-first-boot.sh << 'FIRSTBOOT_EOF'
+#!/bin/bash
+# Doomsday OS First-Boot Installation Script
+# Runs on first boot to complete installation when full disk is available
+
+LOGFILE="/var/log/doomsday-first-boot.log"
+exec > >(tee -a "$LOGFILE") 2>&1
+
+echo "========================================"
+echo "Doomsday OS First-Boot Installation"
+echo "========================================"
+echo "Started at: $(date)"
+
+SETUP_DIR="/opt/doomsday-setup"
+INSTALLER_DIR="$SETUP_DIR/doomsday-installer"
+DIST_DIR="$SETUP_DIR/doomsday-dist"
+
+# Check if setup files exist
+if [ ! -f "$DIST_DIR/doomsday" ]; then
+    echo "ERROR: Doomsday binary not found at $DIST_DIR/doomsday"
+    echo "First-boot installation cannot proceed."
+    exit 1
+fi
+
+if [ ! -f "$INSTALLER_DIR/install/install.sh" ]; then
+    echo "ERROR: Install script not found at $INSTALLER_DIR/install/install.sh"
+    exit 1
+fi
+
+# Detect target user (same logic as kickstart)
+TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
+if [ -z "$TARGET_USER" ]; then
+    TARGET_USER="root"
+fi
+echo "Installing for user: $TARGET_USER"
+
 # Run the Doomsday installer
 echo "Running Doomsday installer..."
-cd "$DOOMSDAY_ROOT/install"
+cd "$INSTALLER_DIR/install"
 ./install.sh \
     --dist "$DIST_DIR" \
     --user "$TARGET_USER" \
     --set-auto-login \
     --set-auto-startup
 
-# Clean up temporary files
-echo "Cleaning up temporary files..."
-rm -rf "$DIST_DIR"
-rm -rf "$DOOMSDAY_ROOT"
+INSTALL_STATUS=$?
+
+if [ $INSTALL_STATUS -eq 0 ]; then
+    echo "========================================"
+    echo "Doomsday OS Installation Complete!"
+    echo "========================================"
+    echo "Cleaning up setup files..."
+    rm -rf "$SETUP_DIR"
+    
+    # Disable this first-boot service
+    systemctl disable doomsday-first-boot.service
+    
+    echo "Rebooting in 5 seconds to start Doomsday OS..."
+    sleep 5
+    reboot
+else
+    echo "========================================"
+    echo "ERROR: Installation failed with status $INSTALL_STATUS"
+    echo "========================================"
+    echo "Check $LOGFILE for details."
+    echo "You can manually retry by running:"
+    echo "  sudo $INSTALLER_DIR/install/install.sh --dist $DIST_DIR --user $TARGET_USER --set-auto-login --set-auto-startup"
+    exit 1
+fi
+FIRSTBOOT_EOF
+
+chmod +x /usr/local/bin/doomsday-first-boot.sh
+
+# Create systemd service for first-boot
+cat > /etc/systemd/system/doomsday-first-boot.service << 'SERVICE_EOF'
+[Unit]
+Description=Doomsday OS First-Boot Installation
+After=network.target
+Before=getty@tty1.service
+ConditionPathExists=/opt/doomsday-setup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/doomsday-first-boot.sh
+StandardOutput=journal+console
+StandardError=journal+console
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+SERVICE_EOF
+
+# Enable the first-boot service
+systemctl daemon-reload
+systemctl enable doomsday-first-boot.service
 
 echo "========================================"
-echo "Doomsday OS Post-Installation Complete"
+echo "Doomsday OS First-Boot Setup Complete"
 echo "========================================"
+echo ""
+echo "The actual installation will run on first boot"
+echo "when the full disk space is available."
+echo ""
+echo "On first boot:"
+echo "  1. Doomsday OS will be installed automatically"
+echo "  2. System will reboot into Doomsday"
+echo ""
 
 %end
