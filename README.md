@@ -14,8 +14,9 @@
   <a href="#-features">Features</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-build-a-live-usb">Live USB</a> •
-  <a href="#-tutorial">Tutorial</a> •
-  <a href="#-contributing">Contributing</a>
+  <a href="#️-install-on-an-existing-system">Install</a> •
+  <a href="#-build-an-offline-installer-iso">Installer ISO</a> •
+  <a href="#-tutorial">Tutorial</a>
 </p>
 
 <p align="center">
@@ -31,12 +32,13 @@
 
 **Doomsday OS** is a build system for creating **custom, portable, air-gapped AI assistants** powered by local LLMs and offline knowledge bases.
 
-It produces **two deployment options**:
+It produces **three deployment options**:
 
 | Artifact | Description | Use Case |
 |----------|-------------|----------|
 | `doomsday` + `doomsday-data.tar` | Two portable files you can copy anywhere | Run on any existing Linux system |
-| **Live USB Image** | Bootable raw disk image | Boot any computer directly into Doomsday OS |
+| **Live USB Image** | Bootable raw disk image | Boot any computer directly into Doomsday OS (no installation) |
+| **Installer ISO** | Offline Fedora installer with Doomsday | Install permanently to disk with full OS (no internet required) |
 
 ### Option 1: Two Files, Any Linux System
 
@@ -46,49 +48,53 @@ Copy the fat binary and data pack to **any Linux system**—no installation, no 
 
 Build a **complete bootable operating system** that runs entirely from a USB stick. Plug it into any x86_64 computer, boot from USB, and you're immediately running Doomsday OS with full AI capabilities. No hard drive installation required—the entire system runs from the USB stick.
 
+### Option 3: Offline Installer ISO
+
+Build a **custom Fedora installer** that includes all Doomsday components. Boot from USB, run the installer completely offline, and get a permanent Doomsday OS installation on the target machine's hard drive. Perfect for dedicated appliances or systems that need to survive USB removal.
+
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                            DOOMSDAY OS                                   │
-├──────────────────────────────────────────────────────────────────────────┤
-│                                                                          │
-│   DEPLOY AS TWO FILES             OR        DEPLOY AS LIVE USB           │
-│   ══════════════════                        ═════════════════            │
-│                                                                          │
-│   ┌────────────────────┐              ┌──────────────────────────┐       │
-│   │  doomsday (binary) │              │     Live USB Image       │       │
-│   │  doomsday-data.tar │              │  (Complete bootable OS)  │       │
-│   └─────────┬──────────┘              └────────────┬─────────────┘       │
-│             │                                      │                     │
-│             ▼                                      ▼                     │
-│   ┌────────────────────┐              ┌──────────────────────────┐       │
-│   │  Any Linux System  │              │    Any x86_64 Computer   │       │
-│   │  (copy & run)      │              │    (boot from USB)       │       │
-│   └────────────────────┘              └──────────────────────────┘       │
-│                                                                          │
-├──────────────────────────────────────────────────────────────────────────┤
-│                                                                          │
-│   ┌──────────────────────────────────────────────────────────────────┐   │
-│   │              FAT BINARY ARCHITECTURE (doomsday)                  │   │
-│   │                                                                  │   │
-│   │  ┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐  │   │
-│   │  │   Python   │  │   Ollama   │  │   Kiwix    │  │  TUI/WebUI │  │   │
-│   │  │   Runtime  │  │   Server   │  │   Server   │  │ Interfaces │  │   │
-│   │  └─────┬──────┘  └─────┬──────┘  └──────┬─────┘  └─────┬──────┘  │   │
-│   │        │               │                │              │         │   │
-│   │        └───────────────┴────────────────┴──────────────┘         │   │
-│   │                                 │                                │   │
-│   │                                 ▼                                │   │
-│   │               ┌────────────────────────────┐                     │   │
-│   │               │    AI Agent Runtime API    │                     │   │
-│   │               └────────────────────────────┘                     │   │
-│   └──────────────────────────────────────────────────────────────────┘   │
-│                                                                          │
-│   ┌──────────────────────────────────────────────────────────────────┐   │
-│   │               DATA PACK (doomsday-data.tar)                      │   │
-│   │          models/*.gguf  │  zim/*.zim  │  config/                 │   │
-│   └──────────────────────────────────────────────────────────────────┘   │
-│                                                                          │
-└──────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│                                 DOOMSDAY OS                                      │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                  │
+│   TWO FILES            LIVE USB               INSTALLER ISO                      │
+│   ═════════            ════════               ═════════════                      │
+│                                                                                  │
+│   ┌──────────────┐     ┌──────────────┐       ┌──────────────┐                   │
+│   │  doomsday    │     │  Live USB    │       │  Installer   │                   │
+│   │  + data.tar  │     │   Image      │       │     ISO      │                   │
+│   └──────┬───────┘     └──────┬───────┘       └──────┬───────┘                   │
+│          │                    │                      │                           │
+│          ▼                    ▼                      ▼                           │
+│   ┌──────────────┐     ┌──────────────┐       ┌──────────────┐                   │
+│   │ Any Linux    │     │ Boot from    │       │ Install to   │                   │
+│   │ (copy & run) │     │ USB (no HDD) │       │ disk offline │                   │
+│   └──────────────┘     └──────────────┘       └──────────────┘                   │
+│                                                                                  │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                  │
+│   ┌──────────────────────────────────────────────────────────────────────────┐   │
+│   │                 FAT BINARY ARCHITECTURE (doomsday)                       │   │
+│   │                                                                          │   │
+│   │  ┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐          │   │
+│   │  │   Python   │  │   Ollama   │  │   Kiwix    │  │  TUI/WebUI │          │   │
+│   │  │   Runtime  │  │   Server   │  │   Server   │  │ Interfaces │          │   │
+│   │  └─────┬──────┘  └─────┬──────┘  └──────┬─────┘  └─────┬──────┘          │   │
+│   │        │               │                │              │                 │   │
+│   │        └───────────────┴────────────────┴──────────────┘                 │   │
+│   │                                 │                                        │   │
+│   │                                 ▼                                        │   │
+│   │               ┌────────────────────────────┐                             │   │
+│   │               │    AI Agent Runtime API    │                             │   │
+│   │               └────────────────────────────┘                             │   │
+│   └──────────────────────────────────────────────────────────────────────────┘   │
+│                                                                                  │
+│   ┌──────────────────────────────────────────────────────────────────────────┐   │
+│   │                   DATA PACK (doomsday-data.tar)                          │   │
+│   │              models/*.gguf  │  zim/*.zim  │  config/                     │   │
+│   └──────────────────────────────────────────────────────────────────────────┘   │
+│                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -127,6 +133,7 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 | **Privacy** | Complete data sovereignty, nothing leaves your device |
 | **Archival** | Preserve human knowledge in a portable, accessible format |
 | **Disaster Recovery** | Boot any available computer with your knowledge base on USB |
+| **Dedicated Appliances** | Install permanently to create offline AI kiosks or stations |
 
 ---
 
@@ -159,7 +166,8 @@ Doomsday OS takes a different approach: **everything portable, from two files to
 ### 🎯 Simple Architecture
 - Single self-extracting binary
 - Separate data pack for easy updates
-- **Bootable live USB option** for any hardware
+- **Bootable live USB** for any hardware
+- **Offline installer ISO** for permanent installations
 - No systemd, no containers, no complexity
 
 ### 🖥️ Multiple Interfaces
@@ -617,6 +625,138 @@ The live USB image is based on **Fedora 43 bootc** and includes:
 
 ---
 
+## 🖥️ Install on an Existing System
+
+If you already have a Linux system running and want to add Doomsday OS to it, you can use the **install script**. This is perfect for:
+
+- Adding Doomsday to an existing server or workstation
+- Converting a spare computer into a dedicated Doomsday appliance
+- Setting up auto-start so Doomsday launches on boot
+
+### Basic Installation
+
+After building your `doomsday` binary and `doomsday-data.tar`:
+
+```bash
+# Install doomsday on your system
+sudo ./install/install.sh --dist ./dist
+```
+
+This will:
+- Install the `doomsday` binary to `/usr/local/bin/`
+- Copy the data pack to `/opt/doomsday/`
+- Extract the data (models and knowledge bases)
+- Create the `doomsday-boot` command
+
+After installation, run:
+```bash
+doomsday-boot
+```
+
+### Transform into a Doomsday Appliance
+
+You can convert any Linux system into a **dedicated Doomsday appliance** that automatically starts Doomsday on boot:
+
+```bash
+# Full appliance setup: autologin + auto-startup
+sudo ./install/install.sh --dist ./dist --set-auto-login --set-auto-startup
+```
+
+This configures:
+- **Auto-login** on TTY1 — No login prompt, boots straight to user session
+- **Auto-startup** — Doomsday TUI launches immediately on login
+
+On next reboot, the system will automatically boot into Doomsday OS.
+
+### Installation Options
+
+| Option | Description |
+|--------|-------------|
+| `--dist <path>` | Path to folder with `doomsday` binary and data pack (required) |
+| `--prefix <path>` | Where to install binary (default: `/usr/local`) |
+| `--data-dir <path>` | Where to store data (default: `/opt/doomsday`) |
+| `--user <username>` | User for autologin/startup (default: current user) |
+| `--set-auto-login` | Configure autologin on TTY1 |
+| `--set-auto-startup` | Launch Doomsday automatically on login |
+
+### Example: Dedicated Appliance for Different User
+
+```bash
+# Create a dedicated doomsday user and set up appliance
+sudo useradd -m doomsday
+sudo ./install/install.sh --dist ./dist \
+    --user doomsday \
+    --set-auto-login \
+    --set-auto-startup
+```
+
+---
+
+## 📀 Build an Offline Installer ISO
+
+Create a **custom Fedora installer** that installs Doomsday OS completely offline. Unlike the live USB which runs from the USB stick, the installer ISO **permanently installs** Doomsday to the target computer's hard drive.
+
+### When to Use Installer ISO vs Live USB
+
+| Use Case | Live USB | Installer ISO |
+|----------|----------|---------------|
+| Try before installing | ✅ | ❌ |
+| Run without touching hard drive | ✅ | ❌ |
+| Permanent installation | ❌ | ✅ |
+| Survives USB removal | ❌ | ✅ |
+| Full OS with updates capability | ❌ | ✅ |
+| Dedicated appliance/kiosk | ⚠️ Limited | ✅ |
+
+### Prerequisites
+
+- **Fedora/RHEL system** (for lorax/mkksiso tools)
+- A **base Fedora ISO** (Server or Workstation)
+- Your completed Doomsday build (`doomsday` + `doomsday-data.tar`)
+
+### Build the Installer ISO
+
+```bash
+# Install prerequisites (Fedora/RHEL)
+sudo dnf install lorax
+
+# Build the custom installer ISO
+./iso/install/build-installer.sh \
+    --dist ./dist \
+    --base /path/to/Fedora-Server-dvd-x86_64-41-1.4.iso
+```
+
+This creates `iso/install/output/doomsday-installer.iso`.
+
+### What the Installer Does
+
+1. **Boots into Fedora Anaconda installer** (standard Fedora installer UI)
+2. **Runs completely offline** — no network required
+3. **Installs Fedora** with automatic partitioning
+4. **Runs post-install scripts** that:
+   - Install Doomsday binary and data pack
+   - Configure autologin on TTY1
+   - Set up auto-startup of Doomsday
+5. **Creates a ready-to-use system** that boots directly into Doomsday OS
+
+### Write to USB and Install
+
+```bash
+# Write the installer ISO to USB
+sudo dd if=iso/install/output/doomsday-installer.iso of=/dev/sdX bs=4M status=progress
+
+# Boot target machine from USB and follow installer
+```
+
+### Customization
+
+Edit `iso/install/doomsday.ks.template` to customize:
+- Disk partitioning scheme
+- Additional packages to install
+- User credentials
+- Network configuration
+
+---
+
 ## 🏗️ Project Structure
 
 ```
@@ -629,10 +769,14 @@ doomsday-os/
 ├── launcher/              # Rust launcher for fat binary
 ├── tui/                   # Rust TUI application
 ├── webui/                 # SvelteKit web interface
-├── iso/                   # Live USB image builder
-│   ├── build-iso.py       # Main build script
-│   └── Containerfile.*    # Container templates
-├── boot-script/           # Boot scripts for live image
+├── install/               # Installation scripts for existing systems
+│   └── install.sh         # Main installer (supports appliance mode)
+├── iso/                   # Bootable image builders
+│   ├── live/              # Live USB image builder (bootc-based)
+│   │   └── build-iso.py   # Build script for live images
+│   └── install/           # Offline installer ISO builder
+│       └── build-installer.sh  # Build script for installer ISO
+├── boot-script/           # Boot scripts for live/installed systems
 ├── data/                  # Catalog definitions
 └── tests/                 # Test suite
 ```
