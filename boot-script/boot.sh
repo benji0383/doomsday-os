@@ -24,7 +24,6 @@ set -e
 
 # Suppress kernel messages on console to avoid SELinux audit spam
 # This prevents annoying dmesg audit logs from appearing during boot
-echo 0 > /proc/sys/kernel/printk 2>/dev/null || true
 dmesg -n 1 2>/dev/null || true
 
 # Set up logging - use home directory for better compatibility
