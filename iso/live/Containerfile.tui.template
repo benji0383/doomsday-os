@@ -27,7 +27,8 @@ RUN dnf install -y \
   pv \
   dracut-live \
   kernel-modules \
-  kernel-modules-extra && \
+  kernel-modules-extra \
+  kbd && \
   dnf clean all && \
   rm -rf /var/cache/dnf
 
@@ -124,3 +125,18 @@ RUN printf "%s\n" \
   "# Live system - ephemeral root" \
   "tmpfs / tmpfs defaults,size=80% 0 0" \
   >> /etc/fstab
+
+# KERNEL BOOT PARAMETERS
+#
+# Disable SELinux audit logging and reduce console noise
+# audit=0 - Disables the kernel audit subsystem
+RUN mkdir -p /etc/default && \
+    printf '%s\n' \
+      'GRUB_CMDLINE_LINUX="audit=0 loglevel=1"' \
+      > /etc/default/grub
+
+# Also configure sysctl to suppress printk during runtime
+RUN printf "%s\n" \
+  "# Suppress kernel messages on console" \
+  "kernel.printk = 0 4 1 7" \
+  > /etc/sysctl.d/99-doomsday-quiet.conf
