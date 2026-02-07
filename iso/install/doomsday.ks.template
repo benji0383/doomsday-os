@@ -21,6 +21,12 @@ keyboard --xlayouts='us'
 # System language
 lang en_US.UTF-8
 
+# Root password
+rootpw --plaintext doomsday
+
+# Create doomsday user with password and sudo access
+user --name=doomsday --password=doomsday --plaintext --groups=wheel
+
 # Network information - enable DHCP (for local network, not internet)
 network --bootproto=dhcp --device=link --activate
 
