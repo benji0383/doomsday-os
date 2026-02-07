@@ -199,33 +199,72 @@ echo "========================================"
 
 # Install bundled RPMs (tmux and dependencies)
 RPMS_DIR="/opt/doomsday-setup/rpms"
-if [ -d "$RPMS_DIR" ] && [ -n "$(ls -A $RPMS_DIR/*.rpm 2>/dev/null)" ]; then
-    echo "Installing bundled RPMs from $RPMS_DIR..."
-    echo "Available RPMs:"
-    ls -la "$RPMS_DIR/"*.rpm 2>/dev/null || echo "No RPMs found"
+TMUX_INSTALLED=false
+
+if [ -d "$RPMS_DIR" ]; then
+    echo "RPMS_DIR exists: $RPMS_DIR"
+    echo "Contents of RPMS_DIR:"
+    ls -la "$RPMS_DIR/" 2>/dev/null || echo "Directory is empty or not accessible"
     
-    # Try dnf first (it handles dependencies better than rpm)
-    # Don't disable repos - the DVD repos should be available
-    echo "Installing with dnf..."
-    if dnf install -y "$RPMS_DIR/"*.rpm 2>&1; then
-        echo "SUCCESS: RPMs installed via dnf"
+    RPM_COUNT=$(ls -1 "$RPMS_DIR/"*.rpm 2>/dev/null | wc -l)
+    echo "Found $RPM_COUNT RPM files"
+    
+    if [ "$RPM_COUNT" -gt 0 ]; then
+        echo "Installing bundled RPMs from $RPMS_DIR..."
+        
+        # List all RPMs to be installed
+        echo "RPM files to install:"
+        ls -1 "$RPMS_DIR/"*.rpm 2>/dev/null
+        
+        # Install all RPMs at once - rpm will resolve dependencies among them
+        echo "Attempting to install with rpm -Uvh..."
+        set +e  # Don't exit on error
+        rpm_output=$(rpm -Uvh --nosignature "$RPMS_DIR/"*.rpm 2>&1)
+        rpm_exit_code=$?
+        set -e
+        
+        echo "$rpm_output"
+        
+        if [ $rpm_exit_code -eq 0 ]; then
+            echo "SUCCESS: RPMs installed via rpm"
+            TMUX_INSTALLED=true
+        else
+            echo "WARNING: rpm -Uvh failed with exit code $rpm_exit_code"
+            echo "Some dependencies may be missing from the Fedora DVD"
+            echo "The first-boot script will attempt to install tmux via dnf if network is available"
+        fi
+        
+        # Clean up RPMs
+        echo "Cleaning up RPMs..."
+        rm -rf "$RPMS_DIR"
     else
-        echo "WARNING: dnf install failed, trying rpm directly..."
-        # Fallback to rpm (may fail on missing deps but we'll catch that)
-        rpm -ivh --nosignature "$RPMS_DIR/"*.rpm 2>&1 || {
-            echo "ERROR: rpm installation also failed"
-        }
+        echo "WARNING: No RPM files found in $RPMS_DIR"
     fi
-    echo "Cleaning up RPMs..."
-    rm -rf "$RPMS_DIR"
 else
-    echo "WARNING: No bundled RPMs found at $RPMS_DIR"
+    echo "WARNING: RPMS_DIR does not exist: $RPMS_DIR"
 fi
 
 # Verify tmux is installed (required for boot script)
 if ! command -v tmux &> /dev/null; then
-    echo "ERROR: tmux is not installed and is required for Doomsday OS"
-    echo "The boot script will not function without tmux"
+    echo "WARNING: tmux is not installed and is required for Doomsday OS"
+    echo "Attempting to install tmux via dnf (if repos are available)..."
+    
+    # Try to install tmux from network repos during kickstart
+    if dnf install -y tmux 2>&1; then
+        echo "SUCCESS: tmux installed via dnf during kickstart"
+    else
+        echo "WARNING: Could not install tmux via dnf"
+        echo "The first-boot script will attempt to install tmux when network is available"
+        echo "Or you can manually install it after boot: sudo dnf install tmux"
+    fi
+fi
+
+# Final verification
+echo "Final tmux check:"
+if command -v tmux &> /dev/null; then
+    echo "  tmux version: $(tmux -V)"
+else
+    echo "  tmux is NOT installed - boot script will fail!"
 fi
 
 # ============================================================================
@@ -334,6 +373,19 @@ echo "========================================"
 echo "Doomsday OS First-Boot Installation"
 echo "========================================"
 echo "Started at: $(date)"
+
+# Check if tmux is installed, if not try to install it
+if ! command -v tmux &> /dev/null; then
+    echo "tmux not found, attempting to install..."
+    # Try dnf first (if network is available)
+    if dnf install -y tmux 2>&1; then
+        echo "tmux installed successfully via dnf"
+    else
+        echo "WARNING: Could not install tmux via dnf"
+        echo "You may need to manually install tmux after installation"
+        echo "Run: sudo dnf install tmux"
+    fi
+fi
 
 SETUP_DIR="/opt/doomsday-setup"
 INSTALLER_DIR="$SETUP_DIR/doomsday-installer"

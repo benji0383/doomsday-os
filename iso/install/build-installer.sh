@@ -301,23 +301,26 @@ download_runtime_rpms() {
     mkdir -p "$rpms_dir"
 
     # Packages required at runtime that are NOT on the Fedora Server DVD
-    local packages=("tmux")
+    # Including all dependencies explicitly to ensure offline installation works
+    local packages=(
+        "tmux"
+        "libevent"
+        "ncurses-libs"
+        "libutempter"
+        "systemd-libs"
+    )
 
     print_info "Downloading packages: ${packages[*]}"
     print_info "This will download packages and their dependencies..."
 
-    # Use dnf to download packages with dependencies
-    # --destdir: where to save the RPMs
-    # --resolve: also download dependencies
-    # --alldeps: download all dependencies (not just missing ones)
-    echo "Downloading packages and all their dependencies..."
-    if ! dnf download \
-        --destdir="$rpms_dir" \
-        --resolve \
-        --alldeps \
-        "${packages[@]}" 2>&1; then
-        print_warn "Some packages may have failed to download"
-    fi
+    # Download each package with its dependencies
+    for pkg in "${packages[@]}"; do
+        print_info "Downloading $pkg..."
+        dnf download \
+            --destdir="$rpms_dir" \
+            --resolve \
+            "$pkg" 2>&1 || print_warn "Failed to download $pkg"
+    done
 
     # Count downloaded RPMs
     local rpm_count=$(find "$rpms_dir" -name "*.rpm" | wc -l)
