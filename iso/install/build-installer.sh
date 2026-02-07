@@ -203,6 +203,13 @@ check_prerequisites() {
     fi
     print_success "mkksiso found"
 
+    # Check for createrepo_c (needed to create a proper repo from downloaded RPMs)
+    if ! command -v createrepo_c &> /dev/null; then
+        print_error "createrepo_c not found. Install with: sudo dnf install createrepo_c"
+        die "Missing prerequisite: createrepo_c"
+    fi
+    print_success "createrepo_c found"
+
     # Check for root/sudo access
     if [[ $EUID -ne 0 ]] && ! sudo -n true 2>/dev/null; then
         print_warn "This script may need sudo access for ISO operations"
@@ -332,8 +339,13 @@ download_runtime_rpms() {
     echo "Downloaded RPMs:"
     find "$rpms_dir" -name "*.rpm" -printf "  - %f\n" | sort
 
+    # Create proper repo metadata so Anaconda can install packages via %packages
+    print_info "Creating repository metadata with createrepo_c..."
+    createrepo_c "$rpms_dir" || die "Failed to create repo metadata"
+    print_success "Repository metadata created"
+
     local rpms_size=$(du -sh "$rpms_dir" | cut -f1)
-    print_success "Downloaded $rpm_count RPMs ($rpms_size)"
+    print_success "Downloaded $rpm_count RPMs ($rpms_size) - repo ready"
 }
 
 copy_doomsday_files() {
