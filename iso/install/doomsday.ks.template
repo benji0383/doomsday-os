@@ -27,8 +27,21 @@ network --bootproto=dhcp --device=link --activate
 # Bootloader configuration
 bootloader --append="rhgb quiet" --location=mbr --boot-drive=sda
 
-# Partitioning - automatic with LVM
-autopart --type=lvm
+# Partitioning - manual for Doomsday OS
+# Doomsday needs significant space for:
+#   - /opt/doomsday/ (fat binary + data pack + extracted data): ~10-15GB
+#   - ~/.cache/doomsday/ (extracted fat binary): ~5GB
+#   - System and other files: ~5GB
+# Total recommended: at least 25GB for root partition
+#
+# This creates:
+#   - /boot: 1GB
+#   - / (root): All remaining space (no separate /home)
+clearpart --all --initlabel
+part /boot --fstype=xfs --size=1024
+part pv.01 --size=1024 --grow
+volgroup fedora pv.01
+logvol / --fstype=xfs --name=root --vgname=fedora --size=20480 --grow
 
 # Reboot after installation
 reboot
