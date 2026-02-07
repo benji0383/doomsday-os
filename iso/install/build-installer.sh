@@ -310,9 +310,11 @@ download_runtime_rpms() {
     # --destdir: where to save the RPMs
     # --resolve: also download dependencies
     # --alldeps: download all dependencies (not just missing ones)
+    echo "Downloading packages and all their dependencies..."
     if ! dnf download \
         --destdir="$rpms_dir" \
         --resolve \
+        --alldeps \
         "${packages[@]}" 2>&1; then
         print_warn "Some packages may have failed to download"
     fi
@@ -322,6 +324,10 @@ download_runtime_rpms() {
     if [[ $rpm_count -eq 0 ]]; then
         die "Failed to download any RPMs. Check network connectivity."
     fi
+
+    # List what was downloaded
+    echo "Downloaded RPMs:"
+    find "$rpms_dir" -name "*.rpm" -printf "  - %f\n" | sort
 
     local rpms_size=$(du -sh "$rpms_dir" | cut -f1)
     print_success "Downloaded $rpm_count RPMs ($rpms_size)"

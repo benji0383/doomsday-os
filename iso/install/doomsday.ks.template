@@ -201,10 +201,21 @@ echo "========================================"
 RPMS_DIR="/opt/doomsday-setup/rpms"
 if [ -d "$RPMS_DIR" ] && [ -n "$(ls -A $RPMS_DIR/*.rpm 2>/dev/null)" ]; then
     echo "Installing bundled RPMs from $RPMS_DIR..."
-    rpm -ivh --nosignature "$RPMS_DIR/"*.rpm 2>&1 || {
-        echo "WARNING: Some RPMs may have failed to install, trying with dnf..."
-        dnf install -y --disablerepo='*' "$RPMS_DIR/"*.rpm 2>&1 || true
-    }
+    echo "Available RPMs:"
+    ls -la "$RPMS_DIR/"*.rpm 2>/dev/null || echo "No RPMs found"
+    
+    # Try dnf first (it handles dependencies better than rpm)
+    # Don't disable repos - the DVD repos should be available
+    echo "Installing with dnf..."
+    if dnf install -y "$RPMS_DIR/"*.rpm 2>&1; then
+        echo "SUCCESS: RPMs installed via dnf"
+    else
+        echo "WARNING: dnf install failed, trying rpm directly..."
+        # Fallback to rpm (may fail on missing deps but we'll catch that)
+        rpm -ivh --nosignature "$RPMS_DIR/"*.rpm 2>&1 || {
+            echo "ERROR: rpm installation also failed"
+        }
+    fi
     echo "Cleaning up RPMs..."
     rm -rf "$RPMS_DIR"
 else
