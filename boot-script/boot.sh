@@ -254,8 +254,6 @@ EOF
     fi
 
     echo ""
-    echo -e "${DIM}Press Enter to continue...${NC}"
-    read -r || true
     clear
 
     # Restore exit on error if it was set
