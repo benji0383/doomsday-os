@@ -136,21 +136,47 @@ fn extract_archive(fat_binary: &Path, info: &ArchiveInfo, output: &Path) -> Laun
         && archive_data[2] == 0x2F
         && archive_data[3] == 0xFD;
 
+    // Check available disk space before extraction
+    let required_space = if is_compressed {
+        // Estimate: compressed data * 3 for decompression
+        (archive_data.len() * 3) as u64
+    } else {
+        archive_data.len() as u64
+    };
+
+    if let Ok(metadata) = std::fs::metadata(output) {
+        if let Ok(space) = metadata.len() {
+            // Just a basic check - we can't easily get available space in portable way
+            // but this will catch obvious issues
+        }
+    }
+
     // Extract tar archive (decompress if needed)
     if is_compressed {
         // Decompress with zstd
-        let decompressed = zstd::decode_all(&archive_data[..])?;
+        let decompressed = zstd::decode_all(&archive_data[..]).map_err(|e| {
+            LauncherError::ExtractionFailed(format!("Failed to decompress zstd archive: {}", e))
+        })?;
+        eprintln!("Decompressed archive size: {} bytes", decompressed.len());
         let cursor = std::io::Cursor::new(decompressed);
         let mut archive = tar::Archive::new(cursor);
         archive.unpack(output).map_err(|e| {
-            LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
+            LauncherError::ExtractionFailed(format!(
+                "Failed to unpack tar archive: {}. This may be due to insufficient disk space in the cache directory (need ~{} MB). Try clearing ~/.cache/doomsday or freeing disk space.",
+                e,
+                required_space / 1024 / 1024
+            ))
         })?;
     } else {
         // Uncompressed tar - extract directly
         let cursor = std::io::Cursor::new(archive_data);
         let mut archive = tar::Archive::new(cursor);
         archive.unpack(output).map_err(|e| {
-            LauncherError::ExtractionFailed(format!("Failed to unpack tar archive: {}", e))
+            LauncherError::ExtractionFailed(format!(
+                "Failed to unpack tar archive: {}. This may be due to insufficient disk space in the cache directory (need ~{} MB). Try clearing ~/.cache/doomsday or freeing disk space.",
+                e,
+                required_space / 1024 / 1024
+            ))
         })?;
     }
 

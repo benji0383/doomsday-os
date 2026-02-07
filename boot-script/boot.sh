@@ -372,6 +372,44 @@ cleanup_on_error() {
 trap cleanup_on_error ERR
 
 # ============================================================================
+# Pre-flight Checks
+# ============================================================================
+
+print_step "Running pre-flight checks..."
+draw_line
+
+# Check available disk space in home directory (need at least 3GB for extraction)
+HOME_SPACE=$(df -BG "$HOME" | awk 'NR==2 {print $4}' | sed 's/G//')
+if [ "$HOME_SPACE" -lt 3 ]; then
+    print_warn "Low disk space in home directory: ${HOME_SPACE}GB available"
+    print_warn "Doomsday needs at least 3GB to extract the embedded archive"
+    echo ""
+    echo -e "${YELLOW}Continue anyway? [y/N]${NC} "
+    read -r response
+    if [[ ! "$response" =~ ^[Yy]$ ]]; then
+        exit 1
+    fi
+else
+    print_success "Disk space: ${HOME_SPACE}GB available"
+fi
+
+# Ensure cache directory exists and has proper permissions
+CACHE_DIR="$HOME/.cache/doomsday"
+if [ ! -d "$CACHE_DIR" ]; then
+    mkdir -p "$CACHE_DIR" 2>/dev/null || {
+        print_error "Failed to create cache directory: $CACHE_DIR"
+    }
+fi
+
+# Check if we can write to cache directory
+if [ ! -w "$CACHE_DIR" ]; then
+    print_error "Cannot write to cache directory: $CACHE_DIR"
+fi
+print_success "Cache directory: $CACHE_DIR"
+
+echo ""
+
+# ============================================================================
 # Launch tmux session
 # ============================================================================
 
