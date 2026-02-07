@@ -289,7 +289,14 @@ if [ $# -lt 1 ]; then
     exit 1
 fi
 
-DOOMSDAY_FOLDER="$1"
+DOOMSDAY_PATH="$1"
+
+# Handle case where user passes the tar file instead of the folder
+if [[ "$DOOMSDAY_PATH" == *.tar ]] || [[ "$DOOMSDAY_PATH" == *.tar.zst ]]; then
+    DOOMSDAY_FOLDER="$(dirname "$DOOMSDAY_PATH")"
+else
+    DOOMSDAY_FOLDER="$DOOMSDAY_PATH"
+fi
 
 # Resolve to absolute path
 DOOMSDAY_FOLDER="$(cd "$DOOMSDAY_FOLDER" 2>/dev/null && pwd)"
@@ -304,7 +311,15 @@ print_banner
 print_step "Validating installation..."
 draw_line
 
-BINARY="$DOOMSDAY_FOLDER/doomsday"
+# Look for binary in the data folder first, then in PATH
+if [ -f "$DOOMSDAY_FOLDER/doomsday" ]; then
+    BINARY="$DOOMSDAY_FOLDER/doomsday"
+elif command -v doomsday &> /dev/null; then
+    BINARY="$(command -v doomsday)"
+else
+    BINARY="$DOOMSDAY_FOLDER/doomsday"  # Default for error message
+fi
+
 DATA_DIR="$DOOMSDAY_FOLDER/data"
 
 # Find data archive (prefer .zst, fallback to .tar)
@@ -325,7 +340,7 @@ print_success "Folder: $DOOMSDAY_FOLDER"
 
 # Check binary exists
 if [ ! -f "$BINARY" ]; then
-    print_error "Binary not found: $BINARY"
+    print_error "Binary not found. Tried: $DOOMSDAY_FOLDER/doomsday and 'doomsday' in PATH"
 fi
 if [ ! -x "$BINARY" ]; then
     chmod +x "$BINARY"
